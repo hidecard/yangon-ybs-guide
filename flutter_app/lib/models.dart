@@ -1,5 +1,13 @@
 import 'package:flutter/material.dart';
 
+/// Tolerant numeric parsing for persisted JSON: a value stored as a String
+/// (or missing/mistyped) must not throw a cast error during deserialization.
+int _asInt(Object? v) =>
+    v is num ? v.toInt() : (v is String ? int.tryParse(v) ?? 0 : 0);
+
+double _asDouble(Object? v) =>
+    v is num ? v.toDouble() : (v is String ? double.tryParse(v) ?? 0.0 : 0.0);
+
 class BusStop {
   final int id;
   final double lat;
@@ -24,31 +32,31 @@ class BusStop {
   });
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'lat': lat,
-    'lng': lng,
-    'name_en': nameEn,
-    'name_mm': nameMm,
-    'road_en': roadEn,
-    'road_mm': roadMm,
-    'township_en': townshipEn,
-    'township_mm': townshipMm,
-  };
+        'id': id,
+        'lat': lat,
+        'lng': lng,
+        'name_en': nameEn,
+        'name_mm': nameMm,
+        'road_en': roadEn,
+        'road_mm': roadMm,
+        'township_en': townshipEn,
+        'township_mm': townshipMm,
+      };
 
   factory BusStop.fromJson(Map<String, dynamic> j) => BusStop(
-    // Null-safe parsing (previously hard casts): an old/partial cache entry
-    // with a missing or mistyped field falls back to a default instead of
-    // throwing and crashing deserialization.
-    id: (j['id'] as num?)?.toInt() ?? 0,
-    lat: (j['lat'] as num?)?.toDouble() ?? 0.0,
-    lng: (j['lng'] as num?)?.toDouble() ?? 0.0,
-    nameEn: j['name_en']?.toString() ?? '',
-    nameMm: j['name_mm']?.toString() ?? '',
-    roadEn: j['road_en']?.toString() ?? '',
-    roadMm: j['road_mm']?.toString() ?? '',
-    townshipEn: j['township_en']?.toString() ?? '',
-    townshipMm: j['township_mm']?.toString() ?? '',
-  );
+        // Null-safe parsing (previously hard casts): an old/partial cache entry
+        // with a missing or mistyped field falls back to a default instead of
+        // throwing and crashing deserialization.
+        id: _asInt(j['id']),
+        lat: _asDouble(j['lat']),
+        lng: _asDouble(j['lng']),
+        nameEn: j['name_en']?.toString() ?? '',
+        nameMm: j['name_mm']?.toString() ?? '',
+        roadEn: j['road_en']?.toString() ?? '',
+        roadMm: j['road_mm']?.toString() ?? '',
+        townshipEn: j['township_en']?.toString() ?? '',
+        townshipMm: j['township_mm']?.toString() ?? '',
+      );
 }
 
 /// Ordered stop on a specific route (with coordinates).
@@ -73,135 +81,134 @@ class BusRoute {
     required this.stopsDetailed,
   });
 
-  String get displayName {
-    final name = lineName?.trim();
-    return name == null || name.isEmpty ? 'YBS $id' : name;
-  }
-
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'color': color.toARGB32(),
-    'operator': operator,
-    'line_name': lineName,
-    'qr_payment': qrPayment,
-    'stops': stops,
-    'stops_detailed': stopsDetailed.map((s) => s.toJson()).toList(),
-  };
+        'id': id,
+        'color': color.value,
+        'operator': operator,
+        'line_name': lineName,
+        'qr_payment': qrPayment,
+        'stops': stops,
+        'stops_detailed': stopsDetailed.map((s) => s.toJson()).toList(),
+      };
 
   factory BusRoute.fromJson(Map<String, dynamic> j) => BusRoute(
-    // Null-safe parsing (previously hard casts): missing/mistyped fields
-    // in an old/partial cache fall back to defaults, and malformed entries
-    // inside stops_detailed are skipped instead of crashing the whole load.
-    id: j['id']?.toString() ?? '',
-    color: Color((j['color'] as num?)?.toInt() ?? 0),
-    operator: j['operator']?.toString(),
-    lineName: j['line_name']?.toString(),
-    qrPayment: j['qr_payment']?.toString(),
-    stops: (j['stops'] as List?)
-            ?.map((e) => e?.toString() ?? '')
-            .where((e) => e.isNotEmpty)
-            .toList() ??
-        <String>[],
-    stopsDetailed: (j['stops_detailed'] as List?)
-            ?.whereType<Map>()
-            .map((e) => BusStop.fromJson(Map<String, dynamic>.from(e)))
-            .toList() ??
-        <BusStop>[],
-  );
+        id: j['id']?.toString() ?? '',
+        color: Color(_asInt(j['color'])),
+        operator: j['operator']?.toString(),
+        lineName: j['line_name']?.toString(),
+        qrPayment: j['qr_payment']?.toString(),
+        stops: (j['stops'] as List?)
+                ?.map((e) => e?.toString() ?? '')
+                .where((e) => e.isNotEmpty)
+                .toList() ??
+            <String>[],
+        stopsDetailed: (j['stops_detailed'] as List?)
+                ?.whereType<Map>()
+                .map((e) => BusStop.fromJson(Map<String, dynamic>.from(e)))
+                .toList() ??
+            <BusStop>[],
+      );
 }
 
-/// A single leg of a route plan.
 class PathStep {
+  final String text;
   final BusRoute route;
-  final String fromStop;
-  final String toStop;
-  final bool isReturn;
+  final int? fromStopId;
+  final int? toStopId;
 
   const PathStep({
+    required this.text,
     required this.route,
-    required this.fromStop,
-    required this.toStop,
-    this.isReturn = false,
+    this.fromStopId,
+    this.toStopId,
   });
 
   Map<String, dynamic> toJson() => {
-    'route': route.toJson(),
-    'from_stop': fromStop,
-    'to_stop': toStop,
-    'is_return': isReturn,
-  };
+        'text': text,
+        'route': route.toJson(),
+        'from_stop_id': fromStopId,
+        'to_stop_id': toStopId,
+      };
 
   factory PathStep.fromJson(Map<String, dynamic> j) => PathStep(
-    // Null-safe (previously hard casts): a corrupt/old favorite entry with
-    // a missing route falls back to an empty route instead of throwing.
-    route: j['route'] is Map
-        ? BusRoute.fromJson(Map<String, dynamic>.from(j['route'] as Map))
-        : const BusRoute(
-            id: '',
-            color: Color(0x00000000),
-            stops: <String>[],
-            stopsDetailed: <BusStop>[],
-          ),
-    fromStop: j['from_stop']?.toString() ?? '',
-    toStop: j['to_stop']?.toString() ?? '',
-    isReturn: j['is_return'] == true,
-  );
-}
-
-class SearchResult {
-  final List<PathStep> steps;
-  final int transferCount;
-  final double totalDistance;
-
-  const SearchResult({
-    required this.steps,
-    required this.transferCount,
-    required this.totalDistance,
-  });
-}
-
-class StopOption {
-  final String raw;
-  final String display;
-  final int? id;
-
-  const StopOption({required this.raw, required this.display, this.id});
+        text: j['text']?.toString() ?? '',
+        route: j['route'] is Map
+            ? BusRoute.fromJson(Map<String, dynamic>.from(j['route'] as Map))
+            : const BusRoute(
+                id: '',
+                color: Color(0x00000000),
+                stops: <String>[],
+                stopsDetailed: <BusStop>[],
+              ),
+        fromStopId: (j['from_stop_id'] as num?)?.toInt(),
+        toStopId: (j['to_stop_id'] as num?)?.toInt(),
+      );
 }
 
 class FavoriteTrip {
-  final String id;
-  final List<PathStep> steps;
+  final String name;
   final int createdAt;
+  final String fromNameEn;
+  final String fromNameMm;
+  final double fromLat;
+  final double fromLng;
+  final String toNameEn;
+  final String toNameMm;
+  final double toLat;
+  final double toLng;
+  final List<PathStep> steps;
+  final List<String> routeIds;
 
   const FavoriteTrip({
-    required this.id,
-    required this.steps,
+    required this.name,
     required this.createdAt,
+    required this.fromNameEn,
+    required this.fromNameMm,
+    required this.fromLat,
+    required this.fromLng,
+    required this.toNameEn,
+    required this.toNameMm,
+    required this.toLat,
+    required this.toLng,
+    required this.steps,
+    required this.routeIds,
   });
 
   Map<String, dynamic> toJson() => {
-    'id': id,
-    'steps': steps.map((s) => s.toJson()).toList(),
-    'created_at': createdAt,
-  };
+        'name': name,
+        'created_at': createdAt,
+        'from_name_en': fromNameEn,
+        'from_name_mm': fromNameMm,
+        'from_lat': fromLat,
+        'from_lng': fromLng,
+        'to_name_en': toNameEn,
+        'to_name_mm': toNameMm,
+        'to_lat': toLat,
+        'to_lng': toLng,
+        'steps': steps.map((s) => s.toJson()).toList(),
+        'route_ids': routeIds,
+      };
 
   factory FavoriteTrip.fromJson(Map<String, dynamic> j) => FavoriteTrip(
-    // Null-safe (previously hard casts): malformed steps are skipped
-    // instead of failing the whole favorites list load.
-    id: j['id']?.toString() ?? '',
-    steps: (j['steps'] as List?)
-            ?.whereType<Map>()
-            .map((e) => PathStep.fromJson(Map<String, dynamic>.from(e)))
-            .toList() ??
-        <PathStep>[],
-    createdAt: (j['created_at'] as num?)?.toInt() ?? 0,
-  );
-}
-
-class ChatMessage {
-  final String role; // 'user' | 'assistant'
-  final String content;
-  final List<SearchResult>? results;
-
-  const ChatMessage({required this.role, required this.content, this.results});
+        name: j['name']?.toString() ?? '',
+        createdAt: _asInt(j['created_at']),
+        fromNameEn: j['from_name_en']?.toString() ?? '',
+        fromNameMm: j['from_name_mm']?.toString() ?? '',
+        fromLat: (j['from_lat'] as num?)?.toDouble() ?? 0.0,
+        fromLng: (j['from_lng'] as num?)?.toDouble() ?? 0.0,
+        toNameEn: j['to_name_en']?.toString() ?? '',
+        toNameMm: j['to_name_mm']?.toString() ?? '',
+        toLat: (j['to_lat'] as num?)?.toDouble() ?? 0.0,
+        toLng: (j['to_lng'] as num?)?.toDouble() ?? 0.0,
+        steps: (j['steps'] as List?)
+                ?.whereType<Map>()
+                .map((e) => PathStep.fromJson(Map<String, dynamic>.from(e)))
+                .toList() ??
+            <PathStep>[],
+        routeIds: (j['route_ids'] as List?)
+                ?.map((e) => e?.toString() ?? '')
+                .where((e) => e.isNotEmpty)
+                .toList() ??
+            <String>[],
+      );
 }
