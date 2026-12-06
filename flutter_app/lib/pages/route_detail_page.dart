@@ -7,13 +7,11 @@ import 'package:latlong2/latlong.dart';
 import '../config.dart';
 import '../data/route_finder.dart';
 import '../models.dart';
-import '../services/api_service.dart';
 import '../services/location_service.dart';
 import '../services/notify_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../util/nav.dart';
-import '../widgets/modals.dart';
 import '../widgets/osm_map.dart';
 import '../widgets/route_badge.dart';
 
@@ -34,18 +32,6 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
   final Set<String> _alerted = {};
   int _prevArriveIdx = -1;
 
-  List<Prediction> _predictions = [];
-  String? _predictionMsg;
-  bool _loadingPred = false;
-
-  List<BusUpdate> _busPositions = [];
-  bool _loadingBusPos = false;
-
-  List<BusEstimate> _busEta = [];
-  String? _busEtaMsg;
-  Timer? _etaTimer;
-  Timer? _busPosTimer;
-
   static const _arrivalThresholdKm = 0.2;
 
   List<BusStop> get _stops => widget.route.stopsDetailed;
@@ -53,66 +39,12 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
   @override
   void initState() {
     super.initState();
-    _init();
-  }
-
-  Future<void> _init() async {
-    _loadPredictions();
-    _loadBusEta();
-    _loadBusPositions();
-    _etaTimer = Timer.periodic(
-      const Duration(seconds: 15),
-      (_) => _loadBusEta(),
-    );
-    _busPosTimer = Timer.periodic(
-      const Duration(seconds: 30),
-      (_) => _loadBusPositions(),
-    );
   }
 
   @override
   void dispose() {
     _posSub?.cancel();
-    _etaTimer?.cancel();
-    _busPosTimer?.cancel();
     super.dispose();
-  }
-
-  Future<void> _loadPredictions() async {
-    setState(() => _loadingPred = true);
-    final (preds, msg) = await ApiService.instance.fetchPredictions(
-      widget.route.id,
-    );
-    if (!mounted) return;
-    setState(() {
-      _predictions = preds;
-      _predictionMsg = msg;
-      _loadingPred = false;
-    });
-  }
-
-  Future<void> _loadBusEta() async {
-    final data = await ApiService.instance.fetchBusEta(widget.route.id);
-    if (!mounted) return;
-    setState(() {
-      _busEta = data.estimates;
-      _busEtaMsg = data.message;
-    });
-  }
-
-  Future<void> _loadBusPositions() async {
-    setState(() => _loadingBusPos = true);
-    final updates = await ApiService.instance.fetchBusUpdates(
-      routeId: widget.route.id,
-      limit: 50,
-    );
-    if (!mounted) return;
-    setState(() {
-      _busPositions = updates
-          .where((u) => u.lat != null && u.lng != null)
-          .toList();
-      _loadingBusPos = false;
-    });
   }
 
   int get _activeIndex {
@@ -220,11 +152,6 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
           );
         }
 
-        for (final b in _busPositions) {
-          markers.add(
-            dotMarker(LatLng(b.lat!, b.lng!), color: AppColors.blue, size: 16),
-          );
-        }
         if (_livePos != null) {
           markers.add(
             Marker(
@@ -331,19 +258,6 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                 ),
               ],
             ),
-            actions: [
-              IconButton(
-                onPressed: () async {
-                  final ok = await ReportUpdateDialog.show(
-                    context,
-                    routeId: route.id,
-                    routeLabel: route.displayName,
-                  );
-                  if (ok == true) _loadBusPositions();
-                },
-                icon: const Icon(Icons.campaign, color: AppColors.amber),
-              ),
-            ],
           ),
           body: Column(
             children: [
@@ -396,15 +310,6 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                               },
                             ),
                           ],
-                          const SizedBox(height: 8),
-                          _fab(
-                            icon: _loadingBusPos
-                                ? Icons.hourglass_empty
-                                : Icons.directions_bus,
-                            color: AppColors.brand,
-                            badge: _busPositions.length,
-                            onTap: _loadBusPositions,
-                          ),
                         ],
                       ),
                     ),
@@ -479,12 +384,6 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                           ),
                           const Divider(height: 24),
                           if (_arrivalMessage != null) _arrivalBanner(),
-                          if (_loadingPred ||
-                              _predictions.isNotEmpty ||
-                              _predictionMsg != null)
-                            _predictionsBox(),
-                          if (_busEta.isNotEmpty || _busEtaMsg != null)
-                            _busEtaBox(),
                           const SizedBox(height: 8),
                           Text(
                             'မှတ်တိုင်များ (${uniqueStops.length})',
@@ -665,126 +564,6 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
           IconButton(
             onPressed: () => setState(() => _arrivalMessage = null),
             icon: const Icon(Icons.close, size: 16),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _predictionsBox() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.borderLight),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: const [
-              Icon(Icons.schedule, size: 14, color: AppColors.slate500),
-              SizedBox(width: 6),
-              Text(
-                'အချိန်နှင့်အလိုက် ရောက်မည့် မှတ်တိုင်များ',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (_loadingPred)
-            const Text(
-              'တွက်ချက်နေပါသည်...',
-              style: TextStyle(fontSize: 12, color: AppColors.slate400),
-            )
-          else if (_predictionMsg != null && _predictions.isEmpty)
-            _liveDataFallback(_predictionMsg!, _loadPredictions)
-          else if (_predictions.isEmpty)
-            _liveDataFallback('Live ခန့်မှန်းချက် မရရှိသေးပါ', _loadPredictions)
-          else
-            ..._predictions.map((p) => _etaRow(p.stop, p.etaMinutes)),
-        ],
-      ),
-    );
-  }
-
-  Widget _busEtaBox() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.emeraldLight,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFA7F3D0)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: const [
-              Icon(Icons.schedule, size: 14, color: AppColors.emeraldDark),
-              SizedBox(width: 6),
-              Text(
-                'ကားလာမည့် အချိန် ခန့်မှန်းချက်',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.emeraldDark,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          if (_busEtaMsg != null && _busEta.isEmpty)
-            _liveDataFallback(_busEtaMsg!, _loadBusEta)
-          else if (_busEta.isEmpty)
-            _liveDataFallback('ကားလာမည့်အချိန် မရရှိသေးပါ', _loadBusEta)
-          else
-            ..._busEta
-                .take(6)
-                .map((e) => _etaRow(e.stop, e.etaMinutes, green: true)),
-        ],
-      ),
-    );
-  }
-
-  Widget _liveDataFallback(String message, VoidCallback retry) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Text(
-            '$message\nOffline route data ကို ဆက်သုံးနိုင်ပါသည်။',
-            style: const TextStyle(fontSize: 12, color: AppColors.slate500),
-          ),
-        ),
-        TextButton(onPressed: retry, child: const Text('ထပ်ကြိုးစားမည်')),
-      ],
-    );
-  }
-
-  Widget _etaRow(String stop, int eta, {bool green = false}) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              stop,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
-            ),
-          ),
-          Text(
-            '~$eta မိနစ်',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: green ? FontWeight.w600 : FontWeight.w400,
-              color: green ? AppColors.emeraldDark : AppColors.slate500,
-            ),
           ),
         ],
       ),

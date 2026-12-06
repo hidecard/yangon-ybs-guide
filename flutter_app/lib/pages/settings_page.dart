@@ -5,7 +5,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../config.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
-import '../widgets/modals.dart';
 import '../services/notify_service.dart';
 import '../services/local_store.dart';
 
@@ -75,13 +74,6 @@ class SettingsPage extends StatelessWidget {
       "What's New in V3.3.5",
       'ဗားရှင်းသစ် အချက်အလက်များ',
       const _WhatsNewSection(),
-    ),
-    _Section(
-      Icons.chat_bubble_outline,
-      AppColors.brand,
-      'အကြံပြုချက် / အမှားတွက်',
-      'ကားလိုင်း သို့မဟုတ် App နှင့်ပတ်သက်သော အကြံပြုချက်',
-      const _FeedbackSection(),
     ),
     _Section(
       Icons.favorite,
@@ -548,7 +540,7 @@ class _NotifSetupSection extends StatelessWidget {
             _step(
               2,
               'Notification (အကြောင်းကြားချက်) ခွင့်ပြု',
-              'Settings → Apps → YBS AI → Notifications သို့သွားပါ။ "Show notifications" ကို ဖွင့်ပါ။ "Admin Notifications" နှင့် "Arrival Alerts" channel များကို "Important" သို့မဟုတ် "Urgent" သတ်မှတ်ပါ။',
+              'Settings → Apps → YBS AI → Notifications သို့သွားပါ။ "Show notifications" ကို ဖွင့်ပါ။ "Arrival Alerts" channel ကို "Important" သို့မဟုတ် "Urgent" သတ်မှတ်ပါ.',
             ),
             _step(
               3,
@@ -1051,7 +1043,7 @@ class _PrivacySection extends StatelessWidget {
               'Arrival Alert ကို သင်ကိုယ်တိုင် ဖွင့်ထားချိန်တွင်သာ app နောက်ကွယ်နှင့် screen ပိတ်ထားချိန်၌ background location service အလုပ်လုပ်ပြီး alert ပြီးလျှင် ရပ်ပေးပါသည်။',
             ),
             _privacy(
-              'Live estimate နှင့် bus update အတွက် route ID/request data ကို API သို့ ပို့နိုင်ပါသည်။',
+              'App သည် API/server သို့ မည်သည့်အချက်အလက်မှ မပို့ပါ — လုပ်ဆောင်ချက်အားလုံး ဖုန်းထဲတွင်သာ (offline) လုပ်ဆောင်ပါသည်။',
             ),
             _privacy(
               'ကိုယ်ရေးအချက်အလက်များကို မရောင်းချပါ။ မေးမြန်းရန် info@arkaryan.net သို့ ဆက်သွယ်နိုင်ပါသည်။',
@@ -1151,40 +1143,6 @@ class _WhatsNewSection extends StatelessWidget {
             _feature(
               'Cross-platform Web Fix',
               'Flutter web တွင် route data ကို ပုံမှန်ဖတ်ရှုနိုင်ပြီး blank screen မဖြစ်တော့ပါ။',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------- Feedback ----------------
-class _FeedbackSection extends StatelessWidget {
-  const _FeedbackSection();
-  @override
-  Widget build(BuildContext context) {
-    return SettingsSectionPage(
-      title: 'အကြံပြုချက်',
-      child: _card(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _cardHeader(
-              Icons.chat_bubble_outline,
-              AppColors.brandLight,
-              'အကြံပြုချက် / အမှားတွက်',
-              'ကားလိုင်း သို့မဟုတ် App နှင့်ပတ်သက်သော အကြံပြုချက် ပို့ပါ။',
-              iconColor: AppColors.brand,
-            ),
-            const SizedBox(height: 16),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: AppColors.brand),
-                onPressed: () => FeedbackDialog.show(context),
-                child: const Text('အကြံပြုချက် ပို့မည်'),
-              ),
             ),
           ],
         ),
