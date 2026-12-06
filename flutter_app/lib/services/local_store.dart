@@ -2,6 +2,28 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models.dart';
+import '../util/app_log.dart' show logError;
+
+/// Parses a persisted JSON list entry-by-entry: entries that are not JSON
+/// objects, or that fail to parse, are skipped instead of discarding the
+/// whole list (favorites / history / alert queue survive one bad entry).
+List<T> _parseEntryList<T>(
+  Object? decoded,
+  T Function(Map<String, dynamic>) fromJson,
+  String context,
+) {
+  if (decoded is! List) return <T>[];
+  final out = <T>[];
+  for (final e in decoded) {
+    if (e is! Map) continue;
+    try {
+      out.add(fromJson(Map<String, dynamic>.from(e)));
+    } catch (err, st) {
+      logError(context, err, st);
+    }
+  }
+  return out;
+}
 
 /// Local persistence: user id, favorites, trip history, saved trips,
 /// last-seen notification. Mirrors the web localStorage helpers.
@@ -76,7 +98,14 @@ class LocalStore {
     final p = await _p;
     final raw = p.getString(_favRoutesKey);
     if (raw == null) return {};
-    return (json.decode(raw) as List).map((e) => e.toString()).toSet();
+    try {
+      final decoded = json.decode(raw);
+      if (decoded is! List) return {};
+      return decoded.map((e) => e.toString()).toSet();
+    } catch (e, st) {
+      logError('LocalStore.favRoutes', e, st);
+      return {};
+    }
   }
 
   Future<void> setFavRoutes(Set<String> ids) async {
@@ -89,7 +118,17 @@ class LocalStore {
     final p = await _p;
     final raw = p.getString(_favStopsKey);
     if (raw == null) return {};
-    return (json.decode(raw) as List).map((e) => (e as num).toInt()).toSet();
+    try {
+      final decoded = json.decode(raw);
+      if (decoded is! List) return {};
+      return decoded
+          .map((e) => e is num ? e.toInt() : int.tryParse(e.toString()))
+          .whereType<int>()
+          .toSet();
+    } catch (e, st) {
+      logError('LocalStore.favStops', e, st);
+      return {};
+    }
   }
 
   Future<void> setFavStops(Set<int> ids) async {
@@ -103,10 +142,13 @@ class LocalStore {
     final raw = p.getString(_tripHistoryKey);
     if (raw == null) return [];
     try {
-      return (json.decode(raw) as List)
-          .map((e) => TripHistoryItem.fromJson(e as Map<String, dynamic>))
-          .toList();
-    } catch (_) {
+      return _parseEntryList(
+        json.decode(raw),
+        TripHistoryItem.fromJson,
+        'LocalStore.tripHistory entry',
+      );
+    } catch (e, st) {
+      logError('LocalStore.tripHistory', e, st);
       return [];
     }
   }
@@ -157,12 +199,15 @@ class LocalStore {
     final raw = p.getString(_savedTripsKey);
     if (raw == null) return [];
     try {
-      final list = (json.decode(raw) as List)
-          .map((e) => FavoriteTrip.fromJson(e as Map<String, dynamic>))
-          .toList();
+      final list = _parseEntryList(
+        json.decode(raw),
+        FavoriteTrip.fromJson,
+        'LocalStore.savedTrips entry',
+      );
       list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       return list;
-    } catch (_) {
+    } catch (e, st) {
+      logError('LocalStore.savedTrips', e, st);
       return [];
     }
   }
@@ -241,21 +286,29 @@ class LocalStore {
     final queueRaw = p.getString(_alertQueueKey);
     if (queueRaw != null) {
       try {
-        final queue = (json.decode(queueRaw) as List)
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList();
+        final decodedQueue = json.decode(queueRaw);
+        final queue = decodedQueue is List
+            ? decodedQueue
+                  .whereType<Map>()
+                  .map((e) => Map<String, dynamic>.from(e))
+                  .toList()
+            : <Map<String, dynamic>>[];
         if (queue.isNotEmpty) return queue.first;
-      } catch (_) {}
+      } catch (e, st) {
+        logError('LocalStore.getBackgroundAlert queue', e, st);
+      }
     }
     // Backward compatibility with the previous single-alert format.
     final raw = p.getString(_alertKey);
     if (raw == null) return null;
     try {
-      final m = json.decode(raw) as Map<String, dynamic>;
+      final decoded = json.decode(raw);
+      if (decoded is! Map) return null;
+      final m = Map<String, dynamic>.from(decoded);
       if (m['stopName'] == null) return null;
       return m;
-    } catch (_) {
+    } catch (e, st) {
+      logError('LocalStore.getBackgroundAlert', e, st);
       return null;
     }
   }
@@ -268,14 +321,20 @@ class LocalStore {
       return;
     }
     try {
-      final queue = (json.decode(raw) as List).toList();
+      final decoded = json.decode(raw);
+      if (decoded is! List) {
+        await p.remove(_alertQueueKey);
+        return;
+      }
+      final queue = decoded.toList();
       if (queue.isNotEmpty) queue.removeAt(0);
       if (queue.isEmpty) {
         await p.remove(_alertQueueKey);
       } else {
         await p.setString(_alertQueueKey, json.encode(queue));
       }
-    } catch (_) {
+    } catch (e, st) {
+      logError('LocalStore.advanceBackgroundAlertQueue', e, st);
       await p.remove(_alertQueueKey);
     }
   }
@@ -322,11 +381,12 @@ class TripHistoryItem {
   };
 
   factory TripHistoryItem.fromJson(Map<String, dynamic> j) => TripHistoryItem(
-    id: j['id'] as String,
-    type: j['type'] as String,
-    label: j['label'] as String,
-    subtitle: j['subtitle'],
-    routeId: j['routeId'],
-    timestamp: (j['timestamp'] as num).toInt(),
+    // Null-safe (previously hard casts that crashed on old/partial data).
+    id: j['id']?.toString() ?? '',
+    type: j['type']?.toString() ?? '',
+    label: j['label']?.toString() ?? '',
+    subtitle: j['subtitle']?.toString(),
+    routeId: j['routeId']?.toString(),
+    timestamp: (j['timestamp'] as num?)?.toInt() ?? 0,
   );
 }

@@ -1,6 +1,7 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:vibration/vibration.dart';
+import '../util/app_log.dart' show notificationIdFor;
 import 'api_service.dart';
 import 'local_store.dart';
 
@@ -99,7 +100,7 @@ class NotifyService {
     } catch (_) {}
     try {
       await _plugin.show(
-        DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        notificationIdFor('arrival:$message'),
         'YBS AI',
         message,
         NotificationDetails(
@@ -122,8 +123,10 @@ class NotifyService {
     await init();
     try {
       await _plugin.show(
-        DateTime.now().millisecondsSinceEpoch ~/ 1000,
-        'YBS AI',
+        notificationIdFor('admin:${notif.id}:${notif.title}'),
+        // Use the notification's own title (previously always 'YBS AI',
+        // unlike the background service which already used latest.title).
+        notif.title.isNotEmpty ? notif.title : 'YBS AI',
         notif.message,
         const NotificationDetails(
           android: AndroidNotificationDetails(

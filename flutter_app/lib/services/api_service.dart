@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../config.dart';
+import '../util/app_log.dart' show logError;
 
 // ----- Bus updates -----
 enum BusUpdateType { started, reached, roadClosed, notRunning, other }
@@ -105,12 +106,12 @@ class BusUpdate {
   factory BusUpdate.fromJson(Map<String, dynamic> j) => BusUpdate(
     id: (j['id'] as num?)?.toInt(),
     routeId: j['routeId']?.toString() ?? '',
-    stop: j['stop'],
+    stop: j['stop']?.toString(),
     type: busUpdateTypeFrom(j['type']?.toString() ?? 'other'),
-    note: j['note'],
+    note: j['note']?.toString(),
     lat: (j['lat'] as num?)?.toDouble(),
     lng: (j['lng'] as num?)?.toDouble(),
-    userId: j['userId'],
+    userId: j['userId']?.toString(),
     upvotes: (j['upvotes'] as num?)?.toInt() ?? 0,
     createdAt: (j['createdAt'] as num?)?.toInt(),
   );
@@ -284,7 +285,8 @@ class ApiService {
     try {
       final d = json.decode(body);
       return d is Map<String, dynamic> ? d : {};
-    } catch (_) {
+    } catch (e, st) {
+      logError('ApiService._decode', e, st);
       return {};
     }
   }
@@ -306,7 +308,8 @@ class ApiService {
           .map((e) => BusUpdate.fromJson(Map<String, dynamic>.from(e)))
           .where((u) => u.routeId.isNotEmpty)
           .toList();
-    } catch (_) {
+    } catch (e, st) {
+      logError('ApiService.fetchBusUpdates', e, st);
       return const [];
     }
   }
@@ -327,7 +330,8 @@ class ApiService {
         },
       );
       return (data['id'] as num?)?.toInt();
-    } catch (_) {
+    } catch (e, st) {
+      logError('ApiService.postBusUpdate', e, st);
       return null;
     }
   }
@@ -346,7 +350,8 @@ class ApiService {
                 .toList()
           : const <Prediction>[];
       return (list, data['message']?.toString());
-    } catch (_) {
+    } catch (e, st) {
+      logError('ApiService.fetchPredictions', e, st);
       return (<Prediction>[], null);
     }
   }
@@ -365,7 +370,8 @@ class ApiService {
                 .toList()
           : const <BusEstimate>[];
       return BusEtaResponse(list, data['message']?.toString());
-    } catch (_) {
+    } catch (e, st) {
+      logError('ApiService.fetchBusEta', e, st);
       return const BusEtaResponse([], null);
     }
   }
@@ -389,7 +395,8 @@ class ApiService {
         },
       );
       return true;
-    } catch (_) {
+    } catch (e, st) {
+      logError('ApiService.postFeedback', e, st);
       return false;
     }
   }
@@ -403,13 +410,40 @@ class ApiService {
     return decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
   }
   Future<List<PlaceCategory>> fetchPlaceCategories() async {
-    try { final raw = (await _getPlaces('/categories'))['data']; return raw is List ? raw.whereType<Map>().map((e) => PlaceCategory.fromJson(Map<String,dynamic>.from(e))).toList() : const []; } catch (_) { return const []; }
+    try {
+      final raw = (await _getPlaces('/categories'))['data'];
+      return raw is List ? raw.whereType<Map>().map((e) => PlaceCategory.fromJson(Map<String, dynamic>.from(e))).toList() : const [];
+    } catch (e, st) {
+      // Previously silent: an empty list here can mean "request failed",
+      // not "no categories" — log so Places outages are diagnosable.
+      logError('ApiService.fetchPlaceCategories', e, st);
+      return const [];
+    }
   }
   Future<List<PlaceItem>> fetchPlaces({String? category, double? lat, double? lng, int? radiusMeters, String? stopName, String? busNumber}) async {
     try {
-      final q = <String,String>{}; if (category?.isNotEmpty == true) q['category']=category!; if (lat != null) q['lat']='$lat'; if (lng != null) q['lng']='$lng'; if (radiusMeters != null) q['radius_m']='$radiusMeters'; if (stopName?.isNotEmpty == true) q['stop_name']=stopName!; if (busNumber?.isNotEmpty == true) q['bus_number']=busNumber!;
-      final raw = (await _getPlaces('/places', q))['data']; return raw is List ? raw.whereType<Map>().map((e) => PlaceItem.fromJson(Map<String,dynamic>.from(e))).toList() : const [];
-    } catch (_) { return const []; }
+      final q = <String, String>{}; if (category?.isNotEmpty == true) q['category'] = category!; if (lat != null) q['lat'] = '$lat'; if (lng != null) q['lng'] = '$lng'; if (radiusMeters != null) q['radius_m'] = '$radiusMeters'; if (stopName?.isNotEmpty == true) q['stop_name'] = stopName!; if (busNumber?.isNotEmpty == true) q['bus_number'] = busNumber!;
+      final raw = (await _getPlaces('/places', q))['data']; return raw is List ? raw.whereType<Map>().map((e) => PlaceItem.fromJson(Map<String, dynamic>.from(e))).toList() : const [];
+    } catch (e, st) {
+      logError('ApiService.fetchPlaces', e, st);
+      return const [];
+    }
+  }
+  /// Fetches a single place via the backend's GET /places/{id} endpoint.
+  /// Unlike the list endpoints, its `data` is a single JSON object
+  /// (not a list); returns null when the place is missing/unpublished
+  /// or the request fails.
+  Future<PlaceItem?> fetchPlace(int id) async {
+    try {
+      final raw = (await _getPlaces('/places/$id'))['data'];
+      if (raw is Map) {
+        return PlaceItem.fromJson(Map<String, dynamic>.from(raw));
+      }
+      return null;
+    } catch (e, st) {
+      logError('ApiService.fetchPlace', e, st);
+      return null;
+    }
   }
   // ---- Notifications ----
   Future<List<NotificationItem>> fetchNotifications() async {
@@ -417,12 +451,16 @@ class ApiService {
       final data = await _getPlaces('/notifications');
       final list = (data['data'] as List?) ?? (data['notifications'] as List?) ?? [];
       return list.whereType<Map>().map((e) => NotificationItem.fromJson(Map<String, dynamic>.from(e))).toList();
-    } catch (_) {
+    } catch (e, st) {
+      logError('ApiService.fetchNotifications (places)', e, st);
       try {
         final data = await _get('/api/notifications?limit=50');
         final list = (data['notifications'] as List?) ?? (data['data'] as List?) ?? [];
         return list.whereType<Map>().map((e) => NotificationItem.fromJson(Map<String, dynamic>.from(e))).toList();
-      } catch (_) { return []; }
+      } catch (e2, st2) {
+        logError('ApiService.fetchNotifications (fallback)', e2, st2);
+        return [];
+      }
     }
   }
 
@@ -438,7 +476,8 @@ class ApiService {
         body: {'update_id': updateId, 'device_id': deviceId, 'vote': vote},
       );
       return data;
-    } catch (e) {
+    } catch (e, st) {
+      logError('ApiService.voteUpdate', e, st);
       return {'error': e.toString()};
     }
   }
@@ -455,7 +494,8 @@ class ApiService {
       final q = Uri(queryParameters: params).query;
       final data = await _get('/api/votes?$q');
       return data;
-    } catch (_) {
+    } catch (e, st) {
+      logError('ApiService.getVoteStatus', e, st);
       return {'myVote': 0, 'upvotes': 0, 'downvotes': 0};
     }
   }

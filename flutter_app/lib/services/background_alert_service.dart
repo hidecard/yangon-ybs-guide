@@ -8,6 +8,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:vibration/vibration.dart';
 
+import '../util/app_log.dart' show notificationIdFor;
 import 'local_store.dart';
 import 'api_service.dart';
 
@@ -115,7 +116,7 @@ void onStart(ServiceInstance service) async {
     if (useVibration) vibrateStrong();
     try {
       await plugin.show(
-        DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        notificationIdFor('arrival:$stopName'),
         'YBS AI',
         '$stopName မှတ်တိုင်အနီးရောက်ပါပြီ${detail.isNotEmpty ? '\n$detail' : ''}',
         NotificationDetails(
@@ -164,7 +165,7 @@ void onStart(ServiceInstance service) async {
         if (latest.id != lastSeen) {
           await LocalStore.instance.setLastSeenNotification(latest.id);
           await plugin.show(
-            DateTime.now().millisecondsSinceEpoch ~/ 1000,
+            notificationIdFor('admin:${latest.id}:${latest.title}'),
             latest.title.isEmpty ? 'YBS AI' : latest.title,
             latest.message,
             const NotificationDetails(
