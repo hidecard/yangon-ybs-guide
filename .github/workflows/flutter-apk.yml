@@ -58,14 +58,17 @@ jobs:
         id: signing
         shell: bash
         env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS1: ${{ secrets.ANDROID_KEYSTORE_B64_1 }}
+          KS2: ${{ secrets.ANDROID_KEYSTORE_B64_2 }}
+          KS3: ${{ secrets.ANDROID_KEYSTORE_B64_3 }}
+          KS4: ${{ secrets.ANDROID_KEYSTORE_B64_4 }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
           PLAY_STORE_RELEASE: ${{ inputs.play_store_release || 'false' }}
         run: |
-          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" && -n "$ANDROID_STORE_PASSWORD" ]]; then
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d ' \t\r\n' | base64 --decode > android/upload-keystore.jks
+          if [[ -n "$KS1" && -n "$KS2" && -n "$KS3" && -n "$KS4" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" && -n "$ANDROID_STORE_PASSWORD" ]] then
+            printf '%s' "$KS1$KS2$KS3$KS4" | tr -d ' \t\r\n' | base64 --decode > android/upload-keystore.jks
             cat > android/key.properties <<EOF
           storePassword=$ANDROID_STORE_PASSWORD
           keyPassword=$ANDROID_KEY_PASSWORD
