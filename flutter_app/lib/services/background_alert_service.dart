@@ -206,17 +206,24 @@ void onStart(ServiceInstance service) async {
     }
     if (pos == null) return;
 
+    // Guarded parsing (previously hard casts): a persisted alert missing
+    // lat/lng (or holding a mistyped value) is skipped for this poll
+    // instead of throwing inside the timer on every 30s tick.
+    final alertLat = alert['lat'];
+    final alertLng = alert['lng'];
+    if (alertLat is! num || alertLng is! num) return;
+
     final d = _haversineKm(
       pos.latitude,
       pos.longitude,
-      (alert['lat'] as num).toDouble(),
-      (alert['lng'] as num).toDouble(),
+      alertLat.toDouble(),
+      alertLng.toDouble(),
     );
 
     if (d <= arrivalThresholdKm && arrivalThresholdKm > 0) {
       await fireAlert(
-        alert['stopName'] as String,
-        (alert['detail'] as String?) ?? '',
+        alert['stopName']?.toString() ?? '',
+        alert['detail']?.toString() ?? '',
       );
       // Move to the next queued stop so every stop can be announced while
       // the app is backgrounded, instead of stopping after the first alert.
@@ -275,8 +282,12 @@ Future<void> initBackgroundAlertService() async {
   await service.configure(
     androidConfiguration: AndroidConfiguration(
       onStart: onStart,
-      autoStart: true,
-      autoStartOnBoot: true,
+      // Opt-in only (restores the behaviour documented in CHANGELOG 3.3.3 /
+      // README): configuration must not start the service on app launch or
+      // on boot. It is started explicitly by startBackgroundAlertQueue()
+      // when the user enables an arrival alert.
+      autoStart: false,
+      autoStartOnBoot: false,
       isForegroundMode: true,
       notificationChannelId: 'ybs_bg',
       initialNotificationTitle: 'YBS AI',
