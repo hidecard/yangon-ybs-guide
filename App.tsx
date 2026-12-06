@@ -49,6 +49,7 @@ import { fetchBusUpdates, postBusUpdate, fetchPredictions, timeAgo, UPDATE_TYPE_
 import { postFeedback, fetchFeedback, FEEDBACK_TYPE_META, type FeedbackItem, type FeedbackType } from './feedback';
 import { getTripHistory, addTripHistory, removeTripHistoryItem, clearTripHistory, type TripHistoryItem } from './tripHistory';
 import { fetchNotifications, postNotification, getLastSeenNotificationId, setLastSeenNotificationId } from './notifications';
+import { fetchBusEta, type BusEstimate } from './busEta';
 
 // --- Types for Search Results ---
 interface PathStep {
@@ -1485,6 +1486,34 @@ const RouteDetailPage: React.FC<{
   const [busPositions, setBusPositions] = useState<Array<{ lat: number; lng: number; type: string; note?: string; createdAt: number }>>([]);
   const [loadingBusPositions, setLoadingBusPositions] = useState(false);
 
+  const [busEta, setBusEta] = useState<BusEstimate[]>([]);
+  const [busEtaLoading, setBusEtaLoading] = useState(false);
+  const [busEtaMessage, setBusEtaMessage] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      setBusEtaLoading(true);
+      try {
+        const data = await fetchBusEta(route.id);
+        if (!cancelled) {
+          setBusEta(data.estimates || []);
+          setBusEtaMessage(data.message || '');
+        }
+      } catch {
+        if (!cancelled) {
+          setBusEta([]);
+          setBusEtaMessage('');
+        }
+      } finally {
+        if (!cancelled) setBusEtaLoading(false);
+      }
+    };
+    load();
+    const interval = setInterval(load, 15000);
+    return () => { cancelled = true; clearInterval(interval); };
+  }, [route.id]);
+
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
@@ -1693,6 +1722,30 @@ const RouteDetailPage: React.FC<{
                   </div>
                 )}
 
+                {(busEtaLoading || busEta.length > 0 || busEtaMessage) && (
+                  <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-100">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Clock size={14} className="text-emerald-600" />
+                      <p className="text-xs font-semibold text-emerald-700">ကားလာမည့် အချိန် ခန့်မှန်းချက်</p>
+                      <span className="text-[10px] text-emerald-500 font-medium">Live Location အခြေခံ</span>
+                    </div>
+                    {busEtaLoading ? (
+                      <p className="text-xs text-slate-400">တွက်ချက်နေပါသည်...</p>
+                    ) : busEtaMessage ? (
+                      <p className="text-xs text-slate-500">{busEtaMessage}</p>
+                    ) : (
+                      <div className="space-y-1.5">
+                        {busEta.slice(0, 6).map((est, i) => (
+                          <div key={i} className="flex items-center justify-between text-xs">
+                            <span className="text-slate-700 font-medium truncate">{est.stop}</span>
+                            <span className="text-emerald-600 shrink-0 ml-2 font-semibold">~{est.etaMinutes} မိနစ်</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="space-y-2">
                 <p className="ui-label">မှတ်တိုင်များ ({routeStops.length})</p>
 
@@ -1833,18 +1886,17 @@ const RouteDetailPage: React.FC<{
 	             </div>
 	          </div>
 	        )}
- 	        {showReport && (
- 	          <ReportBusUpdateModal
- 	            routeId={route.id}
- 	            routeLabel={route.line_name || `YBS ${route.id}`}
- 	            onClose={() => setShowReport(false)}
- 	            onPosted={() => setReportNonce(n => n + 1)}
- 	          />
- 	        )}
+   	        {showReport && (
+   	          <ReportBusUpdateModal
+   	            routeId={route.id}
+   	            routeLabel={route.line_name || `YBS ${route.id}`}
+   	            onClose={() => setShowReport(false)}
+   	            onPosted={() => setReportNonce(n => n + 1)}
+   	          />
+    	        )}
     </div>
   );
 };
-
 
 const StopsPage: React.FC<{ stops: BusStop[], onStopClick: (s: BusStop) => void }> = ({ stops, onStopClick }) => {
   const [search, setSearch] = useState('');
@@ -3602,6 +3654,7 @@ const AdminPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [authed, setAuthed] = useState(false);
   const [error, setError] = useState('');
+  const [sessionToken, setSessionToken] = useState('');
   const [items, setItems] = useState<Array<{
     id: number;
     type: string;
@@ -3625,6 +3678,7 @@ const AdminPage: React.FC = () => {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Login failed');
+      setSessionToken(data.token || '');
       setAuthed(true);
       setPage(1);
       loadFeedback();
@@ -3638,7 +3692,7 @@ const AdminPage: React.FC = () => {
     setLoading(true);
     try {
       const res = await fetch(`/api/admin-feedback?limit=${limit}&offset=${(page - 1) * limit}`, {
-        headers: { Authorization: 'Bearer hidecard969aky' },
+        headers: { Authorization: `Bearer ${sessionToken}` },
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
@@ -3667,7 +3721,7 @@ const AdminPage: React.FC = () => {
   const loadNotifications = async () => {
     try {
       const res = await fetch('/api/notifications', {
-        headers: { Authorization: 'Bearer hidecard969aky' },
+        headers: { Authorization: `Bearer ${sessionToken}` },
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
@@ -3689,6 +3743,7 @@ const AdminPage: React.FC = () => {
         title: notificationTitle.trim(),
         message: notificationMessage.trim(),
         type: notificationType,
+        token: sessionToken,
       });
       if (ok) {
         setNotificationStatus('Notification sent successfully!');
@@ -4380,6 +4435,29 @@ const BusUpdatesFeed: React.FC<{
   );
 };
 
+const PrivacyPolicyPage: React.FC = () => (
+  <article className="max-w-3xl mx-auto px-5 py-10 pb-20 prose prose-slate">
+    <p className="text-sm text-slate-500">Last updated: 1 October 2026</p>
+    <h1>YBS AI Privacy Policy</h1>
+    <p>YBS AI is a Yangon bus-route guide. This policy explains what the app accesses, stores, uses, and shares.</p>
+    <h2>Location data</h2>
+    <p><strong>Before requesting location permission, the app shows an in-app disclosure and asks for your explicit consent.</strong></p>
+    <p>When you choose Near Me, map picking, live tracking, walking directions, or an arrival alert, YBS AI accesses and uses your device's precise location.</p>
+    <ul>
+      <li><strong>Why:</strong> to find nearby bus stops, show your position on a map, calculate route distance, and notify you when an arrival-alert stop is near.</li>
+      <li><strong>How:</strong> location is used to calculate distances and alert status on the device.</li>
+      <li><strong>Background access:</strong> used only while you explicitly enable Arrival Alert, including when the app is in the background or the screen is off. The service stops when the alert is cleared or completed.</li>
+      <li><strong>Sharing:</strong> GPS coordinates are not sent to the YBS application API, sold, or shared with third parties.</li>
+    </ul>
+    <h2>Data stored on the device</h2>
+    <p>Route and stop data, favorites, saved trips, recent searches, notification state, and an active arrival-alert queue may be stored locally to provide the corresponding features.</p>
+    <h2>Network requests</h2>
+    <p>The app may contact the YBS service for route refreshes, bus-position updates, arrival estimates, notifications, and feedback links. Requests contain feature-related route or request parameters, not GPS coordinates.</p>
+    <h2>Notifications and deletion</h2>
+    <p>If you grant notification permission or enable Arrival Alert, the app may display a local notification, vibrate, or speak an arrival message. Local data can be removed from Settings or by clearing app storage. Contact <a href="mailto:info@arkaryan.net">info@arkaryan.net</a> with privacy questions or deletion requests.</p>
+  </article>
+);
+
 const App: React.FC = () => {
   const [stops, setStops] = useState<BusStop[]>([]);
   const [routes, setRoutes] = useState<BusRoute[]>([]);
@@ -4467,6 +4545,7 @@ const App: React.FC = () => {
       <Header />
       <main className="flex-1 relative">
         <Routes>
+          <Route path="/privacy" element={<PrivacyPolicyPage />} />
           <Route path="/" element={<HomePage stops={stops} routes={routes} onRouteClick={setActiveRoute} />} />
           <Route path="/routes" element={
             <RoutesPage 

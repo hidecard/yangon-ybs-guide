@@ -1,0 +1,135 @@
+# Changelog
+
+All notable changes to the Flutter application are documented here.
+
+## Unreleased — Removed all API-dependent features; app is fully offline
+
+### Removed
+
+- All network/API features: bus updates feed and posting, votes, predictions, bus ETA, feedback submission, API-fetched notifications (incl. admin notification polling in the background service), Places (categories/places/emergency services), the single-place endpoint client, and the hidden YBS New page.
+- `ApiService` (`lib/services/api_service.dart`), `places_page.dart`, `ybs_new_page.dart`, `bus_updates_feed.dart`, `modals.dart` (feedback/report dialogs), `device_service.dart` (vote device-id), `web_origin*.dart`, the `http` package dependency, and the `apiBase`/`placesApiBase` config + `--dart-define` overrides.
+- Home no longer shows the API notification card or the Places quick action; Route Detail no longer shows live predictions/ETA/community bus positions or the report-update action; Settings no longer has the (API) feedback section. Tab indices are unchanged (Home 0, Assistant 1, Routes 2, Find Route 3, Favorites 4).
+- Arrival alerts are unchanged in behaviour but are now purely local (GPS + locally persisted alert queue); local notifications infrastructure is kept for them.
+
+## Unreleased — P0/P1/P2 hardening (post-3.4.3 audit)
+
+### Fixed
+
+- SQLite route store: awaited populate inserts (FK order), fingerprint-keyed repopulation so bundle updates no longer serve stale data, schema v2 migration, and SQLite now opens on the cache launch path too.
+- Crash hardening: null-safe `fromJson` parsing for routes/stops/steps/favorites/history, per-entry skipping of malformed bundle/cache entries, and guarded background-alert coordinates.
+- Background arrival alerts are opt-in again (`autoStart`/`autoStartOnBoot` off), admin notifications use their real title, and notification IDs no longer collide within the same second.
+- API failures are now logged instead of silently swallowed; added `ApiService.fetchPlace(id)` for the single-place endpoint.
+- Route planner: stop→routes index + proper queue, transfer limit raised to 4 (web parity) with a node budget.
+- Android debug builds are no longer minified/shrunk.
+
+## 3.4.3 — backfilled entry (3.3.6–3.4.3)
+
+> Placeholder backfill: releases 3.3.6 through 3.4.3 (current app version
+> `3.4.3+23` in `pubspec.yaml`) were shipped without changelog entries.
+> Per-release details for that range were not recorded and still need to
+> be reconstructed from git history by the maintainer.
+
+## 3.3.5 — 2026-08-27
+
+### Fixed
+
+- Reworked Home quick actions to open Route Search, Routes, and Assistant as independent pages instead of relying on IndexedStack tab switching.
+- Removed the embedded OpenStreetMap view from Stop Detail so nearest-stop navigation no longer enters the shared map/plugin path that could force-close the app; map opening remains available through an external Google Maps action.
+- Added range-safe root tab selection and Material-safe standalone page wrappers for more predictable navigation.
+- Added widget regression coverage for all three Home quick actions.
+
+### Improved
+
+- Bumped the Android release to `3.3.5+10`.
+
+## 3.3.4 — 2026-08-27
+
+### Fixed
+
+- Restored a visible, keyboard-safe Assistant chat composer with a multiline Burmese input, send button, loading state, and stable widget keys.
+- Removed the redundant re-plan card, map-picker controls, and duplicate per-step arrival-alert toggles from Route Plan Detail; route planning remains available from the Find Route tab.
+- Added regression coverage for the Assistant composer and kept the light-only theme behavior covered.
+
+### Improved
+
+- Bumped the Android release to `3.3.4+9`.
+
+## 3.3.3 — 2026-08-27
+
+### Fixed
+
+- Added an explicit route-directory empty state and a search clear action.
+- Replaced generic route-directory copy with the route's actual display name and Burmese labels.
+- Hardened route-bundle parsing so malformed entries, coordinates, and empty routes do not crash startup.
+- Added spacing-tolerant and fuzzy stop-name matching, plus safe search failure handling.
+- Made background GPS alerts opt-in, disabled boot auto-start, stopped the foreground service when the alert queue ends, and removed full-screen notification behavior.
+
+### Improved
+
+- Added disabled-button contrast and consistent Material button sizing for the light theme.
+- Added a privacy policy document and aligned the in-app privacy explanation with the current data flow.
+- Bumped the Android release to `3.3.3+8`.
+
+## 3.3.2 — 2026-08-27
+
+### Fixed
+
+- Removed the broken Light/Dark mode switch and the Display & Theme settings page.
+- Restored the original light-mode palette as the single app theme so text and cards keep consistent contrast across screens.
+- Removed dark-mode preference persistence from local storage and app state.
+
+### Improved
+
+- Bumped the Android release to `3.3.2+7` for the Play Store update.
+
+## 3.3.1 — 2026-08-27
+
+### Fixed
+
+- Temporarily hid YBS New from the Play Store build without deleting its implementation; its page, home shortcut, and tab item can be restored through one feature flag.
+- Fixed quick-action navigation indices when the temporary tab is hidden.
+- Made notification and background-service startup best-effort so platform-specific initialization failures do not block app boot.
+
+### Improved
+
+- Aligned the in-app version with the release version (`3.3.1+6`).
+- Added upload-keystore signing support, Play Store App Bundle output, tester APK output, release metadata hashes, and CI signing-secret validation.
+- Removed the unused battery-optimization bypass permission and added a regression test for the temporary feature flag.
+
+## 3.3.0 — 2026-08-22
+
+### Improved
+
+Route-detail maps now provide a clearer live-tracking workflow. Recent community bus reports remain visible as blue markers, the user’s GPS position is shown separately, and the tracking control follows the user while tracking is active. Tapping the active tracking control now recenters the map on the user instead of requesting location permission again. The bus control remains available for manually refreshing reported positions.
+
+## 3.2.0 — 2026-08-22
+
+### Added
+
+The Settings screen now includes a persistent Display & Theme section. Users can switch between light and dark mode, and the choice is restored on the next launch.
+
+### Improved
+
+The dark theme uses a dedicated Material 3 color scheme, dark app bar, dark input surfaces, and accessible contrast while preserving the YBS amber brand accent. The in-app What's New panel now lists only implemented features and includes the cross-platform web route-loading fix.
+
+## 3.1.3 — 2026-08-22
+
+### Fixed
+
+- Fixed the Flutter web blank-screen startup failure caused by using `dart:io` gzip decoding for the bundled route data.
+- Added a cross-platform `archive` decoder for web, Android, iOS, and desktop.
+- Added a recoverable startup error screen with a Burmese retry action when local route data cannot be loaded.
+
+### Improved
+
+- Refreshed the dependency lock file for the current stable Flutter toolchain.
+- Added GitHub Actions validation for dependency installation, analysis, tests, and the Flutter web release build.
+- Updated the Flutter README to match the actual six-tab application and implemented API surface.
+
+## 3.1.2 — 2026-08-21
+
+- Fixed Flutter web route loading and published the first web-compatible release tag.
+
+## 3.1.1 — 2026-08-21
+
+- Refreshed Flutter dependencies and verified analysis, tests, and web release builds.
