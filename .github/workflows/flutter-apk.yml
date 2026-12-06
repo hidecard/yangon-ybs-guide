@@ -10,14 +10,13 @@ on:
         type: boolean
   push:
     branches:
-      - V3
-      - rollback-version-15
+      - main
     paths:
       - "flutter_app/**"
       - ".github/workflows/flutter-apk.yml"
   pull_request:
     branches:
-      - V3
+      - main
     paths:
       - "flutter_app/**"
       - ".github/workflows/flutter-apk.yml"
