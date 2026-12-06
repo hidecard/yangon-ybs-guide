@@ -123,19 +123,28 @@ class SqliteRoutes {
             final s = r.stopsDetailed[i];
             final township = s.townshipMm.isNotEmpty ? s.townshipMm : '';
             final gKey = '${s.nameMm}|$township';
-            final gId = groupIds.putIfAbsent(gKey, () {
-              txn.insert('stop_groups', {
-                'group_id': groupSeq,
+            // Awaited insert (previously an un-awaited insert inside the
+            // synchronous putIfAbsent callback): the group row must exist
+            // before any bus_stops / route_stops row references it, or the
+            // foreign-key check can fail / the DB can be left incomplete.
+            int? gId = groupIds[gKey];
+            if (gId == null) {
+              gId = groupSeq++;
+              groupIds[gKey] = gId;
+              await txn.insert('stop_groups', {
+                'group_id': gId,
                 'group_name_mm': s.nameMm,
                 'township': township,
               });
-              return groupSeq++;
-            });
+            }
 
             final sKey = '${s.nameMm}|${s.lat}|${s.lng}';
-            final sId = stopIds.putIfAbsent(sKey, () {
-              txn.insert('bus_stops', {
-                'stop_id': stopSeq,
+            int? sId = stopIds[sKey];
+            if (sId == null) {
+              sId = stopSeq++;
+              stopIds[sKey] = sId;
+              await txn.insert('bus_stops', {
+                'stop_id': sId,
                 'group_id': gId,
                 'stop_name_en': s.nameEn,
                 'stop_name_mm': s.nameMm,
@@ -144,8 +153,7 @@ class SqliteRoutes {
                 'latitude': s.lat,
                 'longitude': s.lng,
               });
-              return stopSeq++;
-            });
+            }
 
             await txn.insert('route_stops', {
               'route_id': r.id,
