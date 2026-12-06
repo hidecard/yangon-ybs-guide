@@ -132,9 +132,18 @@ class PathStep {
   };
 
   factory PathStep.fromJson(Map<String, dynamic> j) => PathStep(
-    route: BusRoute.fromJson(j['route'] as Map<String, dynamic>),
-    fromStop: j['from_stop'] as String,
-    toStop: j['to_stop'] as String,
+    // Null-safe (previously hard casts): a corrupt/old favorite entry with
+    // a missing route falls back to an empty route instead of throwing.
+    route: j['route'] is Map
+        ? BusRoute.fromJson(Map<String, dynamic>.from(j['route'] as Map))
+        : const BusRoute(
+            id: '',
+            color: Color(0),
+            stops: <String>[],
+            stopsDetailed: <BusStop>[],
+          ),
+    fromStop: j['from_stop']?.toString() ?? '',
+    toStop: j['to_stop']?.toString() ?? '',
     isReturn: j['is_return'] == true,
   );
 }
@@ -177,11 +186,15 @@ class FavoriteTrip {
   };
 
   factory FavoriteTrip.fromJson(Map<String, dynamic> j) => FavoriteTrip(
-    id: j['id'] as String,
-    steps: (j['steps'] as List)
-        .map((e) => PathStep.fromJson(e as Map<String, dynamic>))
-        .toList(),
-    createdAt: (j['created_at'] as num).toInt(),
+    // Null-safe (previously hard casts): malformed steps are skipped
+    // instead of failing the whole favorites list load.
+    id: j['id']?.toString() ?? '',
+    steps: (j['steps'] as List?)
+            ?.whereType<Map>()
+            .map((e) => PathStep.fromJson(Map<String, dynamic>.from(e)))
+            .toList() ??
+        <PathStep>[],
+    createdAt: (j['created_at'] as num?)?.toInt() ?? 0,
   );
 }
 
