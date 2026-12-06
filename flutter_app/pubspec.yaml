@@ -12,7 +12,6 @@ dependencies:
   cupertino_icons: ^1.0.8
 
   # Networking
-  http: ^1.2.2
   # Cross-platform gzip decoding for bundled route data (web + native)
   archive: ^4.0.7
 

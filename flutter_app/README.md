@@ -73,7 +73,7 @@ flutter_app/
 | ---------------------------- | ----------------------------------------------------------------------- |
 | Framework                    | Flutter (stable), Dart ^3.12.0 (see `pubspec.yaml`), Material 3         |
 | State                        | `provider` and `ChangeNotifier`                                         |
-| Networking                   | `http` and the Vercel REST API                                          |
+| Networking                   | None — fully offline (OSM map tiles only)                               |
 | Route data                   | Encrypted bundled data, `SharedPreferences`, and SQLite where supported |
 | Maps                         | `flutter_map`, OpenStreetMap tiles, and `latlong2`                      |
 | Location                     | `geolocator`                                                            |

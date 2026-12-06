@@ -2,6 +2,15 @@
 
 All notable changes to the Flutter application are documented here.
 
+## Unreleased — Removed all API-dependent features; app is fully offline
+
+### Removed
+
+- All network/API features: bus updates feed and posting, votes, predictions, bus ETA, feedback submission, API-fetched notifications (incl. admin notification polling in the background service), Places (categories/places/emergency services), the single-place endpoint client, and the hidden YBS New page.
+- `ApiService` (`lib/services/api_service.dart`), `places_page.dart`, `ybs_new_page.dart`, `bus_updates_feed.dart`, `modals.dart` (feedback/report dialogs), `device_service.dart` (vote device-id), `web_origin*.dart`, the `http` package dependency, and the `apiBase`/`placesApiBase` config + `--dart-define` overrides.
+- Home no longer shows the API notification card or the Places quick action; Route Detail no longer shows live predictions/ETA/community bus positions or the report-update action; Settings no longer has the (API) feedback section. Tab indices are unchanged (Home 0, Assistant 1, Routes 2, Find Route 3, Favorites 4).
+- Arrival alerts are unchanged in behaviour but are now purely local (GPS + locally persisted alert queue); local notifications infrastructure is kept for them.
+
 ## Unreleased — P0/P1/P2 hardening (post-3.4.3 audit)
 
 ### Fixed
