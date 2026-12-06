@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math' as math;
 import '../models.dart';
 
@@ -44,7 +45,11 @@ BusRoute reversedBusRoute(BusRoute route) => BusRoute(
   stopsDetailed: route.stopsDetailed.reversed.toList(growable: false),
 );
 
-/// BFS route planner (max 2 transfers), mirrors performBFS in App.tsx.
+/// BFS route planner (max 4 transfers, matching the web app), mirrors
+/// performBFS in App.tsx. Uses a stop->routes index built once and a
+/// [ListQueue] (O(1) dequeue) instead of repeated full scans and
+/// `List.removeAt(0)`; a node budget keeps the wider transfer search
+/// bounded on large inputs.
 List<SearchResult> performBFS(
   String start,
   String end,
@@ -77,22 +82,35 @@ List<SearchResult> performBFS(
     return total;
   }
 
-  final queue = <_QueueItem>[
-    _QueueItem(currentStop: start, path: [], usedRouteIds: {}),
-  ];
+  // stop name -> routes serving it, built once per search (previously
+  // every node expansion re-scanned allRoutes with .where(...)).
+  final routesByStop = <String, List<BusRoute>>{};
+  for (final r in allRoutes) {
+    for (final stopName in r.stops) {
+      routesByStop.putIfAbsent(stopName, () => []).add(r);
+    }
+  }
+
+  final queue = ListQueue<_QueueItem>()
+    ..add(_QueueItem(currentStop: start, path: [], usedRouteIds: {}));
   // Best (fewest transfers, then shortest distance) cost seen to reach a stop
   // via a given set of used routes. Lets us re-explore a stop only when it
   // yields a genuinely better plan, instead of a single global `visited` set
   // that permanently blocks valid transfer points.
   final bestCost = <String, int>{};
   final finalResults = <SearchResult>[];
-  const maxTransfers = 2;
+  // Web parity: the web planner advertises up to 4 transfers. This is
+  // only safe with the index + queue above, plus the node budget below.
+  const maxTransfers = 4;
+  const maxExploredNodes = 60000;
+  var exploredNodes = 0;
 
   int costOf(List<PathStep> path) =>
       path.length * 100000 + calcPathDistance(path).round().toInt();
 
   while (queue.isNotEmpty) {
-    final item = queue.removeAt(0);
+    final item = queue.removeFirst();
+    if (++exploredNodes > maxExploredNodes) break;
     final currentStop = item.currentStop;
 
     if (item.path.length > maxTransfers + 1) continue;
@@ -104,9 +122,7 @@ List<SearchResult> performBFS(
     if (prev != null && prev <= c) continue;
     bestCost[key] = c;
 
-    final availableRoutes = allRoutes.where(
-      (r) => r.stops.contains(currentStop),
-    );
+    final availableRoutes = routesByStop[currentStop] ?? const <BusRoute>[];
     for (final route in availableRoutes) {
       if (item.usedRouteIds.contains(route.id)) continue;
 
