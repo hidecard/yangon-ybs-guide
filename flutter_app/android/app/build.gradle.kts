@@ -63,12 +63,11 @@ android {
             )
         }
         debug {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
+            // Debug builds must NOT be minified/shrunk: R8 in debug makes
+            // builds slow, obfuscates stack traces and breaks reflection-
+            // based plugins. Minify/shrink stays in the release block only.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }
