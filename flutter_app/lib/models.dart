@@ -36,15 +36,18 @@ class BusStop {
   };
 
   factory BusStop.fromJson(Map<String, dynamic> j) => BusStop(
-    id: (j['id'] as num).toInt(),
-    lat: (j['lat'] as num).toDouble(),
-    lng: (j['lng'] as num).toDouble(),
-    nameEn: j['name_en'] ?? '',
-    nameMm: j['name_mm'] ?? '',
-    roadEn: j['road_en'] ?? '',
-    roadMm: j['road_mm'] ?? '',
-    townshipEn: j['township_en'] ?? '',
-    townshipMm: j['township_mm'] ?? '',
+    // Null-safe parsing (previously hard casts): an old/partial cache entry
+    // with a missing or mistyped field falls back to a default instead of
+    // throwing and crashing deserialization.
+    id: (j['id'] as num?)?.toInt() ?? 0,
+    lat: (j['lat'] as num?)?.toDouble() ?? 0.0,
+    lng: (j['lng'] as num?)?.toDouble() ?? 0.0,
+    nameEn: j['name_en']?.toString() ?? '',
+    nameMm: j['name_mm']?.toString() ?? '',
+    roadEn: j['road_en']?.toString() ?? '',
+    roadMm: j['road_mm']?.toString() ?? '',
+    townshipEn: j['township_en']?.toString() ?? '',
+    townshipMm: j['township_mm']?.toString() ?? '',
   );
 }
 
@@ -86,15 +89,24 @@ class BusRoute {
   };
 
   factory BusRoute.fromJson(Map<String, dynamic> j) => BusRoute(
-    id: j['id'] as String,
-    color: Color((j['color'] as num).toInt()),
-    operator: j['operator'],
-    lineName: j['line_name'],
-    qrPayment: j['qr_payment'],
-    stops: (j['stops'] as List).map((e) => e as String).toList(),
-    stopsDetailed: (j['stops_detailed'] as List)
-        .map((e) => BusStop.fromJson(e as Map<String, dynamic>))
-        .toList(),
+    // Null-safe parsing (previously hard casts): missing/mistyped fields
+    // in an old/partial cache fall back to defaults, and malformed entries
+    // inside stops_detailed are skipped instead of crashing the whole load.
+    id: j['id']?.toString() ?? '',
+    color: Color((j['color'] as num?)?.toInt() ?? 0),
+    operator: j['operator']?.toString(),
+    lineName: j['line_name']?.toString(),
+    qrPayment: j['qr_payment']?.toString(),
+    stops: (j['stops'] as List?)
+            ?.map((e) => e?.toString() ?? '')
+            .where((e) => e.isNotEmpty)
+            .toList() ??
+        <String>[],
+    stopsDetailed: (j['stops_detailed'] as List?)
+            ?.whereType<Map>()
+            .map((e) => BusStop.fromJson(Map<String, dynamic>.from(e)))
+            .toList() ??
+        <BusStop>[],
   );
 }
 
