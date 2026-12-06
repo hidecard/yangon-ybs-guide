@@ -2,6 +2,24 @@
 
 All notable changes to the Flutter application are documented here.
 
+## Unreleased — P0/P1/P2 hardening (post-3.4.3 audit)
+
+### Fixed
+
+- SQLite route store: awaited populate inserts (FK order), fingerprint-keyed repopulation so bundle updates no longer serve stale data, schema v2 migration, and SQLite now opens on the cache launch path too.
+- Crash hardening: null-safe `fromJson` parsing for routes/stops/steps/favorites/history, per-entry skipping of malformed bundle/cache entries, and guarded background-alert coordinates.
+- Background arrival alerts are opt-in again (`autoStart`/`autoStartOnBoot` off), admin notifications use their real title, and notification IDs no longer collide within the same second.
+- API failures are now logged instead of silently swallowed; added `ApiService.fetchPlace(id)` for the single-place endpoint.
+- Route planner: stop→routes index + proper queue, transfer limit raised to 4 (web parity) with a node budget.
+- Android debug builds are no longer minified/shrunk.
+
+## 3.4.3 — backfilled entry (3.3.6–3.4.3)
+
+> Placeholder backfill: releases 3.3.6 through 3.4.3 (current app version
+> `3.4.3+23` in `pubspec.yaml`) were shipped without changelog entries.
+> Per-release details for that range were not recorded and still need to
+> be reconstructed from git history by the maintainer.
+
 ## 3.3.5 — 2026-08-27
 
 ### Fixed
