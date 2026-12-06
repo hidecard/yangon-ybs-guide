@@ -124,7 +124,12 @@ class DataRepository {
       final rawStops = data['stops'];
       if (rawStops is List) {
         for (int idx = 0; idx < rawStops.length; idx++) {
-          final stop = rawStops[idx] as Map<String, dynamic>;
+          // Safe type check (previously a hard cast that threw on a single
+          // malformed entry and killed the whole bundle load): skip any
+          // entry that is not a JSON object and keep parsing the rest.
+          final rawStop = rawStops[idx];
+          if (rawStop is! Map) continue;
+          final stop = Map<String, dynamic>.from(rawStop);
           final nameMm = stop['stop_name_mm']?.toString();
           final nameEn = stop['stop_name_en']?.toString();
           final lat = stop['latitude'];
