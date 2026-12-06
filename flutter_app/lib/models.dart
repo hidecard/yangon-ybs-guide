@@ -138,7 +138,7 @@ class PathStep {
         ? BusRoute.fromJson(Map<String, dynamic>.from(j['route'] as Map))
         : const BusRoute(
             id: '',
-            color: Color(0),
+            color: Color(0x00000000),
             stops: <String>[],
             stopsDetailed: <BusStop>[],
           ),
