@@ -8,7 +8,6 @@ import 'theme.dart';
 import 'pages/home_page.dart';
 import 'pages/routes_page.dart';
 import 'pages/find_route_page.dart';
-import 'pages/ybs_new_page.dart';
 import 'pages/assistant_page.dart';
 import 'pages/favorites_page.dart';
 import 'pages/settings_page.dart';
@@ -67,7 +66,6 @@ class _RootShellState extends State<RootShell> {
   final _pages = const [
     HomePage(),
     AssistantPage(),
-    if (AppConfig.showYbsNew) YbsNewPage(),
     RoutesPage(),
     FindRoutePage(),
     FavoritesPage(),
@@ -76,8 +74,6 @@ class _RootShellState extends State<RootShell> {
   static const _navItems = [
     (Icons.home_outlined, Icons.home, 'ပင်မ'),
     (Icons.chat_bubble_outline, Icons.chat_bubble, 'Assistant'),
-    if (AppConfig.showYbsNew)
-      (Icons.campaign_outlined, Icons.campaign, 'YBS New'),
     (Icons.directions_bus_outlined, Icons.directions_bus, 'လိုင်းများ'),
     (Icons.search, Icons.search, 'လမ်းကြောင်း'),
     (Icons.star_border, Icons.star, 'အကြိုက်'),
