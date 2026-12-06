@@ -437,6 +437,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
             IconButton(
               onPressed: () async {
                 await context.read<AppState>().saveTrip(steps);
+                if (!mounted) return;
                 setState(() => _tripSaved = true);
               },
               icon: Icon(
