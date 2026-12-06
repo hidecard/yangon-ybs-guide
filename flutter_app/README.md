@@ -71,7 +71,7 @@ flutter_app/
 
 | Layer                        | Technology                                                              |
 | ---------------------------- | ----------------------------------------------------------------------- |
-| Framework                    | Flutter 3.47.1, Dart 3.13+, Material 3                                  |
+| Framework                    | Flutter (stable), Dart ^3.12.0 (see `pubspec.yaml`), Material 3         |
 | State                        | `provider` and `ChangeNotifier`                                         |
 | Networking                   | `http` and the Vercel REST API                                          |
 | Route data                   | Encrypted bundled data, `SharedPreferences`, and SQLite where supported |
@@ -99,7 +99,7 @@ Network failures are handled as non-fatal wherever possible so route search and 
 
 ## Development setup
 
-Install Flutter 3.47.1 or a compatible stable release, then run:
+Install a Flutter stable release that ships Dart ^3.12.0 (the SDK constraint in `pubspec.yaml`), then run:
 
 ```bash
 cd flutter_app
