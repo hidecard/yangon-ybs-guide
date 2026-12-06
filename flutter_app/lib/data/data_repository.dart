@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models.dart' show BusRoute, BusStop;
+import '../util/app_log.dart' show logError;
 import 'route_finder.dart' show resolveStopByName;
 import 'routes_crypto.dart' show xorBytes;
 import 'sqlite_routes.dart' show SqliteRoutes;
@@ -45,6 +46,15 @@ class DataRepository {
     if (!forceReload) {
       final ok = await _loadCache();
       if (ok) {
+        // Materialize/open SQLite on the cache path too (previously it was
+        // only opened on the bundle path, so on every normal launch the
+        // SQLite JOIN search silently fell back to the in-memory scan).
+        // open() is fingerprint-keyed, so this also refreshes stale data.
+        try {
+          await SqliteRoutes.instance.open(routes);
+        } catch (e, st) {
+          logError('DataRepository.load sqlite (cache path)', e, st);
+        }
         loaded = true;
         return;
       }
@@ -222,15 +232,29 @@ class DataRepository {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_cacheKey);
       if (raw == null) return false;
-      final cache = json.decode(raw) as Map<String, dynamic>;
-      routes = (cache['routes'] as List)
-          .map((e) => BusRoute.fromJson(e as Map<String, dynamic>))
-          .toList();
-      stops = (cache['stops'] as List)
-          .map((e) => BusStop.fromJson(e as Map<String, dynamic>))
-          .toList();
+      final decoded = json.decode(raw);
+      if (decoded is! Map) return false;
+      final cache = Map<String, dynamic>.from(decoded);
+      // Per-entry safe parsing (mirrors the bundle path): a non-Map or
+      // malformed entry is skipped instead of discarding the whole cache.
+      final rawRoutes = cache['routes'];
+      routes = rawRoutes is List
+          ? rawRoutes
+                .whereType<Map>()
+                .map((e) => BusRoute.fromJson(Map<String, dynamic>.from(e)))
+                .where((r) => r.id.isNotEmpty)
+                .toList()
+          : <BusRoute>[];
+      final rawStops = cache['stops'];
+      stops = rawStops is List
+          ? rawStops
+                .whereType<Map>()
+                .map((e) => BusStop.fromJson(Map<String, dynamic>.from(e)))
+                .toList()
+          : <BusStop>[];
       return routes.isNotEmpty;
-    } catch (_) {
+    } catch (e, st) {
+      logError('DataRepository._loadCache', e, st);
       return false;
     }
   }
@@ -244,7 +268,9 @@ class DataRepository {
         'stops': stops.map((s) => s.toJson()).toList(),
       });
       await prefs.setString(_cacheKey, data);
-    } catch (_) {}
+    } catch (e, st) {
+      logError('DataRepository._saveCache', e, st);
+    }
   }
 
   Future<String?> cacheInfo() async {

@@ -1,5 +1,8 @@
 // Shared obfuscation keeps the bundled route data out of plain sight inside
 // the APK. This is obfuscation, not real security.
+// WARNING: never store anything sensitive (keys, tokens, personal data) in
+// the routes.bin bundle — this XOR key is public in the source and anyone
+// can decode the bundle with it.
 import 'dart:convert';
 import 'dart:typed_data';
 

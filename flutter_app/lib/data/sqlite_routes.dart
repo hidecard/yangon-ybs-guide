@@ -2,6 +2,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart' as p;
 
 import '../models.dart' show BusRoute;
+import '../util/app_log.dart' show logError;
 
 /// Mobile-only SQLite store for offline route search.
 ///
@@ -19,13 +20,39 @@ class SqliteRoutes {
   static final SqliteRoutes instance = SqliteRoutes._();
 
   static const _dbName = 'routes.db';
-  static const _schemaVersion = 1;
+  // v2: population is keyed to a fingerprint of the bundled route data
+  // (stored in the meta table) instead of "populate only when empty", and
+  // onUpgrade performs a real migration (drop + recreate — this DB is a
+  // rebuildable cache of routes.bin, never user data).
+  static const _schemaVersion = 2;
 
   Database? _db;
   bool _building = false;
 
+  /// Deterministic fingerprint of the route set used to populate the DB.
+  /// Any change to the bundled routes (ids, stop counts, stop names) changes
+  /// the fingerprint, so an app update with a new routes.bin repopulates
+  /// instead of serving stale SQLite data forever.
+  static String _dataFingerprint(List<BusRoute> routes) {
+    var hash = routes.length;
+    var totalStops = 0;
+    for (final r in routes) {
+      totalStops += r.stopsDetailed.length;
+      hash = Object.hash(
+        hash,
+        r.id,
+        r.stopsDetailed.length,
+        r.stopsDetailed.isEmpty ? '' : r.stopsDetailed.first.nameMm,
+        r.stopsDetailed.isEmpty ? '' : r.stopsDetailed.last.nameMm,
+      );
+    }
+    return 'v$_schemaVersion:${routes.length}:$totalStops:$hash';
+  }
+
   /// Open (and lazily build) the database. [routes] is the decoded route set
-  /// used to populate the tables the first time only.
+  /// used to populate the tables; if the stored data fingerprint does not
+  /// match [routes] (first launch, wipe, or a bundle update) the tables are
+  /// rebuilt from [routes].
   Future<Database> open(List<BusRoute> routes) async {
     if (_db != null) return _db!;
     final dir = await getDatabasesPath();
@@ -36,20 +63,53 @@ class SqliteRoutes {
       version: _schemaVersion,
       onConfigure: (db) async => await db.execute('PRAGMA foreign_keys = ON'),
       onCreate: (db, version) async => await _createSchema(db),
-      onUpgrade: (db, _, __) async => await _createSchema(db),
+      onUpgrade: (db, oldVersion, newVersion) async {
+        // Real migration for a cache DB: the old tables may hold stale
+        // route data in the old shape, so drop and recreate them; open()
+        // repopulates from the current bundle right after.
+        if (oldVersion < 2) {
+          await db.execute('DROP TABLE IF EXISTS route_stops');
+          await db.execute('DROP TABLE IF EXISTS bus_stops');
+          await db.execute('DROP TABLE IF EXISTS stop_groups');
+          await db.execute('DROP TABLE IF EXISTS routes');
+          await db.execute('DROP TABLE IF EXISTS meta');
+          await _createSchema(db);
+        }
+      },
     );
 
-    // Build only if empty (first launch / after a wipe).
-    final count = Sqflite.firstIntValue(
-      await _db!.rawQuery('SELECT COUNT(*) FROM routes'),
-    );
-    if (count == 0) {
-      await _populate(_db!, routes);
+    // Build when empty OR when the bundled data changed since the DB was
+    // populated (app update with a new routes.bin).
+    if (routes.isNotEmpty) {
+      final count = Sqflite.firstIntValue(
+        await _db!.rawQuery('SELECT COUNT(*) FROM routes'),
+      );
+      String? storedFingerprint;
+      try {
+        final rows = await _db!.query(
+          'meta',
+          where: 'key = ?',
+          whereArgs: ['data_fingerprint'],
+          limit: 1,
+        );
+        if (rows.isNotEmpty) storedFingerprint = rows.first['value'] as String?;
+      } catch (_) {
+        storedFingerprint = null;
+      }
+      if (count == 0 || storedFingerprint != _dataFingerprint(routes)) {
+        await _populate(_db!, routes);
+      }
     }
     return _db!;
   }
 
   Future<void> _createSchema(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS meta (
+        key TEXT PRIMARY KEY,
+        value TEXT
+      )
+    ''');
     await db.execute('''
       CREATE TABLE IF NOT EXISTS routes (
         route_id TEXT PRIMARY KEY,
@@ -102,6 +162,12 @@ class SqliteRoutes {
     _building = true;
     try {
       await db.transaction((txn) async {
+        // Rebuild from scratch: clear any previous (possibly stale) data
+        // first so a bundle update never leaves old routes behind.
+        await txn.delete('route_stops');
+        await txn.delete('bus_stops');
+        await txn.delete('stop_groups');
+        await txn.delete('routes');
         // group key (name|township) -> group_id
         final groupIds = <String, int>{};
         // stop key (name|lat|lng) -> stop_id
@@ -162,6 +228,10 @@ class SqliteRoutes {
             }, conflictAlgorithm: ConflictAlgorithm.replace);
           }
         }
+        await txn.insert('meta', {
+          'key': 'data_fingerprint',
+          'value': _dataFingerprint(routes),
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
       });
     } finally {
       _building = false;
@@ -212,7 +282,8 @@ class SqliteRoutes {
           .map((r) => (r['route_id'] as String?) ?? '')
           .where((id) => id.isNotEmpty)
           .toList();
-    } catch (_) {
+    } catch (e, st) {
+      logError('SqliteRoutes.directRouteIds', e, st);
       return const [];
     }
   }
@@ -252,7 +323,8 @@ class SqliteRoutes {
           .map((r) => (r['route_id'] as String?) ?? '')
           .where((id) => id.isNotEmpty)
           .toList();
-    } catch (_) {
+    } catch (e, st) {
+      logError('SqliteRoutes.directRouteIdsByName', e, st);
       return const [];
     }
   }
