@@ -1,4 +1,4 @@
-// Tests for the P0/P1/P2 parsing-hardening fixes.
+// Tests for the P0/P1/P2 parsing-hardening fixes (API models removed).
 //
 // NOTE: written without a Flutter SDK available in the audit environment,
 // so these have NOT been run yet — run `flutter test` on a Flutter machine.
@@ -7,7 +7,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:ybs_guide/data/route_finder.dart';
 import 'package:ybs_guide/models.dart';
-import 'package:ybs_guide/services/api_service.dart';
 import 'package:ybs_guide/services/local_store.dart';
 
 BusRoute _route(String id, List<String> stops) => BusRoute(
@@ -72,21 +71,6 @@ void main() {
       expect(item.label, '5');
       expect(item.timestamp, 0);
       expect(item.subtitle, isNull);
-    });
-  });
-
-  group('BusUpdate numeric-string fields (P1 R4)', () {
-    test('numeric stop/note/userId do not throw', () {
-      final u = BusUpdate.fromJson({
-        'routeId': 36,
-        'stop': 123,
-        'note': 4.5,
-        'userId': 999,
-        'type': 'started',
-      });
-      expect(u.routeId, '36');
-      expect(u.stop, '123');
-      expect(u.userId, '999');
     });
   });
 

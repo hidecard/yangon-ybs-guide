@@ -15,8 +15,7 @@ import 'package:ybs_guide/data/train_repository.dart';
 import 'package:ybs_guide/pages/train_pages.dart';
 
 void main() {
-  test('YBS New is hidden without breaking tab indices', () {
-    expect(AppConfig.showYbsNew, isFalse);
+  test('Tab indices are stable after API/YBS New removal', () {
     expect(AppConfig.routesTab, 2);
     expect(AppConfig.findRouteTab, 3);
     expect(AppConfig.favoritesTab, 4);
