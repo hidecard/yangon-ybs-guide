@@ -39,7 +39,6 @@ class LocalStore {
   static const _favStopsKey = 'ybs-fav-stops';
   static const _tripHistoryKey = 'ybs_trip_history';
   static const _savedTripsKey = 'ybs_saved_trips';
-  static const _lastSeenNotifKey = 'ybs_notifications_last_seen';
   static const _vibrationEnabledKey = 'ybs_vibration_enabled';
   static const _arrivalDistanceKey = 'ybs_arrival_distance_meters';
   static const _arrivalModeKey = 'ybs_arrival_alert_mode';
@@ -229,17 +228,6 @@ class LocalStore {
       _savedTripsKey,
       json.encode(list.map((e) => e.toJson()).toList()),
     );
-  }
-
-  // ---- Notifications last-seen ----
-  Future<int?> lastSeenNotification() async {
-    final p = await _p;
-    return p.getInt(_lastSeenNotifKey);
-  }
-
-  Future<void> setLastSeenNotification(int id) async {
-    final p = await _p;
-    await p.setInt(_lastSeenNotifKey, id);
   }
 
   // ---- Active background arrival alert ----

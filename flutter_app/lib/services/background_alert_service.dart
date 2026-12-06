@@ -10,7 +10,6 @@ import 'package:vibration/vibration.dart';
 
 import '../util/app_log.dart' show notificationIdFor;
 import 'local_store.dart';
-import 'api_service.dart';
 
 /// Vibration pattern used for the arrival alert (ms): vibrate, pause, repeat.
 const _vibratePattern = [0, 400, 150, 400, 150, 400, 150, 400];
@@ -26,9 +25,9 @@ Future<void> _releaseWakeLock() async {
   } catch (_) {}
 }
 
-/// How often the background service polls the server for admin notifications
-/// and for the current GPS position (used for arrival alerts). Kept modest so
-/// it works without draining the battery noticeably.
+/// How often the background service checks the current GPS position
+/// (used for arrival alerts). Kept modest so it works without draining
+/// the battery noticeably.
 const _pollInterval = Duration(seconds: 30);
 
 double _haversineKm(double lat1, double lon1, double lat2, double lon2) {
@@ -65,7 +64,7 @@ void onStart(ServiceInstance service) async {
     service.setForegroundNotificationInfo(
       title: 'YBS AI သတိပေး အလုပ်လုပ်နေသည်',
       content:
-          'မှတ်တိုင်အနီးရောက်လျှင် နှင့် Admin သတင်းများ ရောက်လျှင် အလိုအလျောက် သတိပေးပါမည်',
+          'မှတ်တိုင်အနီးရောက်လျှင် အလိုအလျောက် သတိပေးပါမည်',
     );
   }
 
@@ -146,42 +145,10 @@ void onStart(ServiceInstance service) async {
     }
   }
 
-  // Admin notifications are polled independently of arrival alerts. The
-  // foreground service keeps this reliable while the app is backgrounded or
-  // its screen is off; GPS and the wake lock remain opt-in for arrival alerts.
-  final batterySaver = await LocalStore.instance.arrivalBatterySaver();
-  final pollInterval = batterySaver
-      ? const Duration(seconds: 60)
-      : _pollInterval;
-  final distanceMeters = await LocalStore.instance.arrivalAlertDistanceMeters();
-  final arrivalThresholdKm = distanceMeters / 1000;
+  // Arrival alerts are purely local: GPS position vs. the persisted
+  // alert queue in LocalStore. No network/API polling is involved.
   Timer.periodic(pollInterval, (timer) async {
-    // ---- Admin notifications ----
-    try {
-      final items = await ApiService.instance.fetchNotifications();
-      if (items.isNotEmpty) {
-        final latest = items.first;
-        final lastSeen = await LocalStore.instance.lastSeenNotification();
-        if (latest.id != lastSeen) {
-          await LocalStore.instance.setLastSeenNotification(latest.id);
-          await plugin.show(
-            notificationIdFor('admin:${latest.id}:${latest.title}'),
-            latest.title.isEmpty ? 'YBS AI' : latest.title,
-            latest.message,
-            const NotificationDetails(
-              android: AndroidNotificationDetails(
-                'ybs_admin', 'Admin Notifications',
-                channelDescription: 'Important announcements from YBS AI',
-                importance: Importance.high, priority: Priority.high,
-              ),
-              iOS: DarwinNotificationDetails(),
-            ),
-          );
-        }
-      }
-    } catch (_) {}
-
-    // ---- Active arrival alert (optional) ----
+    // ---- Active arrival alert ----
     final alert = await LocalStore.instance.getBackgroundAlert();
     if (alert == null) {
       await _releaseWakeLock();
@@ -266,19 +233,6 @@ Future<void> initBackgroundAlertService() async {
         ),
       );
 
-  // Keep an admin channel available for foreground/in-app notification flows.
-  await flutterLocalNotifications
-      .resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin
-      >()
-      ?.createNotificationChannel(
-        const AndroidNotificationChannel(
-          'ybs_admin',
-          'Admin Notifications',
-          description: 'Important announcements from YBS AI',
-          importance: Importance.high,
-        ),
-      );
 
   await service.configure(
     androidConfiguration: AndroidConfiguration(

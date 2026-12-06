@@ -2,7 +2,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:vibration/vibration.dart';
 import '../util/app_log.dart' show notificationIdFor;
-import 'api_service.dart';
 import 'local_store.dart';
 
 /// Local arrival alert: vibration + system notification + Burmese TTS.
@@ -38,14 +37,7 @@ class NotifyService {
         description: 'Notifies when approaching a bus stop',
         importance: Importance.high,
       );
-      const admin = AndroidNotificationChannel(
-        'ybs_admin',
-        'Admin Notifications',
-        description: 'Important announcements from YBS AI',
-        importance: Importance.high,
-      );
       await androidPlugin?.createNotificationChannel(arrival);
-      await androidPlugin?.createNotificationChannel(admin);
     } catch (_) {}
     try {
       await _tts.setLanguage('my-MM');
@@ -119,26 +111,4 @@ class NotifyService {
     if (useSound) speak(message);
   }
 
-  Future<void> showAdminNotification(NotificationItem notif) async {
-    await init();
-    try {
-      await _plugin.show(
-        notificationIdFor('admin:${notif.id}:${notif.title}'),
-        // Use the notification's own title (previously always 'YBS AI',
-        // unlike the background service which already used latest.title).
-        notif.title.isNotEmpty ? notif.title : 'YBS AI',
-        notif.message,
-        const NotificationDetails(
-          android: AndroidNotificationDetails(
-            'ybs_admin',
-            'Admin Notifications',
-            channelDescription: 'Important announcements from YBS AI',
-            importance: Importance.high,
-            priority: Priority.high,
-          ),
-          iOS: DarwinNotificationDetails(),
-        ),
-      );
-    } catch (_) {}
-  }
 }
