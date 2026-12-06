@@ -30,6 +30,8 @@ Future<void> _releaseWakeLock() async {
 /// the battery noticeably.
 const _pollInterval = Duration(seconds: 30);
 
+/// Distance (km) to the target stop at which the arrival alert fires.
+const _arrivalThresholdKm = 0.2;
 double _haversineKm(double lat1, double lon1, double lat2, double lon2) {
   const R = 6371.0;
   final dLat = (lat2 - lat1) * math.pi / 180;
@@ -147,7 +149,7 @@ void onStart(ServiceInstance service) async {
 
   // Arrival alerts are purely local: GPS position vs. the persisted
   // alert queue in LocalStore. No network/API polling is involved.
-  Timer.periodic(pollInterval, (timer) async {
+  Timer.periodic(_pollInterval, (timer) async {
     // ---- Active arrival alert ----
     final alert = await LocalStore.instance.getBackgroundAlert();
     if (alert == null) {
@@ -188,7 +190,7 @@ void onStart(ServiceInstance service) async {
       alertLng.toDouble(),
     );
 
-    if (d <= arrivalThresholdKm && arrivalThresholdKm > 0) {
+    if (d <= _arrivalThresholdKm) {
       await fireAlert(
         alert['stopName']?.toString() ?? '',
         alert['detail']?.toString() ?? '',
