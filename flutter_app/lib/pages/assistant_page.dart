@@ -71,7 +71,18 @@ class _AssistantPageState extends State<AssistantPage> {
     _scrollDown();
 
     await Future.delayed(const Duration(milliseconds: 450));
-    final reply = await _answer(text, state);
+    ChatMessage reply;
+    try {
+      reply = await _answer(text, state);
+    } catch (_) {
+      // Never leave a sent message unanswered (and the typing spinner
+      // stuck): fall back to a friendly retry message.
+      reply = const ChatMessage(
+        role: 'assistant',
+        content:
+            'တောင်းပန်ပါတယ်၊ အဖြေရှာရာမှာ အခက်အခဲရှိသွားပါတယ်။ ထပ်မေးကြည့်ပေးပါဦး။',
+      );
+    }
 
     if (mounted) {
       setState(() {
@@ -86,6 +97,18 @@ class _AssistantPageState extends State<AssistantPage> {
   /// resolution), searches SQLite direct routes first, then falls back to the
   /// BFS transfer planner, and returns a rich Burmese response.
   Future<ChatMessage> _answer(String text, AppState state) async {
+    // Route data not loaded yet (e.g. the first launch failed to decode the
+    // bundle): say so explicitly instead of falling through to a misleading
+    // "stop name not found" reply — or, for near-me queries, no useful
+    // answer at all.
+    if (state.stops.isEmpty || state.routes.isEmpty) {
+      return const ChatMessage(
+        role: 'assistant',
+        content:
+            'လမ်းကြောင်းဒေတာ မဖွင့်ရသေးပါဘူး။ App ကို ပိတ်ပြီး ပြန်ဖွင့်ကြည့်ပေးပါဦး။',
+      );
+    }
+
     final allStopNames = state.stops.map((s) => s.nameMm).toList();
 
     // Handle "from my location" style queries.
@@ -150,8 +173,9 @@ class _AssistantPageState extends State<AssistantPage> {
                 ),
               )
               .toList()
-        // 2) Fall back to the BFS planner for transfer routes.
-        : performBFS(start, end, state.routes, state.stops);
+        // 2) Fall back to the BFS planner for transfer routes (on a
+        // background isolate so the chat UI never freezes mid-search).
+        : await performBFSAsync(start, end, state.routes, state.stops);
 
     if (found.isNotEmpty) {
       final directCount = found.where((r) => r.transferCount == 0).length;

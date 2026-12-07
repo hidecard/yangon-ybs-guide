@@ -42,6 +42,33 @@ class _FindRoutePageState extends State<FindRoutePage> {
   bool _locating = false;
   bool _includeReturn = true;
 
+  // Cached autocomplete index: buildDisambiguatedStops() iterates all stops
+  // and sorts, and the stop-by-name map is a second full pass, so rebuilding
+  // both on every build() (every keystroke) janks the search page. Recompute
+  // only when the stops list object changes (DataRepository replaces the
+  // list wholesale on every load, so identity is a reliable invalidation
+  // signal); results are identical to rebuilding each time.
+  List<BusStop>? _optionsSource;
+  List<StopOption>? _cachedOptions;
+  Map<String, BusStop>? _cachedStopByName;
+
+  ({List<StopOption> options, Map<String, BusStop> stopByName}) _stopIndex(
+    List<BusStop> stops,
+  ) {
+    if (!identical(_optionsSource, stops) ||
+        _cachedOptions == null ||
+        _cachedStopByName == null) {
+      _optionsSource = stops;
+      _cachedOptions = buildDisambiguatedStops(stops);
+      final byName = <String, BusStop>{};
+      for (final s in stops) {
+        byName.putIfAbsent(s.nameMm, () => s);
+      }
+      _cachedStopByName = byName;
+    }
+    return (options: _cachedOptions!, stopByName: _cachedStopByName!);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -173,12 +200,12 @@ class _FindRoutePageState extends State<FindRoutePage> {
         addDirect(route, isReturn: true);
       }
       if (_includeReturn && directReturn.isEmpty) {
-        final reverseDirect = performBFS(
+        final reverseDirect = (await performBFSAsync(
           _end.trim(),
           _start.trim(),
           state.routes.map(reversedBusRoute).toList(),
           state.stops,
-        ).where((result) => result.transferCount == 0);
+        )).where((result) => result.transferCount == 0);
         for (final result in reverseDirect) {
           final plan = result.steps
               .map((step) => PathStep(
@@ -199,10 +226,15 @@ class _FindRoutePageState extends State<FindRoutePage> {
       }
       if (found.isEmpty) {
         found.addAll(
-          performBFS(_start.trim(), _end.trim(), state.routes, state.stops),
+          await performBFSAsync(
+            _start.trim(),
+            _end.trim(),
+            state.routes,
+            state.stops,
+          ),
         );
         if (_includeReturn) {
-          final reverse = performBFS(
+          final reverse = await performBFSAsync(
             _end.trim(),
             _start.trim(),
             state.routes.map(reversedBusRoute).toList(),
@@ -324,9 +356,9 @@ class _FindRoutePageState extends State<FindRoutePage> {
     setState(() {
       _start = nearest.nameMm;
       _startStop = nearest;
-      _startOpt = buildDisambiguatedStops(
+      _startOpt = _stopIndex(
         state.stops,
-      ).where((o) => o.id == nearest.id).firstOrNull;
+      ).options.where((o) => o.id == nearest.id).firstOrNull;
     });
     if (_end.trim().isNotEmpty) _search();
   }
@@ -355,11 +387,9 @@ class _FindRoutePageState extends State<FindRoutePage> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final options = buildDisambiguatedStops(state.stops);
-    final stopByName = <String, BusStop>{};
-    for (final s in state.stops) {
-      stopByName.putIfAbsent(s.nameMm, () => s);
-    }
+    final stopIndex = _stopIndex(state.stops);
+    final options = stopIndex.options;
+    final stopByName = stopIndex.stopByName;
 
     final body = ListView(
       padding: const EdgeInsets.all(16),
@@ -550,9 +580,9 @@ class _FindRoutePageState extends State<FindRoutePage> {
       ),
     );
     if (selected != null) {
-      final opt = buildDisambiguatedStops(
+      final opt = _stopIndex(
         state.stops,
-      ).where((o) => o.id == selected.id).firstOrNull;
+      ).options.where((o) => o.id == selected.id).firstOrNull;
       _setStop(isStart, opt);
     }
   }

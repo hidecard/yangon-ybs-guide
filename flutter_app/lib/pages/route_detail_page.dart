@@ -7,6 +7,7 @@ import 'package:latlong2/latlong.dart';
 import '../config.dart';
 import '../data/route_finder.dart';
 import '../models.dart';
+import '../services/local_store.dart';
 import '../services/location_service.dart';
 import '../services/notify_service.dart';
 import '../state/app_state.dart';
@@ -32,7 +33,10 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
   final Set<String> _alerted = {};
   int _prevArriveIdx = -1;
 
-  static const _arrivalThresholdKm = 0.2;
+  /// Arrival threshold (km) for the in-app watcher. Loaded from the
+  /// user's arrival-distance setting when tracking starts; defaults to
+  /// 200 m (the previous hardcoded value) until then.
+  double _arrivalThresholdKm = 0.2;
 
   List<BusStop> get _stops => widget.route.stopsDetailed;
 
@@ -79,6 +83,10 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
 
   void _startTracking() async {
     if (!await LocationService.instance.ensurePermission()) return;
+    // Honor the user's arrival-distance setting (100–500 m), like the
+    // plan-detail watcher and the background service do.
+    final meters = await LocalStore.instance.arrivalAlertDistanceMeters();
+    _arrivalThresholdKm = meters / 1000.0;
     _posSub?.cancel();
     _posSub = LocationService.instance.watchPosition().listen((p) {
       setState(() {
