@@ -24,27 +24,41 @@ class SqliteRoutes {
   // (stored in the meta table) instead of "populate only when empty", and
   // onUpgrade performs a real migration (drop + recreate — this DB is a
   // rebuildable cache of routes.bin, never user data).
-  static const _schemaVersion = 2;
+  // v3: index on bus_stops(stop_name_mm, township) for the direct-route
+  // JOIN filters (onUpgrade from v2 only adds the index).
+  static const _schemaVersion = 3;
 
   Database? _db;
   bool _building = false;
 
   /// Deterministic fingerprint of the route set used to populate the DB.
-  /// Any change to the bundled routes (ids, stop counts, stop names) changes
-  /// the fingerprint, so an app update with a new routes.bin repopulates
-  /// instead of serving stale SQLite data forever.
+  /// Hand-rolled integer mixing over EVERY route id and every detailed
+  /// stop (name + coordinates + township): the previous version hashed
+  /// only the first/last stop names per route (a renamed middle stop or a
+  /// coordinate fix changed nothing) and used Object.hash, whose seed is
+  /// randomized per process, so the value differed on every launch and
+  /// forced a full repopulate each time. Any real bundle change now
+  /// changes the fingerprint — and only a real change does — so an app
+  /// update with a new routes.bin repopulates instead of serving stale
+  /// SQLite data forever.
   static String _dataFingerprint(List<BusRoute> routes) {
-    var hash = routes.length;
+    var hash = 0;
     var totalStops = 0;
+    void mix(String s) {
+      for (var i = 0; i < s.length; i++) {
+        hash = (hash * 31 + s.codeUnitAt(i)) & 0xFFFFFFFF;
+      }
+      hash = (hash * 31 + 0xFF) & 0xFFFFFFFF; // separator
+    }
+
     for (final r in routes) {
       totalStops += r.stopsDetailed.length;
-      hash = Object.hash(
-        hash,
-        r.id,
-        r.stopsDetailed.length,
-        r.stopsDetailed.isEmpty ? '' : r.stopsDetailed.first.nameMm,
-        r.stopsDetailed.isEmpty ? '' : r.stopsDetailed.last.nameMm,
-      );
+      mix(r.id);
+      for (final s in r.stopsDetailed) {
+        mix(s.nameMm);
+        mix('${s.lat},${s.lng}');
+        mix(s.townshipMm);
+      }
     }
     return 'v$_schemaVersion:${routes.length}:$totalStops:$hash';
   }
@@ -74,6 +88,11 @@ class SqliteRoutes {
           await db.execute('DROP TABLE IF EXISTS routes');
           await db.execute('DROP TABLE IF EXISTS meta');
           await _createSchema(db);
+        } else if (oldVersion < 3) {
+          // v2 -> v3: only the bus_stops name/township index is new.
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_bus_stops_name_township ON bus_stops(stop_name_mm, township)',
+          );
         }
       },
     );
@@ -93,7 +112,8 @@ class SqliteRoutes {
           limit: 1,
         );
         if (rows.isNotEmpty) storedFingerprint = rows.first['value'] as String?;
-      } catch (_) {
+      } catch (e, st) {
+        logError('SqliteRoutes.open read fingerprint', e, st);
         storedFingerprint = null;
       }
       if (count == 0 || storedFingerprint != _dataFingerprint(routes)) {
@@ -155,6 +175,12 @@ class SqliteRoutes {
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_bus_stops_coords ON bus_stops(latitude, longitude)',
     );
+    // Both direct-route queries filter bus_stops by stop_name_mm (and
+    // township on the precise path); without this index every search
+    // full-scans bus_stops and self-joins route_stops.
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_bus_stops_name_township ON bus_stops(stop_name_mm, township)',
+    );
   }
 
   Future<void> _populate(Database db, List<BusRoute> routes) async {
@@ -164,10 +190,19 @@ class SqliteRoutes {
       await db.transaction((txn) async {
         // Rebuild from scratch: clear any previous (possibly stale) data
         // first so a bundle update never leaves old routes behind.
-        await txn.delete('route_stops');
-        await txn.delete('bus_stops');
-        await txn.delete('stop_groups');
-        await txn.delete('routes');
+        //
+        // All writes go through one Batch: the previous implementation
+        // awaited ~21k individual inserts (routes, stop_groups,
+        // bus_stops, route_stops), i.e. ~21k platform-channel round
+        // trips on first launch. Group/stop ids are assigned locally
+        // (groupSeq/stopSeq), so no insert needs its result read back,
+        // and the batch executes statements in insertion order, so
+        // foreign keys still resolve exactly as before.
+        final batch = txn.batch();
+        batch.delete('route_stops');
+        batch.delete('bus_stops');
+        batch.delete('stop_groups');
+        batch.delete('routes');
         // group key (name|township) -> group_id
         final groupIds = <String, int>{};
         // stop key (name|lat|lng) -> stop_id
@@ -177,7 +212,7 @@ class SqliteRoutes {
         int stopSeq = 1;
 
         for (final r in routes) {
-          await txn.insert('routes', {
+          batch.insert('routes', {
             'route_id': r.id,
             'bus_line': r.id,
             'agency': r.operator ?? '',
@@ -189,15 +224,14 @@ class SqliteRoutes {
             final s = r.stopsDetailed[i];
             final township = s.townshipMm.isNotEmpty ? s.townshipMm : '';
             final gKey = '${s.nameMm}|$township';
-            // Awaited insert (previously an un-awaited insert inside the
-            // synchronous putIfAbsent callback): the group row must exist
-            // before any bus_stops / route_stops row references it, or the
-            // foreign-key check can fail / the DB can be left incomplete.
+            // The group row is queued before any bus_stops / route_stops
+            // row that references it (batch order is preserved), so the
+            // foreign-key check passes exactly as with awaited inserts.
             int? gId = groupIds[gKey];
             if (gId == null) {
               gId = groupSeq++;
               groupIds[gKey] = gId;
-              await txn.insert('stop_groups', {
+              batch.insert('stop_groups', {
                 'group_id': gId,
                 'group_name_mm': s.nameMm,
                 'township': township,
@@ -209,7 +243,7 @@ class SqliteRoutes {
             if (sId == null) {
               sId = stopSeq++;
               stopIds[sKey] = sId;
-              await txn.insert('bus_stops', {
+              batch.insert('bus_stops', {
                 'stop_id': sId,
                 'group_id': gId,
                 'stop_name_en': s.nameEn,
@@ -221,17 +255,18 @@ class SqliteRoutes {
               });
             }
 
-            await txn.insert('route_stops', {
+            batch.insert('route_stops', {
               'route_id': r.id,
               'stop_id': sId,
               'stop_order': i,
             }, conflictAlgorithm: ConflictAlgorithm.replace);
           }
         }
-        await txn.insert('meta', {
+        batch.insert('meta', {
           'key': 'data_fingerprint',
           'value': _dataFingerprint(routes),
         }, conflictAlgorithm: ConflictAlgorithm.replace);
+        await batch.commit(noResult: true);
       });
     } finally {
       _building = false;

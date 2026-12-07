@@ -79,8 +79,10 @@ class DataRepository {
       debugPrint('Bundle load failed: $e');
     }
 
-    // 3) Last resort: reuse a previously saved cache even if stale.
-    loaded = await _loadCache();
+    // 3) Last resort: reuse a previously saved cache even if stale
+    // (e.g. the bundle itself failed to decode). Fingerprint checking is
+    // skipped here on purpose — stale data beats no data.
+    loaded = await _loadCache(strict: false);
   }
 
   /// Reads [assets/routes.bin], base64-decodes, XOR-decrypts, gunzips and
@@ -227,7 +229,37 @@ class DataRepository {
     stops = stopsMap.values.toList();
   }
 
-  Future<bool> _loadCache() async {
+  /// Fingerprint of the bundled `assets/routes.bin` asset itself: byte
+  /// length + FNV-1a hash of the raw bytes, computed once per process.
+  ///
+  /// This — not a hash of the cached routes — is what detects a bundle
+  /// change. A fingerprint derived from the stored routes always matches
+  /// the (possibly stale) data it was stored with, so it can never notice
+  /// that an app update shipped a new routes.bin. The asset bytes are the
+  /// ground truth: any bundle change changes the length or the hash.
+  static String? _cachedAssetFingerprint;
+
+  Future<String?> _bundleAssetFingerprint() async {
+    final cached = _cachedAssetFingerprint;
+    if (cached != null) return cached;
+    try {
+      final data = await rootBundle.load('assets/routes.bin');
+      final bytes = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+      var hash = 0x811C9DC5; // FNV-1a 32-bit offset basis
+      for (final b in bytes) {
+        hash = ((hash ^ b) * 0x01000193) & 0xFFFFFFFF; // FNV prime
+      }
+      return _cachedAssetFingerprint = 'bin:${bytes.length}:$hash';
+    } catch (e, st) {
+      logError('DataRepository._bundleAssetFingerprint', e, st);
+      return null;
+    }
+  }
+
+  Future<bool> _loadCache({bool strict = true}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_cacheKey);
@@ -252,6 +284,24 @@ class DataRepository {
                 .map((e) => BusStop.fromJson(Map<String, dynamic>.from(e)))
                 .toList()
           : <BusStop>[];
+      if (routes.isEmpty) return false;
+      // Strict mode (normal launch): reject the cache when it was written
+      // for a different routes.bin bundle — i.e. an app update shipped new
+      // route data — so the caller falls through to _loadFromBundle().
+      // A missing bundle fingerprint means a cache written before this
+      // check existed; treat it as stale exactly once (it is re-saved on
+      // the bundle path with a fingerprint). If the asset fingerprint
+      // cannot be computed (asset unreadable — the bundle path will fail
+      // too), accept the cache rather than leaving the app with no data.
+      if (strict) {
+        final stored = cache['bundleFingerprint'];
+        final current = await _bundleAssetFingerprint();
+        if (stored is! String || (current != null && stored != current)) {
+          routes = <BusRoute>[];
+          stops = <BusStop>[];
+          return false;
+        }
+      }
       return routes.isNotEmpty;
     } catch (e, st) {
       logError('DataRepository._loadCache', e, st);
@@ -264,6 +314,10 @@ class DataRepository {
       final prefs = await SharedPreferences.getInstance();
       final data = json.encode({
         'timestamp': DateTime.now().millisecondsSinceEpoch,
+        // Bundle fingerprint: _loadCache (strict mode) rejects the cache
+        // when the bundled routes.bin asset no longer matches this value,
+        // so an app update with a new routes.bin is actually picked up.
+        'bundleFingerprint': await _bundleAssetFingerprint(),
         'routes': routes.map((r) => r.toJson()).toList(),
         'stops': stops.map((s) => s.toJson()).toList(),
       });

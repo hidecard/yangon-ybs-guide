@@ -1,5 +1,8 @@
 import 'dart:collection';
 import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show compute;
+
 import '../models.dart';
 
 double getDistance(double lat1, double lon1, double lat2, double lon2) {
@@ -176,6 +179,30 @@ List<SearchResult> performBFS(
   });
   return finalResults;
 }
+
+/// Top-level entry point for [performBFSAsync] (`compute` requires a
+/// top-level or static callback taking a single argument).
+List<SearchResult> _performBFSEntry(
+  ({String start, String end, List<BusRoute> routes, List<BusStop> stops})
+  request,
+) => performBFS(request.start, request.end, request.routes, request.stops);
+
+/// Runs [performBFS] on a background isolate so a wide transfer search
+/// (up to 60,000 explored nodes over ~17k stop entries) never blocks the
+/// UI thread — previously the search spinner could not even animate
+/// while a search ran. Results, ordering and the maxTransfers behaviour
+/// are identical to calling [performBFS] directly; only the execution
+/// thread differs. The model objects are plain immutable data (strings,
+/// numbers, Color) and are copied to the worker isolate by value.
+Future<List<SearchResult>> performBFSAsync(
+  String start,
+  String end,
+  List<BusRoute> routes,
+  List<BusStop> stops,
+) => compute(
+  _performBFSEntry,
+  (start: start, end: end, routes: routes, stops: stops),
+);
 
 class _QueueItem {
   final String currentStop;
