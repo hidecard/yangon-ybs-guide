@@ -181,16 +181,29 @@ class FavoriteTrip {
   final List<PathStep> steps;
   final int createdAt;
 
+  /// Optional user-given label (rename in Favorites). Null/empty means the
+  /// UI falls back to the "from → to" summary derived from [steps].
+  final String? name;
+
   const FavoriteTrip({
     required this.id,
     required this.steps,
     required this.createdAt,
+    this.name,
   });
+
+  FavoriteTrip copyWith({String? name}) => FavoriteTrip(
+    id: id,
+    steps: steps,
+    createdAt: createdAt,
+    name: name ?? this.name,
+  );
 
   Map<String, dynamic> toJson() => {
     'id': id,
     'steps': steps.map((s) => s.toJson()).toList(),
     'created_at': createdAt,
+    if (name != null && name!.isNotEmpty) 'name': name,
   };
 
   factory FavoriteTrip.fromJson(Map<String, dynamic> j) => FavoriteTrip(
@@ -203,6 +216,7 @@ class FavoriteTrip {
             .toList() ??
         <PathStep>[],
     createdAt: _asInt(j['created_at']),
+    name: j['name']?.toString(),
   );
 }
 
@@ -211,5 +225,24 @@ class ChatMessage {
   final String content;
   final List<SearchResult>? results;
 
-  const ChatMessage({required this.role, required this.content, this.results});
+  /// When non-null, this message asks the user to pick one of several
+  /// same-named stops (disambiguation). [choiceRole] is 'start' or 'end' —
+  /// the trip endpoint the choice resolves.
+  final List<BusStop>? choices;
+  final String? choiceRole;
+
+  /// Endpoint names of the route answer carried by [results]; used by the
+  /// quick actions under the answer (reverse / detail / favorite).
+  final String? startName;
+  final String? endName;
+
+  const ChatMessage({
+    required this.role,
+    required this.content,
+    this.results,
+    this.choices,
+    this.choiceRole,
+    this.startName,
+    this.endName,
+  });
 }
