@@ -160,11 +160,15 @@ void onStart(ServiceInstance service) async {
         body,
         NotificationDetails(
           android: AndroidNotificationDetails(
-            'ybs_arrival',
-            'Arrival Alerts',
+            // On Android 8+ the channel decides whether the notification
+            // vibrates, so post to the vibrating or silent channel based
+            // on the same useVibration flag that gates Vibration.vibrate.
+            LocalStore.arrivalChannelId(useVibration),
+            LocalStore.arrivalChannelName(useVibration),
             channelDescription: 'Notifies when approaching a bus stop',
             importance: Importance.max,
             priority: Priority.max,
+            enableVibration: useVibration,
             // Use a high-priority heads-up notification without hijacking the
             // user's screen with a full-screen intent.
             category: AndroidNotificationCategory.navigation,
@@ -338,17 +342,37 @@ Future<void> initBackgroundAlertService() async {
       >()
       ?.createNotificationChannel(androidChannel);
 
-  // Arrival alert channel: use MAX importance for a prominent heads-up alert.
+  // Arrival alert channels: use MAX importance for prominent heads-up
+  // alerts. Two channels (vibrating / silent) because on Android 8+
+  // vibration is a channel property frozen at creation — posting code
+  // picks the channel matching the user's vibration setting. The legacy
+  // 'ybs_arrival' channel is no longer created or posted to (NotifyService
+  // deletes it on init).
+  await flutterLocalNotifications
+      .resolvePlatformSpecificImplementation<
+        AndroidFlutterLocalNotificationsPlugin
+      >()
+      ?.createNotificationChannel(
+        AndroidNotificationChannel(
+          LocalStore.arrivalChannelVib,
+          'Arrival Alerts',
+          description: 'Notifies when approaching a bus stop',
+          importance: Importance.max,
+          enableVibration: true,
+          vibrationPattern: LocalStore.arrivalVibrationPattern,
+        ),
+      );
   await flutterLocalNotifications
       .resolvePlatformSpecificImplementation<
         AndroidFlutterLocalNotificationsPlugin
       >()
       ?.createNotificationChannel(
         const AndroidNotificationChannel(
-          'ybs_arrival',
-          'Arrival Alerts',
+          LocalStore.arrivalChannelNoVib,
+          'Arrival Alerts (No Vibration)',
           description: 'Notifies when approaching a bus stop',
           importance: Importance.max,
+          enableVibration: false,
         ),
       );
 
