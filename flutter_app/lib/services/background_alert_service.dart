@@ -115,7 +115,11 @@ void onStart(ServiceInstance service) async {
     }
   }
 
-  Future<void> fireAlert(String stopName, String detail) async {
+  Future<void> fireAlert(
+    String stopName,
+    String detail, {
+    bool preAlert = false,
+  }) async {
     final mode = await LocalStore.instance.arrivalAlertMode();
     // Respect the vibration master switch, like the foreground
     // NotifyService does — previously background alerts vibrated even
@@ -130,13 +134,30 @@ void onStart(ServiceInstance service) async {
     } catch (e, st) {
       logError('BackgroundAlert.wakeScreen', e, st);
     }
-    // Vibrate first (works even with screen off / app closed).
-    if (useVibration) vibrateStrong();
+    // Vibrate first (works even with screen off / app closed). The
+    // pre-alert uses a single short buzz — it is a "get ready" nudge,
+    // not the arrival itself.
+    if (useVibration) {
+      if (preAlert) {
+        try {
+          if (await Vibration.hasVibrator()) {
+            Vibration.vibrate(duration: 250);
+          }
+        } catch (e, st) {
+          logError('BackgroundAlert.preAlertVibrate', e, st);
+        }
+      } else {
+        vibrateStrong();
+      }
+    }
+    final body = preAlert
+        ? '$stopName မှတ်တိုင် ၂ မှတ်တိုင်အလိုမှာ ရောက်နေပါပြီ — ပြင်ဆင်ထားပါ'
+        : '$stopName မှတ်တိုင်အနီးရောက်ပါပြီ${detail.isNotEmpty ? '\n$detail' : ''}';
     try {
       await plugin.show(
-        notificationIdFor('arrival:$stopName'),
+        notificationIdFor('${preAlert ? 'prearrival' : 'arrival'}:$stopName'),
         'YBS AI',
-        '$stopName မှတ်တိုင်အနီးရောက်ပါပြီ${detail.isNotEmpty ? '\n$detail' : ''}',
+        body,
         NotificationDetails(
           android: AndroidNotificationDetails(
             'ybs_arrival',
@@ -161,7 +182,11 @@ void onStart(ServiceInstance service) async {
     }
     if (useSound) {
       try {
-        await tts.speak('$stopName မှတ်တိုင်အနီးရောက်ပါပြီ');
+        await tts.speak(
+          preAlert
+              ? '$stopName မှတ်တိုင် ၂ မှတ်တိုင်အလိုမှာ ရောက်နေပါပြီ၊ ပြင်ဆင်ထားပါ'
+              : '$stopName မှတ်တိုင်အနီးရောက်ပါပြီ',
+        );
       } catch (e, st) {
         logError('BackgroundAlert.speak', e, st);
       }
@@ -243,6 +268,22 @@ void onStart(ServiceInstance service) async {
     // settings change takes effect without restarting the service.
     final thresholdKm =
         (await LocalStore.instance.arrivalAlertDistanceMeters()) / 1000.0;
+
+    // One-time "prepare" pre-alert: fires when the user first enters a
+    // wider radius — 3× the arrival threshold, at least 600 m — so they
+    // can get ready before the final arrival alert. The persisted
+    // preAlerted flag (per queue item) makes it fire exactly once per
+    // stop; it is skipped when the user is already inside the arrival
+    // threshold (the final alert below handles that case).
+    final preAlertKm = math.max(thresholdKm * 3, 0.6);
+    if (alert['preAlerted'] != true && d <= preAlertKm && d > thresholdKm) {
+      await fireAlert(
+        alert['stopName']?.toString() ?? '',
+        alert['detail']?.toString() ?? '',
+        preAlert: true,
+      );
+      await LocalStore.instance.markBackgroundAlertPreAlerted();
+    }
 
     if (d <= thresholdKm) {
       await fireAlert(

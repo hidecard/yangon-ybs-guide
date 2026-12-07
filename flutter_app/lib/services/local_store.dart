@@ -203,7 +203,10 @@ class LocalStore {
         FavoriteTrip.fromJson,
         'LocalStore.savedTrips entry',
       );
-      list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      // Stored order is authoritative: every writer (saveTrip inserts at
+      // the head, reorderSavedTrips writes the user's drag order) already
+      // persists the intended order, so do NOT re-sort by createdAt here —
+      // that would silently undo a manual reorder on the next load.
       return list;
     } catch (e, st) {
       logError('LocalStore.savedTrips', e, st);
@@ -230,6 +233,39 @@ class LocalStore {
     );
   }
 
+  /// Renames one saved trip (Favorites → rename). An empty [name] clears
+  /// the custom label, restoring the derived "from → to" title.
+  Future<void> renameTrip(String id, String name) async {
+    final p = await _p;
+    final trimmed = name.trim();
+    final list = (await savedTrips())
+        .map(
+          (t) => t.id == id
+              ? FavoriteTrip(
+                  id: t.id,
+                  steps: t.steps,
+                  createdAt: t.createdAt,
+                  name: trimmed.isEmpty ? null : trimmed,
+                )
+              : t,
+        )
+        .toList();
+    await p.setString(
+      _savedTripsKey,
+      json.encode(list.map((e) => e.toJson()).toList()),
+    );
+  }
+
+  /// Persists the user's manual ordering of saved trips (Favorites drag
+  /// reorder) exactly as given.
+  Future<void> reorderSavedTrips(List<FavoriteTrip> trips) async {
+    final p = await _p;
+    await p.setString(
+      _savedTripsKey,
+      json.encode(trips.map((e) => e.toJson()).toList()),
+    );
+  }
+
   // ---- Active background arrival alert ----
   // Persisted so the background service can keep monitoring even when the
   // app is closed or the screen is off.
@@ -251,6 +287,7 @@ class LocalStore {
             'lng': a['lng'],
             'detail': a['detail'] ?? '',
             'alerted': false,
+            'preAlerted': false,
           },
         )
         .toList();
@@ -287,6 +324,47 @@ class LocalStore {
     } catch (e, st) {
       logError('LocalStore.getBackgroundAlert', e, st);
       return null;
+    }
+  }
+
+  /// Marks the current (head) alert as pre-alerted so the background
+  /// service fires the one-time "prepare" notification only once per
+  /// queued stop. Works for both the queue format and the legacy
+  /// single-alert format.
+  Future<void> markBackgroundAlertPreAlerted() async {
+    final p = await _p;
+    final queueRaw = p.getString(_alertQueueKey);
+    if (queueRaw != null) {
+      try {
+        final decoded = json.decode(queueRaw);
+        if (decoded is List && decoded.isNotEmpty && decoded.first is Map) {
+          final queue = decoded
+              .map((e) => e is Map ? Map<String, dynamic>.from(e) : e)
+              .toList();
+          final head = queue.first;
+          if (head is Map<String, dynamic>) {
+            head['preAlerted'] = true;
+            queue[0] = head;
+            await p.setString(_alertQueueKey, json.encode(queue));
+          }
+        }
+        return;
+      } catch (e, st) {
+        logError('LocalStore.markBackgroundAlertPreAlerted', e, st);
+        return;
+      }
+    }
+    final raw = p.getString(_alertKey);
+    if (raw == null) return;
+    try {
+      final decoded = json.decode(raw);
+      if (decoded is Map) {
+        final m = Map<String, dynamic>.from(decoded);
+        m['preAlerted'] = true;
+        await p.setString(_alertKey, json.encode(m));
+      }
+    } catch (e, st) {
+      logError('LocalStore.markBackgroundAlertPreAlerted legacy', e, st);
     }
   }
 
