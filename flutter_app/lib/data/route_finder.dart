@@ -379,8 +379,58 @@ int _levenshtein(String a, String b) {
   return prev[n];
 }
 
-String _normalizeStopText(String value) =>
-    value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), '');
+/// Canonicalizes Burmese text for comparison so that common typing
+/// variations of the SAME name compare equal:
+/// - all whitespace and zero-width characters are removed (Burmese text is
+///   often typed with spurious spaces / ZWSP between syllables);
+/// - ဉ (U+1009) is folded to ဥ (U+1025) — the two are routinely confused
+///   on Burmese keyboards;
+/// - a run of medial consonant signs (ျ U+103B, ြ U+103C, ွ U+103D,
+///   ှ U+103E) is sorted into canonical storage order, since IMEs differ
+///   in the order they emit them.
+String _normalizeStopText(String value) {
+  var s = value.trim().toLowerCase();
+  s = s
+      .replaceAll('\u200B', '')
+      .replaceAll('\u200C', '')
+      .replaceAll('\u200D', '')
+      .replaceAll(RegExp(r'\s+'), '');
+  s = s.replaceAll('\u1009', '\u1025');
+  const medials = {0x103B, 0x103C, 0x103D, 0x103E};
+  final runes = s.runes.toList();
+  final out = StringBuffer();
+  var i = 0;
+  while (i < runes.length) {
+    if (medials.contains(runes[i])) {
+      final run = <int>[];
+      while (i < runes.length && medials.contains(runes[i])) {
+        run.add(runes[i]);
+        i++;
+      }
+      run.sort();
+      for (final r in run) {
+        out.writeCharCode(r);
+      }
+    } else {
+      out.writeCharCode(runes[i]);
+      i++;
+    }
+  }
+  return out.toString();
+}
+
+/// Normalized similarity in [0, 1] between two stop-name fragments
+/// (1 = identical after [_normalizeStopText]). Used as the fuzzy fallback
+/// ranking when neither exact nor substring matching produces a hit.
+double stopNameSimilarity(String a, String b) {
+  final na = _normalizeStopText(a);
+  final nb = _normalizeStopText(b);
+  if (na.isEmpty || nb.isEmpty) return 0;
+  if (na == nb) return 1;
+  final maxLen = na.length > nb.length ? na.length : nb.length;
+  final d = _levenshtein(na, nb);
+  return 1 - d / maxLen;
+}
 
 /// Resolve a (possibly partial / misspelled) user query fragment to the
 /// closest known stop name. Tries exact containment first, then prefix /
@@ -416,18 +466,303 @@ String? resolveStopName(String query, List<String> allStopNames) {
     }
   }
 
-  // 4) Fuzzy match with a length-scaled threshold.
+  // 3b) Suffix-tolerant match: users often append (or omit) generic
+  // suffixes like မှတ်တိုင် ("bus stop") that are not part of the stored
+  // name. Compare with those suffixes stripped from both sides.
+  String stripSuffix(String s) {
+    var out = s;
+    for (final suffix in const ['မှတ်တိုင်', 'ဂိတ်']) {
+      if (out.endsWith(suffix) && out.length > suffix.length) {
+        out = out.substring(0, out.length - suffix.length);
+      }
+    }
+    return out;
+  }
+
+  final qStripped = stripSuffix(q);
+  if (qStripped != q && qStripped.isNotEmpty) {
+    for (final name in allStopNames) {
+      final normalizedName = stripSuffix(_normalizeStopText(name));
+      if (normalizedName == qStripped ||
+          normalizedName.startsWith(qStripped) ||
+          normalizedName.contains(qStripped)) {
+        return name;
+      }
+    }
+  }
+
+  // 4) Fuzzy match with a length-scaled threshold. For longer names a
+  // high normalized similarity (>= 0.85) is also accepted, which covers
+  // multi-syllable names with two small typing slips.
   final threshold = q.length <= 4 ? 1 : (q.length <= 8 ? 2 : 3);
   String? fuzzy;
   int fuzzyDist = threshold + 1;
+  double fuzzySim = 0;
   for (final name in allStopNames) {
-    final d = _levenshtein(q, _normalizeStopText(name));
+    final normalizedName = _normalizeStopText(name);
+    final d = _levenshtein(q, normalizedName);
     if (d < fuzzyDist) {
       fuzzyDist = d;
       fuzzy = name;
     }
+    if (q.length >= 6) {
+      final maxLen = q.length > normalizedName.length
+          ? q.length
+          : normalizedName.length;
+      final sim = maxLen == 0 ? 0.0 : 1 - d / maxLen;
+      if (sim > fuzzySim) fuzzySim = sim;
+    }
   }
-  return fuzzyDist <= threshold ? fuzzy : null;
+  if (fuzzyDist <= threshold) return fuzzy;
+  if (fuzzySim >= 0.85) {
+    // Re-run for the most similar name (the loop above tracked only the
+    // best distance, which is the same ordering for equal lengths but
+    // not always for mixed lengths).
+    String? best;
+    var bestSim = 0.0;
+    for (final name in allStopNames) {
+      final sim = stopNameSimilarity(q, name);
+      if (sim > bestSim) {
+        bestSim = sim;
+        best = name;
+      }
+    }
+    return best;
+  }
+  return null;
+}
+
+/// Ranked stop-picker search over [StopOption]s: exact / prefix matches
+/// first, then normalized substring matches, then fuzzy matches by
+/// similarity — so a near-miss Burmese spelling still surfaces the
+/// intended stop instead of an empty dropdown. Display strings already
+/// carry the road · township context (see [buildDisambiguatedStops]), so
+/// same-named stops stay distinguishable in the results.
+List<StopOption> searchStopOptions(
+  String query,
+  List<StopOption> options, {
+  int limit = 50,
+}) {
+  final q = _normalizeStopText(query);
+  if (q.isEmpty) return const [];
+  final exact = <StopOption>[];
+  final contains = <StopOption>[];
+  for (final o in options) {
+    final raw = _normalizeStopText(o.raw);
+    final display = _normalizeStopText(o.display);
+    if (raw.startsWith(q) || display.startsWith(q)) {
+      exact.add(o);
+    } else if (raw.contains(q) || display.contains(q)) {
+      contains.add(o);
+    }
+  }
+  final out = <StopOption>[...exact, ...contains];
+  if (out.isNotEmpty) return out.take(limit).toList();
+
+  // Fuzzy fallback: rank unique stop names by similarity, then expand
+  // back to every option carrying a well-scoring name.
+  final scored = <String, double>{};
+  for (final o in options) {
+    scored[o.raw] = stopNameSimilarity(query, o.raw);
+  }
+  final names = scored.keys.where((n) => scored[n]! >= 0.55).toList()
+    ..sort((a, b) => scored[b]!.compareTo(scored[a]!));
+  final goodNames = names.take(5).toSet();
+  return options
+      .where((o) => goodNames.contains(o.raw))
+      .take(limit)
+      .toList();
+}
+
+/// Converts Burmese digits (၀-၉) in [value] to Latin digits so line
+/// numbers typed on a Burmese keyboard still parse.
+String burmeseDigitsToLatin(String value) {
+  const burmese = '၀၁၂၃၄၅၆၇၈၉';
+  final out = StringBuffer();
+  for (final rune in value.runes) {
+    final ch = String.fromCharCode(rune);
+    final idx = burmese.indexOf(ch);
+    out.write(idx >= 0 ? '$idx' : ch);
+  }
+  return out.toString();
+}
+
+/// The public YBS line number of a route: the leading number of its id
+/// ('89' for both '89' and '89 (Min Nanda Rd.)'). Null when the id does
+/// not start with a number.
+String? publicLineNumber(String routeId) {
+  final latin = burmeseDigitsToLatin(routeId).trim();
+  final match = RegExp(r'^\d+').firstMatch(latin);
+  return match?.group(0);
+}
+
+/// Parses a line-number query such as '89', 'YBS 89', 'ybs-89' or '၈၉'
+/// and returns the matching routes (a line can have several variants,
+/// e.g. 89 Min Nanda Rd. vs 89 Myin Taw Thar Rd.). Returns an empty list
+/// when [query] is not purely a line-number query.
+List<BusRoute> routesForLineQuery(String query, List<BusRoute> routes) {
+  var q = burmeseDigitsToLatin(query).trim().toLowerCase();
+  q = q.replaceAll(RegExp(r'^(ybs|bus)\s*[- ]?'), '');
+  if (q.isEmpty || !RegExp(r'^\d+$').hasMatch(q)) return const [];
+  return routes.where((r) => publicLineNumber(r.id) == q).toList();
+}
+
+/// Assumed average in-traffic city bus speed used for travel-time
+/// estimates (km/h). Yangon buses average roughly 15–18 km/h in mixed
+/// traffic; 16 is the middle of that range.
+const double kAvgBusSpeedKmh = 16.0;
+
+/// Minutes added per transfer (alighting, waiting for and boarding the
+/// next bus) in travel-time estimates.
+const int kTransferPenaltyMinutes = 5;
+
+/// Finds the (fromIdx, toIdx) span of a leg inside an ordered stop-name
+/// list: the shortest forward span from [fromStop] to [toStop], matching
+/// the detail page's leg resolution for out-and-back routes.
+(int, int)? _legSpan(List<String> stops, String fromStop, String toStop) {
+  int bestFrom = -1;
+  int bestTo = -1;
+  int bestLen = 1 << 30;
+  for (int f = 0; f < stops.length; f++) {
+    if (stops[f] != fromStop) continue;
+    for (int t = f + 1; t < stops.length; t++) {
+      if (stops[t] == toStop && (t - f) < bestLen) {
+        bestLen = t - f;
+        bestFrom = f;
+        bestTo = t;
+      }
+    }
+  }
+  if (bestFrom < 0) return null;
+  return (bestFrom, bestTo);
+}
+
+/// Geographic distance actually travelled along a plan, in km: the sum
+/// over each leg of the haversine distances between CONSECUTIVE stops on
+/// that leg (not the straight-line endpoint distance that
+/// [calculatePathDistance] reports, which understates winding routes).
+double estimatePlanDistanceKm(List<PathStep> steps) {
+  var total = 0.0;
+  for (final step in steps) {
+    final detailed = step.route.stopsDetailed;
+    final span = _legSpan(
+      detailed.map((s) => s.nameMm).toList(),
+      step.fromStop,
+      step.toStop,
+    );
+    if (span == null) {
+      // Fall back to the endpoint distance using the first detailed
+      // occurrence of each endpoint.
+      BusStop? from;
+      BusStop? to;
+      for (final s in detailed) {
+        if (from == null && s.nameMm == step.fromStop) from = s;
+        if (s.nameMm == step.toStop) to = s;
+      }
+      if (from != null && to != null) {
+        total += getDistance(from.lat, from.lng, to.lat, to.lng);
+      }
+      continue;
+    }
+    for (int i = span.$1; i < span.$2; i++) {
+      total += getDistance(
+        detailed[i].lat,
+        detailed[i].lng,
+        detailed[i + 1].lat,
+        detailed[i + 1].lng,
+      );
+    }
+  }
+  return total;
+}
+
+/// Number of stops ridden along a plan (sum of per-leg stop spans).
+int planStopCount(List<PathStep> steps) {
+  var total = 0;
+  for (final step in steps) {
+    final span = _legSpan(step.route.stops, step.fromStop, step.toStop);
+    total += span == null ? 1 : (span.$2 - span.$1);
+  }
+  return total;
+}
+
+/// Estimated door-to-door travel time for a plan, in minutes:
+/// travelled distance at [kAvgBusSpeedKmh] plus [kTransferPenaltyMinutes]
+/// per transfer. Falls back to [SearchResult.totalDistance] when the
+/// detailed-stop path distance is unavailable (e.g. routes without
+/// coordinates in tests).
+int estimateTravelMinutes(SearchResult result) {
+  var distance = estimatePlanDistanceKm(result.steps);
+  if (distance <= 0) distance = result.totalDistance;
+  final ride = distance / kAvgBusSpeedKmh * 60;
+  return (ride + result.transferCount * kTransferPenaltyMinutes).round();
+}
+
+String _planSignature(SearchResult r) => r.steps
+    .map(
+      (s) =>
+          '${s.route.id}:${s.fromStop}>${s.toStop}${s.isReturn ? ':R' : ''}',
+    )
+    .join('|');
+
+/// Builds up to [maxPlans] DISTINCT alternative plans from raw BFS
+/// output: duplicates (same routes + endpoints) are removed, then the
+/// best plan by each ranking that adds something new is selected —
+/// fewest transfers (then shortest time), fewest stops ridden, and
+/// shortest estimated time — so the user sees genuinely different
+/// trade-offs instead of near-identical variants. The first element is
+/// the recommended plan (fewest transfers, then shortest time).
+List<SearchResult> buildAlternativePlans(
+  List<SearchResult> results, {
+  int maxPlans = 3,
+}) {
+  final seen = <String>{};
+  final unique = <SearchResult>[];
+  for (final r in results) {
+    if (seen.add(_planSignature(r))) unique.add(r);
+  }
+  if (unique.length <= 1) return unique;
+
+  int byTransfersThenTime(SearchResult a, SearchResult b) {
+    final t = a.transferCount.compareTo(b.transferCount);
+    if (t != 0) return t;
+    return estimateTravelMinutes(a).compareTo(estimateTravelMinutes(b));
+  }
+
+  final picks = <SearchResult>[];
+  void pick(SearchResult? candidate) {
+    if (candidate == null || picks.length >= maxPlans) return;
+    if (picks.any((p) => _planSignature(p) == _planSignature(candidate))) {
+      return;
+    }
+    picks.add(candidate);
+  }
+
+  final byTransfers = [...unique]..sort(byTransfersThenTime);
+  pick(byTransfers.first);
+
+  final byStops = [...unique]
+    ..sort((a, b) {
+      final s = planStopCount(a.steps).compareTo(planStopCount(b.steps));
+      if (s != 0) return s;
+      return byTransfersThenTime(a, b);
+    });
+  pick(byStops.first);
+
+  final byTime = [...unique]
+    ..sort((a, b) {
+      final t = estimateTravelMinutes(a).compareTo(estimateTravelMinutes(b));
+      if (t != 0) return t;
+      return byTransfersThenTime(a, b);
+    });
+  pick(byTime.first);
+
+  // Fill any remaining slots with the next-best by the primary ranking.
+  for (final r in byTransfers) {
+    if (picks.length >= maxPlans) break;
+    pick(r);
+  }
+  return picks;
 }
 
 String timeAgo(int? ms) {

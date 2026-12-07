@@ -7,8 +7,8 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models.dart' show BusRoute, BusStop;
-import '../util/app_log.dart' show logError;
-import 'route_finder.dart' show resolveStopByName;
+import '../util/app_log.dart' show logError, logInfo;
+import 'route_finder.dart' show publicLineNumber, resolveStopByName;
 import 'routes_crypto.dart' show xorBytes;
 import 'sqlite_routes.dart' show SqliteRoutes;
 
@@ -225,8 +225,74 @@ class DataRepository {
     if (loadedRoutes.isEmpty) {
       throw const FormatException('Route bundle contains no valid routes');
     }
-    routes = loadedRoutes;
+    routes = dedupeDuplicateRoutes(loadedRoutes);
     stops = stopsMap.values.toList();
+  }
+
+  /// Load-time dedupe for duplicated route entries in the bundle.
+  ///
+  /// Investigation (2026-12-07): the bundle contains 147 entries but the
+  /// file `ybs_203_data.json` is a byte-level duplicate of
+  /// `ybs_89_national_cancer_institute_data.json` — same bus_line
+  /// "89 (National Cancer Institute)", identical 32-stop name sequence
+  /// AND identical coordinates. The loader's id-collision handling turns
+  /// the second copy into a suffixed id, so the app shows line 89's
+  /// National Cancer Institute variant twice. (The other two line-89
+  /// variants — Min Nanda Rd. and Myin Taw Thar Rd. — have completely
+  /// different stop sequences and are NOT duplicates.)
+  ///
+  /// Regenerating routes.bin is not safe in every environment, so the
+  /// duplicate is dropped here instead: when two routes share the same
+  /// public line number (see [publicLineNumber]) AND their stop-name
+  /// sequences are identical or near-identical (same first/last stop and
+  /// >= 95% name overlap), the first one wins and the later copy is
+  /// skipped. Routes that merely share a line number with different
+  /// sequences (genuine variants) are always kept.
+  static List<BusRoute> dedupeDuplicateRoutes(List<BusRoute> input) {
+    final kept = <BusRoute>[];
+    for (final route in input) {
+      BusRoute? duplicateOf;
+      for (final existing in kept) {
+        if (_isDuplicateRoute(existing, route)) {
+          duplicateOf = existing;
+          break;
+        }
+      }
+      if (duplicateOf != null) {
+        logInfo(
+          'DataRepository.dedupe',
+          'Skipping duplicate route ${route.id} '
+              '(same line + stop sequence as ${duplicateOf.id})',
+        );
+        continue;
+      }
+      kept.add(route);
+    }
+    return kept;
+  }
+
+  static bool _isDuplicateRoute(BusRoute a, BusRoute b) {
+    final lineA = publicLineNumber(a.id);
+    final lineB = publicLineNumber(b.id);
+    if (lineA == null || lineA != lineB) return false;
+    final seqA = a.stops.map((s) => s.trim()).toList();
+    final seqB = b.stops.map((s) => s.trim()).toList();
+    if (seqA.isEmpty || seqB.isEmpty) return false;
+    if (seqA.length == seqB.length) {
+      var same = 0;
+      for (int i = 0; i < seqA.length; i++) {
+        if (seqA[i] == seqB[i]) same++;
+      }
+      if (same / seqA.length >= 0.95) return true;
+    }
+    // Near-identical fallback for slightly different lengths: same
+    // endpoints and >= 95% stop-name set overlap.
+    if (seqA.first != seqB.first || seqA.last != seqB.last) return false;
+    final setA = seqA.toSet();
+    final setB = seqB.toSet();
+    final inter = setA.intersection(setB).length;
+    final union = setA.union(setB).length;
+    return union > 0 && inter / union >= 0.95;
   }
 
   /// Fingerprint of the bundled `assets/routes.bin` asset itself: byte
@@ -271,11 +337,13 @@ class DataRepository {
       // malformed entry is skipped instead of discarding the whole cache.
       final rawRoutes = cache['routes'];
       routes = rawRoutes is List
-          ? rawRoutes
-                .whereType<Map>()
-                .map((e) => BusRoute.fromJson(Map<String, dynamic>.from(e)))
-                .where((r) => r.id.isNotEmpty)
-                .toList()
+          ? dedupeDuplicateRoutes(
+              rawRoutes
+                  .whereType<Map>()
+                  .map((e) => BusRoute.fromJson(Map<String, dynamic>.from(e)))
+                  .where((r) => r.id.isNotEmpty)
+                  .toList(),
+            )
           : <BusRoute>[];
       final rawStops = cache['stops'];
       stops = rawStops is List
