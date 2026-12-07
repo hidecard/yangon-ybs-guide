@@ -62,8 +62,9 @@ class _FavoritesPageState extends State<FavoritesPage> {
             physics: const NeverScrollableScrollPhysics(),
             buildDefaultDragHandles: false,
             itemCount: trips.length,
-            onReorder: (oldIndex, newIndex) {
-              if (newIndex > oldIndex) newIndex--;
+            onReorderItem: (oldIndex, newIndex) {
+              // onReorderItem's newIndex is already adjusted for the
+              // removed item (unlike the deprecated onReorder).
               final reordered = [...trips];
               final moved = reordered.removeAt(oldIndex);
               reordered.insert(newIndex, moved);
