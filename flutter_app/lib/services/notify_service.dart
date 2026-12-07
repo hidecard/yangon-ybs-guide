@@ -1,7 +1,7 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:vibration/vibration.dart';
-import '../util/app_log.dart' show notificationIdFor;
+import '../util/app_log.dart' show logError, notificationIdFor;
 import 'local_store.dart';
 
 /// Local arrival alert: vibration + system notification + Burmese TTS.
@@ -38,11 +38,15 @@ class NotifyService {
         importance: Importance.high,
       );
       await androidPlugin?.createNotificationChannel(arrival);
-    } catch (_) {}
+    } catch (e, st) {
+      logError('NotifyService.initChannels', e, st);
+    }
     try {
       await _tts.setLanguage('my-MM');
       await _tts.setSpeechRate(0.9);
-    } catch (_) {}
+    } catch (e, st) {
+      logError('NotifyService.initTts', e, st);
+    }
   }
 
   Future<void> requestPermission() async {
@@ -58,7 +62,9 @@ class NotifyService {
             IOSFlutterLocalNotificationsPlugin
           >()
           ?.requestPermissions(alert: true, badge: true, sound: true);
-    } catch (_) {}
+    } catch (e, st) {
+      logError('NotifyService.requestPermission', e, st);
+    }
   }
 
   Future<void> speak(String text) async {
@@ -69,7 +75,9 @@ class NotifyService {
       await _tts.setSpeechRate(0.9);
       await _tts.setVolume(1.0);
       await _tts.speak(text);
-    } catch (_) {}
+    } catch (e, st) {
+      logError('NotifyService.speak', e, st);
+    }
   }
 
   Future<void> speakTest() async {
@@ -89,7 +97,9 @@ class NotifyService {
       if (useVibration && hasVib && vibrationEnabled) {
         Vibration.vibrate(pattern: [0, 200, 120, 200]);
       }
-    } catch (_) {}
+    } catch (e, st) {
+      logError('NotifyService.vibrate', e, st);
+    }
     try {
       await _plugin.show(
         notificationIdFor('arrival:$message'),
@@ -107,7 +117,9 @@ class NotifyService {
           iOS: DarwinNotificationDetails(presentSound: useSound),
         ),
       );
-    } catch (_) {}
+    } catch (e, st) {
+      logError('NotifyService.showNotification', e, st);
+    }
     if (useSound) speak(message);
   }
 

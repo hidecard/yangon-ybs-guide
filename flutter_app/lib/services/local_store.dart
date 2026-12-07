@@ -236,17 +236,6 @@ class LocalStore {
   static const _alertKey = 'ybs_bg_alert';
   static const _alertQueueKey = 'ybs_bg_alert_queue';
 
-  Future<void> saveBackgroundAlert({
-    required String stopName,
-    required double lat,
-    required double lng,
-    String detail = '',
-  }) async {
-    await saveBackgroundAlertQueue([
-      {'stopName': stopName, 'lat': lat, 'lng': lng, 'detail': detail},
-    ]);
-  }
-
   Future<void> saveBackgroundAlertQueue(
     List<Map<String, dynamic>> alerts,
   ) async {
@@ -325,14 +314,6 @@ class LocalStore {
       logError('LocalStore.advanceBackgroundAlertQueue', e, st);
       await p.remove(_alertQueueKey);
     }
-  }
-
-  Future<void> setBackgroundAlertFired(bool fired) async {
-    final cur = await getBackgroundAlert();
-    if (cur == null) return;
-    cur['alerted'] = fired;
-    final p = await _p;
-    await p.setString(_alertKey, json.encode(cur));
   }
 
   Future<void> clearBackgroundAlert() async {

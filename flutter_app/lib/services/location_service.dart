@@ -1,5 +1,7 @@
 import 'package:geolocator/geolocator.dart';
 
+import '../util/app_log.dart' show logError;
+
 /// Thin wrapper over geolocator for one-shot and streaming positions.
 class LocationService {
   LocationService._();
@@ -19,7 +21,8 @@ class LocationService {
         return false;
       }
       return true;
-    } catch (_) {
+    } catch (e, st) {
+      logError('LocationService.ensurePermission', e, st);
       // Permission APIs can fail on emulators and restricted devices. Location
       // is optional, so callers should receive a safe denial instead of a
       // platform exception that can take down the screen.
@@ -36,7 +39,8 @@ class LocationService {
           timeLimit: Duration(seconds: 12),
         ),
       );
-    } catch (_) {
+    } catch (e, st) {
+      logError('LocationService.currentPosition', e, st);
       return null;
     }
   }

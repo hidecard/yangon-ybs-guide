@@ -8,7 +8,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:vibration/vibration.dart';
 
-import '../util/app_log.dart' show notificationIdFor;
+import '../util/app_log.dart' show logError, notificationIdFor;
 import 'local_store.dart';
 
 /// Vibration pattern used for the arrival alert (ms): vibrate, pause, repeat.
@@ -22,7 +22,9 @@ const _wakeLockChannel = MethodChannel('net.arkaryan.ybs_ai/wakelock');
 Future<void> _releaseWakeLock() async {
   try {
     await _wakeLockChannel.invokeMethod('release');
-  } catch (_) {}
+  } catch (e, st) {
+    logError('BackgroundAlert.releaseWakeLock', e, st);
+  }
 }
 
 /// How often the background service checks the current GPS position
@@ -30,8 +32,11 @@ Future<void> _releaseWakeLock() async {
 /// the battery noticeably.
 const _pollInterval = Duration(seconds: 30);
 
-/// Distance (km) to the target stop at which the arrival alert fires.
-const _arrivalThresholdKm = 0.2;
+/// Poll interval used when the user enabled the arrival battery-saver
+/// setting (LocalStore.arrivalBatterySaver): fewer GPS wake-ups at the
+/// cost of a slightly later alert.
+const _batterySaverPollInterval = Duration(seconds: 90);
+
 double _haversineKm(double lat1, double lon1, double lat2, double lon2) {
   const R = 6371.0;
   final dLat = (lat2 - lat1) * math.pi / 180;
@@ -79,11 +84,15 @@ void onStart(ServiceInstance service) async {
         android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       ),
     );
-  } catch (_) {}
+  } catch (e, st) {
+    logError('BackgroundAlert.initNotifications', e, st);
+  }
   try {
     await tts.setLanguage('my-MM');
     await tts.setSpeechRate(0.9);
-  } catch (_) {}
+  } catch (e, st) {
+    logError('BackgroundAlert.initTts', e, st);
+  }
 
 
   Future<void> vibrateStrong() async {
@@ -101,18 +110,26 @@ void onStart(ServiceInstance service) async {
         }
         Vibration.cancel();
       }
-    } catch (_) {}
+    } catch (e, st) {
+      logError('BackgroundAlert.vibrate', e, st);
+    }
   }
 
   Future<void> fireAlert(String stopName, String detail) async {
     final mode = await LocalStore.instance.arrivalAlertMode();
+    // Respect the vibration master switch, like the foreground
+    // NotifyService does — previously background alerts vibrated even
+    // when the user had turned vibration off in Settings.
+    final vibrationOn = await LocalStore.instance.vibrationEnabled();
     final useSound = mode != LocalStore.alertModeVibration;
-    final useVibration = mode != LocalStore.alertModeSound;
+    final useVibration = mode != LocalStore.alertModeSound && vibrationOn;
     // Wake the screen through the native wake-lock channel when supported;
     // the notification itself remains a regular heads-up notification.
     try {
       await _wakeLockChannel.invokeMethod('wakeScreen');
-    } catch (_) {}
+    } catch (e, st) {
+      logError('BackgroundAlert.wakeScreen', e, st);
+    }
     // Vibrate first (works even with screen off / app closed).
     if (useVibration) vibrateStrong();
     try {
@@ -139,24 +156,72 @@ void onStart(ServiceInstance service) async {
           ),
         ),
       );
-    } catch (_) {}
+    } catch (e, st) {
+      logError('BackgroundAlert.showNotification', e, st);
+    }
     if (useSound) {
       try {
         await tts.speak('$stopName မှတ်တိုင်အနီးရောက်ပါပြီ');
-      } catch (_) {}
+      } catch (e, st) {
+        logError('BackgroundAlert.speak', e, st);
+      }
     }
   }
 
   // Arrival alerts are purely local: GPS position vs. the persisted
   // alert queue in LocalStore. No network/API polling is involved.
-  Timer.periodic(_pollInterval, (timer) async {
+  //
+  // The poll timer re-schedules itself after every tick instead of using
+  // Timer.periodic, so the interval can honor the user's battery-saver
+  // setting (re-read every cycle): _pollInterval normally,
+  // _batterySaverPollInterval with the saver on.
+  var stopped = false;
+  Timer? pollTimer;
+
+  Future<void> schedulePoll() async {
+    if (stopped) return;
+    final saver = await LocalStore.instance.arrivalBatterySaver();
+    pollTimer = Timer(
+      saver ? _batterySaverPollInterval : _pollInterval,
+      () async {
+        // Guard the tick so one unexpected failure can neither kill the
+        // polling loop nor leave an unhandled async error (the old
+        // Timer.periodic kept firing after a throwing tick; preserve
+        // that resilience here).
+        try {
+          await pollTick();
+        } catch (e, st) {
+          logError('BackgroundAlert.pollTick', e, st);
+        }
+        await schedulePoll();
+      },
+    );
+  }
+
+  Future<void> pollTick() async {
     // ---- Active arrival alert ----
     final alert = await LocalStore.instance.getBackgroundAlert();
     if (alert == null) {
+      // Nothing left to monitor (queue drained and no legacy alert):
+      // stop the foreground service instead of ticking every 30 s
+      // forever with a stale notification (battery drain).
+      stopped = true;
+      pollTimer?.cancel();
       await _releaseWakeLock();
+      if (service is AndroidServiceInstance) {
+        try {
+          await service.stopSelf();
+        } catch (e, st) {
+          logError('BackgroundAlert.stopSelf', e, st);
+        }
+      }
       return;
     }
-    try { await _wakeLockChannel.invokeMethod('acquire'); } catch (_) {}
+    try {
+      await _wakeLockChannel.invokeMethod('acquire');
+    } catch (e, st) {
+      logError('BackgroundAlert.acquireWakeLock', e, st);
+    }
 
     // Already fired once -> keep monitoring but don't re-alert.
     if (alert['alerted'] == true) return;
@@ -169,10 +234,13 @@ void onStart(ServiceInstance service) async {
           timeLimit: Duration(seconds: 10),
         ),
       );
-    } catch (_) {
+    } catch (e, st) {
+      logError('BackgroundAlert.getCurrentPosition', e, st);
       try {
         pos = await Geolocator.getLastKnownPosition();
-      } catch (_) {}
+      } catch (e2, st2) {
+        logError('BackgroundAlert.getLastKnownPosition', e2, st2);
+      }
     }
     if (pos == null) return;
 
@@ -190,7 +258,13 @@ void onStart(ServiceInstance service) async {
       alertLng.toDouble(),
     );
 
-    if (d <= _arrivalThresholdKm) {
+    // Honor the user's arrival-distance setting (100–500 m, stored by the
+    // settings page) instead of a fixed threshold; read per tick so a
+    // settings change takes effect without restarting the service.
+    final thresholdKm =
+        (await LocalStore.instance.arrivalAlertDistanceMeters()) / 1000.0;
+
+    if (d <= thresholdKm) {
       await fireAlert(
         alert['stopName']?.toString() ?? '',
         alert['detail']?.toString() ?? '',
@@ -199,7 +273,9 @@ void onStart(ServiceInstance service) async {
       // the app is backgrounded, instead of stopping after the first alert.
       await LocalStore.instance.advanceBackgroundAlertQueue();
     }
-  });
+  }
+
+  await schedulePoll();
 }
 
 /// Initializes the background service (configuration only; does not start it).
