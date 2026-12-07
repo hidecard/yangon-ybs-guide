@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models.dart';
 import '../util/app_log.dart' show logError;
@@ -47,6 +48,30 @@ class LocalStore {
   static const alertModeBoth = 'both';
   static const alertModeSound = 'sound';
   static const alertModeVibration = 'vibration';
+
+  /// Arrival-alert notification channel IDs. On Android 8+ vibration is a
+  /// channel property (per-notification flags are ignored) and a channel's
+  /// settings are frozen once created, so the legacy 'ybs_arrival' channel
+  /// vibrates forever regardless of the in-app vibration setting. Two new
+  /// channels let posting code honor the setting by choosing the channel:
+  /// [arrivalChannelVib] vibrates, [arrivalChannelNoVib] never does.
+  static const legacyArrivalChannel = 'ybs_arrival';
+  static const arrivalChannelVib = 'ybs_arrival_vib';
+  static const arrivalChannelNoVib = 'ybs_arrival_novib';
+
+  /// Strong vibration pattern for the vibrating arrival channel; matches
+  /// the pattern used by the background service's Vibration.vibrate calls.
+  static final Int64List arrivalVibrationPattern = Int64List.fromList(
+    const [0, 400, 150, 400, 150, 400, 150, 400],
+  );
+
+  /// The arrival channel to post to for a given effective vibration choice.
+  static String arrivalChannelId(bool useVibration) =>
+      useVibration ? arrivalChannelVib : arrivalChannelNoVib;
+
+  /// Display name matching [arrivalChannelId]'s channel.
+  static String arrivalChannelName(bool useVibration) =>
+      useVibration ? 'Arrival Alerts' : 'Arrival Alerts (No Vibration)';
 
   Future<int> arrivalAlertDistanceMeters() async {
     final p = await _p;
