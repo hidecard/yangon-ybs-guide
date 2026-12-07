@@ -7,6 +7,13 @@ import 'package:flutter/foundation.dart';
 /// instead of vanishing, so backend or parsing outages can be diagnosed.
 /// Swap the body for a remote reporter (e.g. Sentry/Crashlytics) later
 /// without touching call sites.
+/// Informational counterpart to [logError] for noteworthy but non-error
+/// events (e.g. load-time data dedupe) that should be visible in device
+/// logs without being reported as failures.
+void logInfo(String context, String message) {
+  debugPrint('[$context] $message');
+}
+
 void logError(String context, Object error, [StackTrace? stackTrace]) {
   debugPrint('[$context] $error');
   if (stackTrace != null) {
