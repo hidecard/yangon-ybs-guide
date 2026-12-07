@@ -31,15 +31,40 @@ class NotifyService {
           .resolvePlatformSpecificImplementation<
             AndroidFlutterLocalNotificationsPlugin
           >();
-      const arrival = AndroidNotificationChannel(
-        'ybs_arrival',
+      // Two arrival channels: on Android 8+ vibration is a channel property
+      // frozen at creation, so the vibration setting is honored by posting
+      // to the vibrating or the silent channel (see LocalStore).
+      final arrivalVib = AndroidNotificationChannel(
+        LocalStore.arrivalChannelVib,
         'Arrival Alerts',
         description: 'Notifies when approaching a bus stop',
-        importance: Importance.high,
+        importance: Importance.max,
+        enableVibration: true,
+        vibrationPattern: LocalStore.arrivalVibrationPattern,
       );
-      await androidPlugin?.createNotificationChannel(arrival);
+      const arrivalNoVib = AndroidNotificationChannel(
+        LocalStore.arrivalChannelNoVib,
+        'Arrival Alerts (No Vibration)',
+        description: 'Notifies when approaching a bus stop',
+        importance: Importance.max,
+        enableVibration: false,
+      );
+      await androidPlugin?.createNotificationChannel(arrivalVib);
+      await androidPlugin?.createNotificationChannel(arrivalNoVib);
     } catch (e, st) {
       logError('NotifyService.initChannels', e, st);
+    }
+    // Remove the legacy 'ybs_arrival' channel: nothing posts to it anymore,
+    // and its frozen settings (vibration always on) would otherwise linger
+    // in the phone's system notification settings.
+    try {
+      await _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >()
+          ?.deleteNotificationChannel(LocalStore.legacyArrivalChannel);
+    } catch (e, st) {
+      logError('NotifyService.deleteLegacyChannel', e, st);
     }
     try {
       await _tts.setLanguage('my-MM');
@@ -91,10 +116,15 @@ class NotifyService {
     final mode = await LocalStore.instance.arrivalAlertMode();
     final useSound = mode != LocalStore.alertModeVibration;
     final useVibration = mode != LocalStore.alertModeSound;
+    // Effective vibration = alert mode AND the master vibration switch.
+    // This drives both the Vibration.vibrate call and the choice of
+    // notification channel (the channel is what makes Android itself
+    // vibrate for the notification on Android 8+).
+    final vibrationEnabled = await LocalStore.instance.vibrationEnabled();
+    final effectiveVibration = useVibration && vibrationEnabled;
     try {
       final hasVib = await Vibration.hasVibrator();
-      final vibrationEnabled = await LocalStore.instance.vibrationEnabled();
-      if (useVibration && hasVib && vibrationEnabled) {
+      if (effectiveVibration && hasVib) {
         Vibration.vibrate(pattern: [0, 200, 120, 200]);
       }
     } catch (e, st) {
@@ -107,12 +137,13 @@ class NotifyService {
         message,
         NotificationDetails(
           android: AndroidNotificationDetails(
-            'ybs_arrival',
-            'Arrival Alerts',
+            LocalStore.arrivalChannelId(effectiveVibration),
+            LocalStore.arrivalChannelName(effectiveVibration),
             channelDescription: 'Notifies when approaching a bus stop',
             importance: Importance.high,
             priority: Priority.high,
             playSound: useSound,
+            enableVibration: effectiveVibration,
           ),
           iOS: DarwinNotificationDetails(presentSound: useSound),
         ),
