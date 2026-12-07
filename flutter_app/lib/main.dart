@@ -4,6 +4,7 @@ import 'config.dart';
 import 'state/app_state.dart';
 import 'services/notify_service.dart';
 import 'services/background_alert_service.dart';
+import 'util/app_log.dart' show logError;
 import 'theme.dart';
 import 'pages/home_page.dart';
 import 'pages/routes_page.dart';
@@ -30,10 +31,14 @@ Future<void> _initializePlatformServices() async {
   // can be unavailable on web or denied by the user, but must not block startup.
   try {
     await NotifyService.instance.init();
-  } catch (_) {}
+  } catch (e, st) {
+    logError('main.initNotifyService', e, st);
+  }
   try {
     await initBackgroundAlertService();
-  } catch (_) {}
+  } catch (e, st) {
+    logError('main.initBackgroundAlertService', e, st);
+  }
 }
 
 class YbsApp extends StatelessWidget {

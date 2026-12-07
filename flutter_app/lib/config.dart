@@ -15,8 +15,6 @@ class AppConfig {
   static const int findRouteTab = 3;
   static const int favoritesTab = 4;
 
-  static const double avgBusSpeedKmh = 15;
-
   /// OSM tile URL (same as web Leaflet).
   static const String osmTileUrl =
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
