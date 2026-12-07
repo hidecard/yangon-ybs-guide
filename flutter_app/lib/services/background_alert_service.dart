@@ -178,26 +178,6 @@ void onStart(ServiceInstance service) async {
   var stopped = false;
   Timer? pollTimer;
 
-  Future<void> schedulePoll() async {
-    if (stopped) return;
-    final saver = await LocalStore.instance.arrivalBatterySaver();
-    pollTimer = Timer(
-      saver ? _batterySaverPollInterval : _pollInterval,
-      () async {
-        // Guard the tick so one unexpected failure can neither kill the
-        // polling loop nor leave an unhandled async error (the old
-        // Timer.periodic kept firing after a throwing tick; preserve
-        // that resilience here).
-        try {
-          await pollTick();
-        } catch (e, st) {
-          logError('BackgroundAlert.pollTick', e, st);
-        }
-        await schedulePoll();
-      },
-    );
-  }
-
   Future<void> pollTick() async {
     // ---- Active arrival alert ----
     final alert = await LocalStore.instance.getBackgroundAlert();
@@ -273,6 +253,26 @@ void onStart(ServiceInstance service) async {
       // the app is backgrounded, instead of stopping after the first alert.
       await LocalStore.instance.advanceBackgroundAlertQueue();
     }
+  }
+
+  Future<void> schedulePoll() async {
+    if (stopped) return;
+    final saver = await LocalStore.instance.arrivalBatterySaver();
+    pollTimer = Timer(
+      saver ? _batterySaverPollInterval : _pollInterval,
+      () async {
+        // Guard the tick so one unexpected failure can neither kill the
+        // polling loop nor leave an unhandled async error (the old
+        // Timer.periodic kept firing after a throwing tick; preserve
+        // that resilience here).
+        try {
+          await pollTick();
+        } catch (e, st) {
+          logError('BackgroundAlert.pollTick', e, st);
+        }
+        await schedulePoll();
+      },
+    );
   }
 
   await schedulePoll();
