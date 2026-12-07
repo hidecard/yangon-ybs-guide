@@ -94,6 +94,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> renameTrip(String id, String name) async {
+    await store.renameTrip(id, name);
+    savedTrips = await store.savedTrips();
+    notifyListeners();
+  }
+
+  /// Persists a drag-reordered favorites list (order is user-owned once
+  /// they reorder; LocalStore no longer re-sorts by createdAt).
+  Future<void> reorderTrips(List<FavoriteTrip> trips) async {
+    savedTrips = trips;
+    await store.reorderSavedTrips(trips);
+    notifyListeners();
+  }
+
   List<BusRoute> routesForStop(String stopName, {int? limit}) {
     final list = routes.where((r) => r.stops.contains(stopName)).toList();
     if (limit != null && list.length > limit) return list.sublist(0, limit);
