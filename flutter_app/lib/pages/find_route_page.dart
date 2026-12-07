@@ -225,14 +225,14 @@ class _FindRoutePageState extends State<FindRoutePage> {
         }
       }
       if (found.isEmpty) {
-        found.addAll(
-          await performBFSAsync(
+        final bfsResults = <SearchResult>[
+          ...await performBFSAsync(
             _start.trim(),
             _end.trim(),
             state.routes,
             state.stops,
           ),
-        );
+        ];
         if (_includeReturn) {
           final reverse = await performBFSAsync(
             _end.trim(),
@@ -240,7 +240,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
             state.routes.map(reversedBusRoute).toList(),
             state.stops,
           );
-          found.addAll(
+          bfsResults.addAll(
             reverse.map(
               (result) => SearchResult(
                 steps: result.steps
@@ -257,6 +257,10 @@ class _FindRoutePageState extends State<FindRoutePage> {
             ),
           );
         }
+        // Present up to 3 DISTINCT alternative plans (fewest transfers /
+        // fewest stops ridden / shortest estimated time) instead of a
+        // long list of near-identical BFS variants.
+        found.addAll(buildAlternativePlans(bfsResults));
       }
       found.sort((a, b) {
         final transfers = a.transferCount.compareTo(b.transferCount);
@@ -391,6 +395,17 @@ class _FindRoutePageState extends State<FindRoutePage> {
     final options = stopIndex.options;
     final stopByName = stopIndex.stopByName;
 
+    // Line-number shortcut: when a field contains only a line query
+    // ("89", "YBS 89", "၈၉"), offer that route itself so the user can
+    // jump straight to its detail / stop list.
+    final lineRoutes = <BusRoute>[];
+    for (final text in [_start, _end]) {
+      for (final route in routesForLineQuery(text, state.routes)) {
+        if (!lineRoutes.any((r) => r.id == route.id)) lineRoutes.add(route);
+      }
+    }
+    final lineOffers = lineRoutes.take(4).toList();
+
     final body = ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -517,6 +532,25 @@ class _FindRoutePageState extends State<FindRoutePage> {
             ],
           ),
         ),
+        if (lineOffers.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final route in lineOffers)
+                ActionChip(
+                  avatar: const Icon(Icons.directions_bus, size: 15),
+                  label: Text(
+                    '${route.displayName} လိုင်း — မှတ်တိုင်စာရင်း ကြည့်ရန်',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  backgroundColor: AppColors.brandLight,
+                  onPressed: () => Nav.openRoute(context, route),
+                ),
+            ],
+          ),
+        ],
         const SizedBox(height: 16),
         ..._results.asMap().entries.map(
           (entry) => _resultCard(
@@ -697,6 +731,17 @@ class _FindRoutePageState extends State<FindRoutePage> {
                   ),
                 ),
               ),
+            Padding(
+              padding: const EdgeInsets.only(top: 3),
+              child: Text(
+                'ခန့်မှန်းကြာချိန် ${estimateTravelMinutes(res)} မိနစ်ခန့် • စီးရမည့် မှတ်တိုင် ${planStopCount(res.steps)} ခု',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.slate500,
+                ),
+              ),
+            ),
             const SizedBox(height: 8),
             ...res.steps.map((step) {
               final isFirstStep = step == first;
@@ -877,23 +922,16 @@ class _StopFieldState extends State<_StopField> {
             );
           },
           optionsBuilder: (t) {
-            final term = t.text.trim().toLowerCase();
-            if (term.isEmpty) return const Iterable<StopOption>.empty();
-            final matches = widget.options.where(
-              (o) =>
-                  o.display.toLowerCase().contains(term) ||
-                  o.raw.toLowerCase().contains(term),
-            );
-            if (matches.isNotEmpty) return matches.take(50);
-
-            // Keep typo-tolerant search useful even when the query is not a
-            // prefix/substring of a stop name.
-            final fuzzy = resolveStopName(
-              t.text,
-              widget.options.map((o) => o.raw).toSet().toList(),
-            );
-            if (fuzzy == null) return const Iterable<StopOption>.empty();
-            return widget.options.where((o) => o.raw == fuzzy).take(10);
+            if (t.text.trim().isEmpty) {
+              return const Iterable<StopOption>.empty();
+            }
+            // Ranked search: exact/prefix first, then substring, then a
+            // similarity fallback so near-miss Burmese spellings (spacing,
+            // medial order, small typos) still surface the intended stop.
+            // Option display strings carry "road · township", so results
+            // show the township alongside the name and same-named stops
+            // stay distinguishable.
+            return searchStopOptions(t.text, widget.options);
           },
           onSelected: (o) => widget.onChanged(o),
           optionsViewBuilder: (context, onSelected, opts) {

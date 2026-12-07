@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
+import '../data/landmarks.dart';
 import '../data/route_finder.dart';
 import '../models.dart';
 import '../services/local_store.dart';
@@ -27,6 +28,22 @@ class _AssistantPageState extends State<AssistantPage> {
   ];
 
   List<String> _suggestions = const [];
+
+  // ---- Conversation memory (session only) ----
+  // Endpoints parsed from earlier messages are remembered so a follow-up
+  // that names only the missing endpoint ("သင်္ဃန်းကျွန်းကို သွားချင်တယ်")
+  // completes the trip instead of starting over. The precise stops are
+  // the ones the user picked in a disambiguation prompt (or the nearest
+  // stop for a landmark / "near me" query).
+  String? _memStartName;
+  String? _memEndName;
+  BusStop? _memStartStop;
+  BusStop? _memEndStop;
+  BusStop? _lastNearestStop;
+
+  // Endpoints of the trip currently waiting on a disambiguation choice.
+  String? _pendingStartName;
+  String? _pendingEndName;
 
   @override
   void initState() {
@@ -126,6 +143,37 @@ class _AssistantPageState extends State<AssistantPage> {
       }
     }
 
+    // Landmark recognition: a well-known place (ဆူးလေ, ရွှေတိဂုံ, လေဆိပ်…)
+    // is replaced by its nearest actual stop so the normal extraction
+    // below can work, and the reply notes which stop was used. Up to two
+    // landmarks per message (origin + destination).
+    final landmarkNotes = <String>[];
+    final landmarkStops = <String, BusStop>{};
+    final processedLandmarks = <String>{};
+    for (var i = 0; i < 2; i++) {
+      final landmark = findLandmarkInText(query);
+      if (landmark == null) break;
+      // The nearest stop's own name can contain the landmark alias (e.g.
+      // a stop literally named လှည်းတန်း): never process one landmark
+      // twice, or its note would be duplicated.
+      if (!processedLandmarks.add(landmark.nameMm)) break;
+      final nearest = nearestStopTo(state.stops, landmark.lat, landmark.lng);
+      if (nearest == null) break;
+      var replaced = false;
+      for (final alias in landmark.aliases) {
+        if (query.contains(alias)) {
+          query = query.replaceFirst(alias, nearest.nameMm);
+          replaced = true;
+          break;
+        }
+      }
+      if (!replaced) break;
+      landmarkStops[nearest.nameMm] = nearest;
+      landmarkNotes.add(
+        '${landmark.nameMm} အတွက် အနီးဆုံးမှတ်တိုင် ${nearest.nameMm} ကို သုံးထားပါတယ်။',
+      );
+    }
+
     final extracted = extractStopsFromText(query, allStopNames);
 
     String? start = extracted?['start'];
@@ -136,35 +184,159 @@ class _AssistantPageState extends State<AssistantPage> {
     if (end != null) end = resolveStopName(end, allStopNames) ?? end;
     if (nearMeStart != null && start == null) start = nearMeStart;
 
+    // ---- Conversation memory ----
+    // A newly named endpoint replaces the remembered one (and drops the
+    // remembered precise stop, which belonged to the old name); a missing
+    // endpoint is filled in from memory.
+    var usedMemory = false;
+    if (start != null && start != _memStartName) {
+      _memStartName = start;
+      _memStartStop = null;
+    }
+    if (end != null && end != _memEndName) {
+      _memEndName = end;
+      _memEndStop = null;
+    }
+    if (start == null && _memStartName != null) {
+      start = _memStartName;
+      usedMemory = true;
+    }
+    if (end == null && _memEndName != null) {
+      end = _memEndName;
+      usedMemory = true;
+    }
+    // Precise stops from landmark / near-me resolution apply when the
+    // endpoint name matches the stop they resolved to.
+    if (start != null && landmarkStops.containsKey(start)) {
+      _memStartStop = landmarkStops[start];
+    }
+    if (end != null && landmarkStops.containsKey(end)) {
+      _memEndStop = landmarkStops[end];
+    }
+    if (start != null && _lastNearestStop?.nameMm == start) {
+      _memStartStop = _lastNearestStop;
+    }
+
+    final notes = <String>[
+      ...landmarkNotes,
+      if (usedMemory)
+        'မှတ်ထားတဲ့ ခရီးစဉ်အချက်အလက် (အစ: ${_memStartName ?? '-'}, အဆုံး: ${_memEndName ?? '-'}) ကို သုံးထားပါတယ်။',
+    ];
+    String withNotes(String body) =>
+        notes.isEmpty ? body : '${notes.join('\n')}\n$body';
+
     if (start == null && end == null) {
-      return const ChatMessage(
+      return ChatMessage(
         role: 'assistant',
-        content:
-            'တောင်းပန်ပါတယ်၊ သင်ပြောတဲ့ မှတ်တိုင်အမည်ကို ရှာမတွေ့ပါဘူး။ ဥပမာ - "မြေနီကုန်းကနေ ဆူးလေကို ဘယ်လိုသွားရမလဲ" လို့ ပြန်မေးပေးပါဦး။',
+        content: withNotes(
+          'တောင်းပန်ပါတယ်၊ သင်ပြောတဲ့ မှတ်တိုင်အမည်ကို ရှာမတွေ့ပါဘူး။ ဥပမာ - "မြေနီကုန်းကနေ ဆူးလေကို ဘယ်လိုသွားရမလဲ" လို့ ပြန်မေးပေးပါဦး။',
+        ),
       );
     }
 
     if (start != null && end == null) {
       return ChatMessage(
         role: 'assistant',
-        content: '$start ကနေ ဘယ်ကို သွားချင်တာလဲခင်ဗျာ?',
+        content: withNotes('$start ကနေ ဘယ်ကို သွားချင်တာလဲခင်ဗျာ?'),
       );
     }
 
     if (start == null && end != null) {
       return ChatMessage(
         role: 'assistant',
-        content: '$end ကို ဘယ်မှတ်တိုင်ကနေ လာမှာလဲခင်ဗျာ?',
+        content: withNotes('$end ကို ဘယ်မှတ်တိုင်ကနေ လာမှာလဲခင်ဗျာ?'),
       );
     }
 
-    // 1) Fast SQLite direct-route lookup (correct forward direction).
-    final direct = await state.repo.findDirectRoutes(start!, end!);
+    return _resolveEndpoints(state, start!, end!, notes: notes);
+  }
+
+  /// Distinct physical locations for one stop [name]: stops sharing a
+  /// name within ~350 m of each other (e.g. opposite platforms) collapse
+  /// into one representative; far-apart same-named stops stay separate.
+  List<BusStop> _distinctStopsForName(List<BusStop> stops, String name) {
+    final reps = <BusStop>[];
+    for (final s in stops) {
+      if (s.nameMm != name) continue;
+      final nearExisting = reps.any(
+        (r) => getDistance(r.lat, r.lng, s.lat, s.lng) < 0.35,
+      );
+      if (!nearExisting) reps.add(s);
+    }
+    reps.sort((a, b) => a.townshipMm.compareTo(b.townshipMm));
+    return reps.take(6).toList();
+  }
+
+  String _stopChoiceLabel(BusStop stop) {
+    final parts = <String>[];
+    if (stop.roadMm.isNotEmpty) parts.add(stop.roadMm);
+    if (stop.townshipMm.isNotEmpty && stop.townshipMm != stop.roadMm) {
+      parts.add(stop.townshipMm);
+    }
+    return parts.isEmpty ? stop.nameMm : '${stop.nameMm} (${parts.join(' · ')})';
+  }
+
+  /// Disambiguation gate, then route computation. When an endpoint name
+  /// matches several far-apart locations and the user has not already
+  /// picked one, the reply asks them to choose (the other endpoint is
+  /// parked in [_pendingStartName]/[_pendingEndName] meanwhile).
+  Future<ChatMessage> _resolveEndpoints(
+    AppState state,
+    String start,
+    String end, {
+    List<String> notes = const [],
+  }) async {
+    if (_memStartStop == null || _memStartStop!.nameMm != start) {
+      final choices = _distinctStopsForName(state.stops, start);
+      if (choices.length > 1) {
+        _pendingStartName = start;
+        _pendingEndName = end;
+        return ChatMessage(
+          role: 'assistant',
+          content:
+              '"$start" ဆိုတဲ့ မှတ်တိုင် နေရာ ${choices.length} ခု ရှိပါတယ်။ စတင်မယ့် မှတ်တိုင် ဘယ်တစ်ခုလဲ ရွေးပေးပါ။',
+          choices: choices,
+          choiceRole: 'start',
+        );
+      }
+    }
+    if (_memEndStop == null || _memEndStop!.nameMm != end) {
+      final choices = _distinctStopsForName(state.stops, end);
+      if (choices.length > 1) {
+        _pendingStartName = start;
+        _pendingEndName = end;
+        return ChatMessage(
+          role: 'assistant',
+          content:
+              '"$end" ဆိုတဲ့ မှတ်တိုင် နေရာ ${choices.length} ခု ရှိပါတယ်။ ဆင်းမယ့် မှတ်တိုင် ဘယ်တစ်ခုလဲ ရွေးပေးပါ။',
+          choices: choices,
+          choiceRole: 'end',
+        );
+      }
+    }
+    return _computeRoute(state, start, end, notes: notes);
+  }
+
+  /// Computes the route for a fully resolved trip and formats the reply.
+  Future<ChatMessage> _computeRoute(
+    AppState state,
+    String start,
+    String end, {
+    List<String> notes = const [],
+  }) async {
+    // 1) Fast SQLite direct-route lookup (correct forward direction),
+    // using the precise stops the user picked when available.
+    final direct = await state.repo.findDirectRoutes(
+      start,
+      end,
+      startStop: _memStartStop?.nameMm == start ? _memStartStop : null,
+      endStop: _memEndStop?.nameMm == end ? _memEndStop : null,
+    );
     final List<SearchResult> found = direct.isNotEmpty
         ? direct
               .map(
                 (r) => SearchResult(
-                  steps: [PathStep(route: r, fromStop: start!, toStop: end!)],
+                  steps: [PathStep(route: r, fromStop: start, toStop: end)],
                   transferCount: 0,
                   totalDistance: calculatePathDistance(
                     [PathStep(route: r, fromStop: start, toStop: end)],
@@ -181,7 +353,9 @@ class _AssistantPageState extends State<AssistantPage> {
       final directCount = found.where((r) => r.transferCount == 0).length;
       final transferCount = found.length - directCount;
       final best = found.first;
+      final bestMinutes = estimateTravelMinutes(best);
       final summary = [
+        ...notes,
         '$start မှ $end သို့ စီးရမည့် လမ်းကြောင်း ${found.length} ခု တွေ့ပါတယ်။',
         if (best.transferCount == 0)
           'အကောင်းဆုံး: YBS ${best.steps.first.route.id} တိုက်ရိုက်စီးနိုင်ပါတယ်။'
@@ -189,6 +363,7 @@ class _AssistantPageState extends State<AssistantPage> {
           'အကောင်းဆုံးလမ်းကြောင်းမှာ ${best.transferCount} ကြိမ် ကားပြောင်းစီးရပါမယ်။',
         if (best.totalDistance > 0)
           'ခန့်မှန်းအကွာအဝေး ${best.totalDistance.toStringAsFixed(1)} km ဖြစ်ပါတယ်။',
+        'ခန့်မှန်းကြာချိန် $bestMinutes မိနစ်ခန့် ဖြစ်ပါတယ်။',
         if (directCount > 0) '• တိုက်ရိုက် လိုင်း $directCount ခု',
         if (transferCount > 0)
           '• ကားပြောင်းစီးရမည့် လမ်းကြောင်း $transferCount ခု',
@@ -203,13 +378,122 @@ class _AssistantPageState extends State<AssistantPage> {
         role: 'assistant',
         content: summary,
         results: found.take(4).toList(),
+        startName: start,
+        endName: end,
       );
     }
 
     return ChatMessage(
       role: 'assistant',
-      content:
-          '$start မှ $end သို့ တိုက်ရိုက် သို့မဟုတ် တစ်ဆင့်ပြောင်း လမ်းကြောင်း ရှာမတွေ့ပါဘူး။ မှတ်တိုင်အမည်လေး အနည်းငယ် ပြောင်းကြည့်ပေးပါဦး။',
+      content: [
+        ...notes,
+        '$start မှ $end သို့ တိုက်ရိုက် သို့မဟုတ် တစ်ဆင့်ပြောင်း လမ်းကြောင်း ရှာမတွေ့ပါဘူး။ မှတ်တိုင်အမည်လေး အနည်းငယ် ပြောင်းကြည့်ပေးပါဦး။',
+      ].join('\n'),
+    );
+  }
+
+  /// Handles a tap on a disambiguation choice chip: records the precise
+  /// stop, then continues the parked trip (which may surface a second
+  /// choice for the other endpoint before computing).
+  Future<void> _onStopChoice(ChatMessage msg, BusStop stop) async {
+    if (_loading) return;
+    final state = context.read<AppState>();
+    final role = msg.choiceRole ?? 'start';
+    setState(() {
+      _messages.add(
+        ChatMessage(role: 'user', content: _stopChoiceLabel(stop)),
+      );
+      _loading = true;
+    });
+    _scrollDown();
+
+    if (role == 'start') {
+      _memStartStop = stop;
+      _memStartName = stop.nameMm;
+    } else {
+      _memEndStop = stop;
+      _memEndName = stop.nameMm;
+    }
+    final start = _pendingStartName ?? _memStartName;
+    final end = _pendingEndName ?? _memEndName;
+
+    ChatMessage reply;
+    try {
+      if (start == null) {
+        reply = const ChatMessage(
+          role: 'assistant',
+          content: 'ဘယ်မှတ်တိုင်ကနေ စီးမှာလဲ ပြောပေးပါဦး။',
+        );
+      } else if (end == null) {
+        reply = ChatMessage(
+          role: 'assistant',
+          content: '$start ကနေ ဘယ်ကို သွားချင်တာလဲခင်ဗျာ?',
+        );
+      } else {
+        reply = await _resolveEndpoints(state, start, end);
+      }
+    } catch (_) {
+      reply = const ChatMessage(
+        role: 'assistant',
+        content:
+            'တောင်းပန်ပါတယ်၊ အဖြေရှာရာမှာ အခက်အခဲရှိသွားပါတယ်။ ထပ်မေးကြည့်ပေးပါဦး။',
+      );
+    }
+    if (mounted) {
+      setState(() {
+        _messages.add(reply);
+        _loading = false;
+      });
+      _scrollDown();
+    }
+  }
+
+  /// Quick action: recompute the trip in the opposite direction,
+  /// swapping the remembered endpoints (and their precise stops) too.
+  Future<void> _reverseTrip(ChatMessage msg) async {
+    if (_loading || msg.startName == null || msg.endName == null) return;
+    final state = context.read<AppState>();
+    final start = msg.endName!;
+    final end = msg.startName!;
+    final tmpStop = _memStartStop;
+    _memStartStop = _memEndStop;
+    _memEndStop = tmpStop;
+    _memStartName = start;
+    _memEndName = end;
+    setState(() {
+      _messages.add(
+        ChatMessage(role: 'user', content: '$start ကနေ $end ကို (ပြောင်းပြန်)'),
+      );
+      _loading = true;
+    });
+    _scrollDown();
+    ChatMessage reply;
+    try {
+      reply = await _resolveEndpoints(state, start, end);
+    } catch (_) {
+      reply = const ChatMessage(
+        role: 'assistant',
+        content:
+            'တောင်းပန်ပါတယ်၊ အဖြေရှာရာမှာ အခက်အခဲရှိသွားပါတယ်။ ထပ်မေးကြည့်ပေးပါဦး။',
+      );
+    }
+    if (mounted) {
+      setState(() {
+        _messages.add(reply);
+        _loading = false;
+      });
+      _scrollDown();
+    }
+  }
+
+  /// Quick action: save the best plan of a route answer as a favorite.
+  Future<void> _saveAnswerAsFavorite(ChatMessage msg) async {
+    final results = msg.results;
+    if (results == null || results.isEmpty) return;
+    await context.read<AppState>().saveTrip(results.first.steps);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('အကြိုက်ဆုံး ခရီးစဉ်ထဲ ထည့်ပြီးပါပြီ')),
     );
   }
 
@@ -231,6 +515,7 @@ class _AssistantPageState extends State<AssistantPage> {
         nearest = s;
       }
     }
+    _lastNearestStop = nearest;
     return nearest.nameMm;
   }
 
@@ -404,6 +689,27 @@ class _AssistantPageState extends State<AssistantPage> {
                 color: isUser ? Colors.white : AppColors.text,
               ),
             ),
+            if (m.choices != null && m.choices!.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final stop in m.choices!)
+                    ActionChip(
+                      avatar: const Icon(Icons.location_on_outlined, size: 14),
+                      label: Text(
+                        _stopChoiceLabel(stop),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      backgroundColor: Colors.white,
+                      onPressed: _loading
+                          ? null
+                          : () => _onStopChoice(m, stop),
+                    ),
+                ],
+              ),
+            ],
             if (m.results != null)
               ...m.results!.map(
                 (res) => GestureDetector(
@@ -484,6 +790,59 @@ class _AssistantPageState extends State<AssistantPage> {
                   ),
                 ),
               ),
+            // Quick actions under a route answer: reverse the trip, open
+            // the best plan's detail, or save it as a favorite.
+            if (m.results != null &&
+                m.results!.isNotEmpty &&
+                m.startName != null &&
+                m.endName != null) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 4,
+                children: [
+                  TextButton.icon(
+                    onPressed: _loading ? null : () => _reverseTrip(m),
+                    icon: const Icon(Icons.swap_horiz, size: 15),
+                    label: const Text(
+                      'ပြောင်းပြန်',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.brandHover,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () =>
+                        Nav.openRoutePlan(context, m.results!.first.steps),
+                    icon: const Icon(Icons.map_outlined, size: 15),
+                    label: const Text(
+                      'အသေးစိတ်',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.brandHover,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32),
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => _saveAnswerAsFavorite(m),
+                    icon: const Icon(Icons.bookmark_border, size: 15),
+                    label: const Text(
+                      'အကြိုက်ထည့်ရန်',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.brandHover,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

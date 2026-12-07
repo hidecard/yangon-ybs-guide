@@ -7,9 +7,14 @@ import '../theme.dart';
 import '../util/nav.dart';
 import '../widgets/route_badge.dart';
 
-class FavoritesPage extends StatelessWidget {
+class FavoritesPage extends StatefulWidget {
   const FavoritesPage({super.key});
 
+  @override
+  State<FavoritesPage> createState() => _FavoritesPageState();
+}
+
+class _FavoritesPageState extends State<FavoritesPage> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -46,8 +51,32 @@ class FavoritesPage extends StatelessWidget {
           ),
         if (trips.isNotEmpty) ...[
           const Text('သိမ်းဆည်းထားသော ခရီးစဉ်များ', style: UI.sectionTitle),
+          const SizedBox(height: 2),
+          const Text(
+            'အစဉ်ပြောင်းရန် ကတ်ညာဘက်က လက်ကိုင်ကို ဆွဲပါ • အမည်ပြောင်းရန် ခဲတံခလုတ်ကို နှိပ်ပါ • ကတ်ကို တစ်ချက်နှိပ်ရင် လမ်းကြောင်း ဖွင့်ပါမယ်',
+            style: TextStyle(fontSize: 11, color: AppColors.slate400),
+          ),
           const SizedBox(height: 8),
-          ...trips.map((t) => _tripCard(context, state, t)),
+          ReorderableListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            itemCount: trips.length,
+            onReorder: (oldIndex, newIndex) {
+              if (newIndex > oldIndex) newIndex--;
+              final reordered = [...trips];
+              final moved = reordered.removeAt(oldIndex);
+              reordered.insert(newIndex, moved);
+              state.reorderTrips(reordered);
+            },
+            itemBuilder: (context, index) => _tripCard(
+              context,
+              state,
+              trips[index],
+              key: ValueKey(trips[index].id),
+              dragIndex: index,
+            ),
+          ),
           const SizedBox(height: 16),
         ],
         if (favStops.isNotEmpty) ...[
@@ -65,10 +94,19 @@ class FavoritesPage extends StatelessWidget {
     );
   }
 
-  Widget _tripCard(BuildContext context, AppState state, FavoriteTrip trip) {
+  Widget _tripCard(
+    BuildContext context,
+    AppState state,
+    FavoriteTrip trip, {
+    Key? key,
+    int? dragIndex,
+  }) {
     final first = trip.steps.isNotEmpty ? trip.steps.first : null;
     final last = trip.steps.isNotEmpty ? trip.steps.last : null;
+    final defaultLabel = '${first?.fromStop ?? ''} → ${last?.toStop ?? ''}';
+    final hasCustomName = trip.name != null && trip.name!.trim().isNotEmpty;
     return Container(
+      key: key,
       margin: const EdgeInsets.only(bottom: 8),
       decoration: UI.card(),
       child: InkWell(
@@ -104,7 +142,7 @@ class FavoritesPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${first?.fromStop ?? ''} → ${last?.toStop ?? ''}',
+                      hasCustomName ? trip.name!.trim() : defaultLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -112,7 +150,26 @@ class FavoritesPage extends StatelessWidget {
                         fontWeight: FontWeight.w500,
                       ),
                     ),
+                    if (hasCustomName)
+                      Text(
+                        defaultLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppColors.slate400,
+                        ),
+                      ),
                   ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'အမည်ပြောင်းရန်',
+                onPressed: () => _renameTrip(context, state, trip),
+                icon: const Icon(
+                  Icons.edit_outlined,
+                  size: 20,
+                  color: AppColors.slate400,
                 ),
               ),
               IconButton(
@@ -122,11 +179,57 @@ class FavoritesPage extends StatelessWidget {
                   color: AppColors.slate400,
                 ),
               ),
+              if (dragIndex != null)
+                ReorderableDragStartListener(
+                  index: dragIndex,
+                  child: const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Icon(
+                      Icons.drag_handle,
+                      color: AppColors.slate300,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
       ),
     );
+  }
+
+  Future<void> _renameTrip(
+    BuildContext context,
+    AppState state,
+    FavoriteTrip trip,
+  ) async {
+    final controller = TextEditingController(text: trip.name ?? '');
+    final newName = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('ခရီးစဉ် အမည်ပြောင်းရန်'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'ဥပမာ - အလုပ်သွားလမ်း',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: const Text('မလုပ်တော့ပါ'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text),
+            child: const Text('သိမ်းမည်'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (newName == null) return;
+    await state.renameTrip(trip.id, newName);
   }
 
   Widget _stopCard(BuildContext context, AppState state, BusStop stop) {

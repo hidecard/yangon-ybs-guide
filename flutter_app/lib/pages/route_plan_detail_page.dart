@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
@@ -433,6 +434,11 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'လမ်းကြောင်းအစီအစဉ် မျှဝေရန်',
+            onPressed: _sharePlan,
+            icon: const Icon(Icons.share_outlined),
+          ),
           if (widget.canSave)
             IconButton(
               onPressed: () async {
@@ -517,6 +523,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                _planSummaryCard(),
                 if (_arrivalMessage != null)
                   Container(
                     margin: const EdgeInsets.only(bottom: 12),
@@ -640,6 +647,97 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     if (!mounted) return;
     setState(() => _arrivalEnabled = true);
     await _startWatch();
+  }
+
+  /// Readable Burmese text summary of the whole plan (used by the share
+  /// button; share_plus is not a dependency, so the text is copied to
+  /// the clipboard instead).
+  String _planSummaryText() {
+    final result = SearchResult(
+      steps: steps,
+      transferCount: steps.length - 1,
+      totalDistance: calculatePathDistance(steps, const []),
+    );
+    final distance = estimatePlanDistanceKm(steps);
+    final lines = <String>[
+      'YBS လမ်းကြောင်းအစီအစဉ်',
+      '${steps.first.fromStop} မှ ${steps.last.toStop} သို့',
+      'ခန့်မှန်းကြာချိန် ${estimateTravelMinutes(result)} မိနစ်ခန့်'
+          '${distance > 0 ? ' • အကွာအဝေး ${distance.toStringAsFixed(1)} km' : ''}'
+          ' • ကားပြောင်းစီးရန် ${steps.length - 1} ကြိမ်',
+    ];
+    for (int i = 0; i < steps.length; i++) {
+      final st = steps[i];
+      lines.add(
+        '${i + 1}) YBS ${st.route.id}: ${_stopLabel(_stopsByName[st.fromStop], st.fromStop)} မှ '
+        '${_stopLabel(_stopsByName[st.toStop], st.toStop)} အထိ စီးပါ',
+      );
+    }
+    return lines.join('\n');
+  }
+
+  Future<void> _sharePlan() async {
+    await Clipboard.setData(ClipboardData(text: _planSummaryText()));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('လမ်းကြောင်းအစီအစဉ်ကို ကူးယူပြီးပါပြီ — ကြိုက်တဲ့နေရာမှာ paste လုပ်ပြီး မျှဝေနိုင်ပါတယ်'),
+      ),
+    );
+  }
+
+  /// Plan overview card: transfers, estimated time, travelled distance
+  /// and stops ridden — the comparison numbers also shown in search.
+  Widget _planSummaryCard() {
+    final result = SearchResult(
+      steps: steps,
+      transferCount: steps.length - 1,
+      totalDistance: calculatePathDistance(steps, const []),
+    );
+    final distance = estimatePlanDistanceKm(steps);
+    final items = <(IconData, String)>[
+      (
+        Icons.schedule,
+        'ခန့်မှန်း ${estimateTravelMinutes(result)} မိနစ်',
+      ),
+      (
+        Icons.swap_horiz,
+        steps.length <= 1 ? 'တိုက်ရိုက်' : '${steps.length - 1} ကြိမ် ပြောင်းစီးရန်',
+      ),
+      (
+        Icons.signpost_outlined,
+        'မှတ်တိုင် ${planStopCount(steps)} ခု',
+      ),
+      if (distance > 0)
+        (Icons.route_outlined, '${distance.toStringAsFixed(1)} km'),
+    ];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: UI.card(),
+      child: Wrap(
+        spacing: 14,
+        runSpacing: 8,
+        children: [
+          for (final item in items)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(item.$1, size: 15, color: AppColors.brand),
+                const SizedBox(width: 5),
+                Text(
+                  item.$2,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.slate600,
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
   }
 
   Widget _progressCard() {
@@ -864,6 +962,36 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
                 ),
             ],
           ),
+          if (isTransfer) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.amberLight,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.swap_horiz,
+                    size: 16,
+                    color: AppColors.brandHover,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '${st.fromStop}${fromStop != null && _stopSubtitle(fromStop).isNotEmpty ? ' (${_stopSubtitle(fromStop)})' : ''} မှတ်တိုင်မှာ ဆင်းပြီး YBS ${st.route.id} ကို ပြောင်းစီးပါ',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF92400E),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
