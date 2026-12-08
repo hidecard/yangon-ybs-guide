@@ -1,0 +1,171 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_overlay_window/flutter_overlay_window.dart';
+
+import '../util/app_log.dart' show logError;
+
+/// Shows the floating trip overlay with the package's standard window
+/// configuration (draggable, pinned towards the top of the screen).
+/// Callers are responsible for the Settings toggle + permission check
+/// before calling this.
+Future<void> showTripOverlay() async {
+  await FlutterOverlayWindow.showOverlay(
+    height: 190,
+    width: WindowSize.matchParent,
+    alignment: OverlayAlignment.topCenter,
+    flag: OverlayFlag.defaultFlag,
+    overlayTitle: 'YBS AI ခရီးသွားနေသည်',
+    overlayContent: 'နောက် မှတ်တိုင် အချက်အလက် ပြသနေသည်',
+    enableDrag: true,
+    positionGravity: PositionGravity.auto,
+  );
+}
+
+/// Floating trip-progress overlay (flutter_overlay_window entry point:
+/// `overlayMain` in main.dart).
+///
+/// IMPORTANT: this widget runs in the overlay's own isolate/engine, where
+/// NO other plugins are registered (the plugin creates the engine without
+/// GeneratedPluginRegistrant). It must therefore only use dart: libraries,
+/// Flutter itself, and FlutterOverlayWindow's own channels — no
+/// SharedPreferences / LocalStore / AppState here. All trip data arrives
+/// via [FlutterOverlayWindow.overlayListener] (shareData payloads built by
+/// LocalStore.tripOverlayPayload).
+class TripOverlayWidget extends StatefulWidget {
+  const TripOverlayWidget({super.key});
+
+  @override
+  State<TripOverlayWidget> createState() => _TripOverlayWidgetState();
+}
+
+class _TripOverlayWidgetState extends State<TripOverlayWidget> {
+  StreamSubscription<dynamic>? _sub;
+  String _nextStop = '';
+  int _remaining = 0;
+  double? _distanceMeters;
+  String _destination = '';
+  bool _hasData = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _sub = FlutterOverlayWindow.overlayListener.listen(
+      (event) {
+        if (!mounted) return;
+        if (event is Map) {
+          final data = Map<String, dynamic>.from(
+            event.map((k, v) => MapEntry(k.toString(), v)),
+          );
+          if (data['tripActive'] == true) {
+            setState(() {
+              _hasData = true;
+              _nextStop = data['nextStop']?.toString() ?? '';
+              _remaining = (data['remaining'] as num?)?.toInt() ?? 0;
+              _distanceMeters = (data['distanceMeters'] as num?)?.toDouble();
+              _destination = data['destination']?.toString() ?? '';
+            });
+          } else {
+            // Trip ended (or never started): close the overlay.
+            FlutterOverlayWindow.closeOverlay();
+          }
+        }
+      },
+      onError: (Object e, StackTrace st) =>
+          logError('TripOverlay.listener', e, st),
+    );
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  String get _distanceLabel {
+    final d = _distanceMeters;
+    if (d == null) return '';
+    if (d < 1000) return '~${d.round()} m';
+    return '~${(d / 1000).toStringAsFixed(1)} km';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(10, 10, 10, 0),
+        padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+        decoration: BoxDecoration(
+          color: const Color(0xF20F172A),
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: const [
+            BoxShadow(
+              color: Color(0x55000000),
+              blurRadius: 12,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: const BoxDecoration(
+                color: Color(0xFF059669),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.directions_bus,
+                color: Colors.white,
+                size: 22,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'နောက် မှတ်တိုင်',
+                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                  ),
+                  Text(
+                    _hasData ? _nextStop : 'ခရီးစဉ် အချက်အလက် စောင့်နေသည်...',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (_hasData)
+                    Text(
+                      [
+                        'ကျန် $_remaining မှတ်တိုင်',
+                        if (_distanceLabel.isNotEmpty) _distanceLabel,
+                        if (_destination.isNotEmpty) '→ $_destination',
+                      ].join(' • '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFCBD5E1),
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            IconButton(
+              tooltip: 'ပိတ်မည်',
+              onPressed: () => FlutterOverlayWindow.closeOverlay(),
+              icon: const Icon(Icons.close, color: Color(0xFF94A3B8), size: 20),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
