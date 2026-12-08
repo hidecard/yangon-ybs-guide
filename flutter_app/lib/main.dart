@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'config.dart';
+import 'l10n/app_strings.dart';
 import 'state/app_state.dart';
 import 'services/notify_service.dart';
 import 'services/background_alert_service.dart';
@@ -14,6 +15,8 @@ import 'pages/favorites_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/train_pages.dart';
 import 'widgets/location_disclosure.dart';
+import 'widgets/trip_bar.dart';
+import 'widgets/trip_overlay.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,6 +25,21 @@ Future<void> main() async {
     ChangeNotifierProvider(
       create: (_) => AppState()..init(),
       child: const YbsApp(),
+    ),
+  );
+}
+
+/// Floating trip overlay entry point (flutter_overlay_window). Runs in
+/// its own isolate/engine where no other plugins are registered — the
+/// overlay widget only uses FlutterOverlayWindow channels (see
+/// widgets/trip_overlay.dart).
+@pragma('vm:entry-point')
+void overlayMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(
+    const MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: TripOverlayWidget(),
     ),
   );
 }
@@ -76,17 +94,18 @@ class _RootShellState extends State<RootShell> {
     FavoritesPage(),
   ];
 
-  static const _navItems = [
-    (Icons.home_outlined, Icons.home, 'ပင်မ'),
-    (Icons.chat_bubble_outline, Icons.chat_bubble, 'Assistant'),
-    (Icons.directions_bus_outlined, Icons.directions_bus, 'လိုင်းများ'),
-    (Icons.search, Icons.search, 'လမ်းကြောင်း'),
-    (Icons.star_border, Icons.star, 'အကြိုက်'),
+  static List<(IconData, IconData, String)> _navItems(AppStrings s) => [
+    (Icons.home_outlined, Icons.home, s.tabHome),
+    (Icons.chat_bubble_outline, Icons.chat_bubble, s.tabAssistant),
+    (Icons.directions_bus_outlined, Icons.directions_bus, s.tabRoutes),
+    (Icons.search, Icons.search, s.tabFindRoute),
+    (Icons.star_border, Icons.star, s.tabFavorites),
   ];
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
+    final strings = state.strings;
 
     if (state.loading) {
       return const _SplashScreen();
@@ -149,7 +168,7 @@ class _RootShellState extends State<RootShell> {
             icon: const Icon(Icons.favorite, color: AppColors.rose),
           ),
           IconButton(
-            tooltip: 'ဆက်တင်များ',
+            tooltip: strings.settingsTooltip,
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(builder: (_) => const SettingsPage()),
@@ -158,14 +177,25 @@ class _RootShellState extends State<RootShell> {
           ),
         ],
       ),
-      body: TabSwitcher(
-        onSwitch: _selectTab,
-        child: IndexedStack(index: _index, children: _pages),
+      body: Column(
+        children: [
+          Expanded(
+            child: TabSwitcher(
+              onSwitch: _selectTab,
+              child: IndexedStack(index: _index, children: _pages),
+            ),
+          ),
+          // Live trip progress (trip mode) — renders nothing when no trip
+          // is active.
+          const TripBar(),
+        ],
       ),
       bottomNavigationBar: _YbsBottomNav(
         index: _index,
-        items: _navItems,
+        items: _navItems(strings),
         onTap: _selectTab,
+        currentPageHint: strings.currentPageHint,
+        tapToOpenHint: strings.tapToOpenHint,
       ),
     );
   }
@@ -181,10 +211,14 @@ class _YbsBottomNav extends StatelessWidget {
   final int index;
   final List<(IconData, IconData, String)> items;
   final ValueChanged<int> onTap;
+  final String currentPageHint;
+  final String tapToOpenHint;
   const _YbsBottomNav({
     required this.index,
     required this.items,
     required this.onTap,
+    required this.currentPageHint,
+    required this.tapToOpenHint,
   });
 
   @override
@@ -216,6 +250,8 @@ class _YbsBottomNav extends StatelessWidget {
                 icon: active ? item.$2 : item.$1,
                 label: item.$3,
                 onTap: () => onTap(i),
+                activeHint: currentPageHint,
+                inactiveHint: tapToOpenHint,
               ),
             );
           }),
@@ -230,11 +266,15 @@ class _NavItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final String activeHint;
+  final String inactiveHint;
   const _NavItem({
     required this.active,
     required this.icon,
     required this.label,
     required this.onTap,
+    required this.activeHint,
+    required this.inactiveHint,
   });
 
   @override
@@ -243,7 +283,7 @@ class _NavItem extends StatelessWidget {
       button: true,
       selected: active,
       label: label,
-      hint: active ? 'လက်ရှိစာမျက်နှာ' : 'ဖွင့်ရန်နှိပ်ပါ',
+      hint: active ? activeHint : inactiveHint,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
