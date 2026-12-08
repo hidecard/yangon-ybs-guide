@@ -118,16 +118,16 @@ class _TripBarState extends State<TripBar> {
         bottom: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.navigation, color: Colors.white, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
+              Row(
+                children: [
+                  const Icon(Icons.navigation, color: Colors.white, size: 20),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
                       '${s.nextStop}: ${payload['nextStop'] ?? ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -137,24 +137,25 @@ class _TripBarState extends State<TripBar> {
                         fontSize: 13,
                       ),
                     ),
-                    Text(
-                      '${s.stopsRemaining(payload['remaining'] as int? ?? 0)}'
-                      '${distance == null ? '' : ' • ~$distance m'}',
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 11,
-                      ),
+                  ),
+                  TextButton(
+                    onPressed: _endTrip,
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: Colors.white24,
                     ),
-                  ],
-                ),
+                    child: Text(s.endTrip),
+                  ),
+                ],
               ),
-              TextButton(
-                onPressed: _endTrip,
-                style: TextButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  backgroundColor: Colors.white24,
+              const SizedBox(height: 2),
+              Text(
+                '${s.stopsRemaining(payload['remaining'] as int? ?? 0)}'
+                '${distance == null ? '' : ' • ~$distance m'}',
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 11,
                 ),
-                child: Text(s.endTrip),
               ),
             ],
           ),
