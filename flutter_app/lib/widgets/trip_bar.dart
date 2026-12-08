@@ -10,7 +10,6 @@ import '../util/app_log.dart' show logError;
 import '../services/background_alert_service.dart' show stopTripTracking;
 import '../services/local_store.dart';
 import '../state/app_state.dart';
-import '../theme.dart';
 
 /// App-wide trip bar, shown above the bottom navigation whenever a trip
 /// is active. Displays the next stop, stops remaining and the distance
