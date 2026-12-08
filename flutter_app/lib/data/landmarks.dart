@@ -139,14 +139,26 @@ const List<Landmark> kYangonLandmarks = [
   ),
 ];
 
+/// Whether [value] consists solely of Latin letters, digits, spaces and
+/// common punctuation — such aliases are matched case-insensitively so
+/// "sule", "SULE" and "Sule" all resolve to the same landmark.
+bool _isLatinAlias(String value) =>
+    value.runes.every((r) => r < 0x80);
+
 /// Returns the landmark whose alias appears in [text] (longest alias
-/// wins, so "ဆူးလေဘုရား" beats "ဆူးလေ"), or null.
+/// wins, so "ဆူးလေဘုရား" beats "ဆူးလေ"), or null. Latin-script aliases
+/// match case-insensitively; Burmese aliases match exactly.
 Landmark? findLandmarkInText(String text) {
+  final lowerText = text.toLowerCase();
   Landmark? best;
   var bestLen = 0;
   for (final landmark in kYangonLandmarks) {
     for (final alias in landmark.aliases) {
-      if (alias.length > bestLen && text.contains(alias)) {
+      if (alias.length <= bestLen) continue;
+      final hit = _isLatinAlias(alias)
+          ? lowerText.contains(alias.toLowerCase())
+          : text.contains(alias);
+      if (hit) {
         best = landmark;
         bestLen = alias.length;
       }

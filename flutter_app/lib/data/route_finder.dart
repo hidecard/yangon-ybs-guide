@@ -34,8 +34,26 @@ double calculatePathDistance(List<PathStep> path, List<BusStop> allStops) {
     if (from != null && to != null) {
       total += getDistance(from.lat, from.lng, to.lat, to.lng);
     }
+    // A walking-transfer leg before this ride is real travelled distance.
+    total += step.walkDistanceKm;
   }
   return total;
+}
+
+/// Total walking distance (km) of all walking-transfer legs in [steps].
+double planWalkDistanceKm(List<PathStep> steps) {
+  var total = 0.0;
+  for (final step in steps) {
+    total += step.walkDistanceKm;
+  }
+  return total;
+}
+
+/// Total walking time (minutes) of all walking-transfer legs in [steps],
+/// at [kWalkSpeedKmh].
+int planWalkMinutes(List<PathStep> steps) {
+  final km = planWalkDistanceKm(steps);
+  return km <= 0 ? 0 : (km / kWalkSpeedKmh * 60).ceil();
 }
 
 BusRoute reversedBusRoute(BusRoute route) => BusRoute(
@@ -47,6 +65,67 @@ BusRoute reversedBusRoute(BusRoute route) => BusRoute(
   stops: route.stops.reversed.toList(growable: false),
   stopsDetailed: route.stopsDetailed.reversed.toList(growable: false),
 );
+
+/// Maximum distance (km) for a walking transfer between two different
+/// stops: close enough to walk in about 4 minutes.
+const double kMaxWalkTransferKm = 0.3;
+
+/// Maximum walking-transfer neighbours kept per stop (the closest ones),
+/// to bound the extra BFS branching a dense stop cluster would add.
+const int kMaxWalkNeighbours = 8;
+
+// Cache for [_walkNeighboursFor], keyed by the identity of the stops
+// list: DataRepository replaces the list wholesale on every load, so an
+// identical() check is a reliable invalidation signal (the same trick
+// FindRoutePage uses for its autocomplete index). Inside a `compute`
+// isolate the cache simply starts empty, which is fine.
+List<BusStop>? _walkCacheSource;
+Map<String, List<({String name, double km})>>? _walkCache;
+
+/// Precomputed walking-transfer edges between UNIQUE stop names: for each
+/// stop name, the other stop names whose representative coordinates are
+/// within [kMaxWalkTransferKm]. Built with grid/cell bucketing (cell
+/// ~440 m) so it is O(n) over the ~3.2k unique stops instead of an O(n²)
+/// all-pairs scan; stops that share a name collapse to one representative
+/// (first occurrence), exactly like the name-keyed maps the planner uses.
+Map<String, List<({String name, double km})>> _walkNeighboursFor(
+  List<BusStop> allStops,
+) {
+  if (identical(_walkCacheSource, allStops) && _walkCache != null) {
+    return _walkCache!;
+  }
+  final unique = <String, BusStop>{};
+  for (final s in allStops) {
+    unique.putIfAbsent(s.nameMm, () => s);
+  }
+  const cellDeg = 0.004;
+  final cells = <(int, int), List<BusStop>>{};
+  (int, int) cellOf(BusStop s) =>
+      ((s.lat / cellDeg).floor(), (s.lng / cellDeg).floor());
+  for (final s in unique.values) {
+    cells.putIfAbsent(cellOf(s), () => []).add(s);
+  }
+  final result = <String, List<({String name, double km})>>{};
+  for (final s in unique.values) {
+    final (cx, cy) = cellOf(s);
+    final found = <({String name, double km})>[];
+    for (var dx = -1; dx <= 1; dx++) {
+      for (var dy = -1; dy <= 1; dy++) {
+        for (final other in cells[(cx + dx, cy + dy)] ?? const <BusStop>[]) {
+          if (other.nameMm == s.nameMm) continue;
+          final d = getDistance(s.lat, s.lng, other.lat, other.lng);
+          if (d <= kMaxWalkTransferKm) found.add((name: other.nameMm, km: d));
+        }
+      }
+    }
+    if (found.isEmpty) continue;
+    found.sort((a, b) => a.km.compareTo(b.km));
+    result[s.nameMm] = found.take(kMaxWalkNeighbours).toList(growable: false);
+  }
+  _walkCacheSource = allStops;
+  _walkCache = result;
+  return result;
+}
 
 /// BFS route planner (max 4 transfers, matching the web app), mirrors
 /// performBFS in App.tsx. Uses a stop->routes index built once and a
@@ -81,9 +160,15 @@ List<SearchResult> performBFS(
       if (from != null && to != null) {
         total += getDistance(from.lat, from.lng, to.lat, to.lng);
       }
+      total += step.walkDistanceKm;
     }
     return total;
   }
+
+  // Walking-transfer edges between distinct stop names (≤300 m apart).
+  // Empty when no stop coordinates are available (e.g. unit-test
+  // fixtures), in which case the search behaves exactly as before.
+  final walkNeighbours = _walkNeighboursFor(allStops);
 
   // stop name -> routes serving it, built once per search (previously
   // every node expansion re-scanned allRoutes with .where(...)).
@@ -96,6 +181,20 @@ List<SearchResult> performBFS(
 
   final queue = ListQueue<_QueueItem>()
     ..add(_QueueItem(currentStop: start, path: [], usedRouteIds: {}));
+  // The trip may also START with a short walk: board the first bus at a
+  // stop within walking distance of the origin stop instead of only at
+  // the origin stop itself.
+  for (final w in walkNeighbours[start] ?? const <({String name, double km})>[]) {
+    queue.add(
+      _QueueItem(
+        currentStop: w.name,
+        path: [],
+        usedRouteIds: {},
+        pendingWalkFrom: start,
+        pendingWalkKm: w.km,
+      ),
+    );
+  }
   // Best (fewest transfers, then shortest distance) cost seen to reach a stop
   // via a given set of used routes. Lets us re-explore a stop only when it
   // yields a genuinely better plan, instead of a single global `visited` set
@@ -119,11 +218,37 @@ List<SearchResult> performBFS(
     if (item.path.length > maxTransfers + 1) continue;
 
     // Skip only if a cheaper path to this exact state already exists.
-    final key = '$currentStop|${item.usedRouteIds.join(',')}';
-    final c = costOf(item.path);
+    // A state reached on foot is a DIFFERENT state from the same stop
+    // reached by bus (the walk still has to be paid for in the next
+    // ride's step), so the pending walk is part of the key and its
+    // distance part of the cost.
+    final key =
+        '$currentStop|${item.usedRouteIds.join(',')}|${item.pendingWalkFrom ?? ''}';
+    final c = costOf(item.path) + (item.pendingWalkKm * 1000).round();
     final prev = bestCost[key];
     if (prev != null && prev <= c) continue;
     bestCost[key] = c;
+
+    // Walking transfer: from the stop we just alighted at, walk to a
+    // nearby DIFFERENT stop and board there. The walk is not a step yet —
+    // it is attached to the next ride step when that ride is boarded
+    // (see PathStep.walkFromStop). One walk per boarding, and only while
+    // another boarding is still allowed, so the search stays bounded.
+    if (item.pendingWalkFrom == null && item.path.length <= maxTransfers) {
+      for (final w
+          in walkNeighbours[currentStop] ??
+              const <({String name, double km})>[]) {
+        queue.add(
+          _QueueItem(
+            currentStop: w.name,
+            path: item.path,
+            usedRouteIds: item.usedRouteIds,
+            pendingWalkFrom: currentStop,
+            pendingWalkKm: w.km,
+          ),
+        );
+      }
+    }
 
     final availableRoutes = routesByStop[currentStop] ?? const <BusRoute>[];
     for (final route in availableRoutes) {
@@ -137,7 +262,13 @@ List<SearchResult> performBFS(
         if (destIdx != -1) {
           final stepPath = [
             ...item.path,
-            PathStep(route: route, fromStop: currentStop, toStop: end),
+            PathStep(
+              route: route,
+              fromStop: currentStop,
+              toStop: end,
+              walkFromStop: item.pendingWalkFrom,
+              walkDistanceKm: item.pendingWalkKm,
+            ),
           ];
           finalResults.add(
             SearchResult(
@@ -156,7 +287,13 @@ List<SearchResult> performBFS(
             final nextStop = route.stops[i];
             final stepPath = [
               ...item.path,
-              PathStep(route: route, fromStop: currentStop, toStop: nextStop),
+              PathStep(
+                route: route,
+                fromStop: currentStop,
+                toStop: nextStop,
+                walkFromStop: item.pendingWalkFrom,
+                walkDistanceKm: item.pendingWalkKm,
+              ),
             ];
             queue.add(
               _QueueItem(
@@ -208,10 +345,17 @@ class _QueueItem {
   final String currentStop;
   final List<PathStep> path;
   final Set<String> usedRouteIds;
+
+  /// Set when [currentStop] was reached ON FOOT from [pendingWalkFrom]:
+  /// the walk is attached to the next ride step boarded from here.
+  final String? pendingWalkFrom;
+  final double pendingWalkKm;
   _QueueItem({
     required this.currentStop,
     required this.path,
     required this.usedRouteIds,
+    this.pendingWalkFrom,
+    this.pendingWalkKm = 0,
   });
 }
 
@@ -688,20 +832,23 @@ int planStopCount(List<PathStep> steps) {
 
 /// Estimated door-to-door travel time for a plan, in minutes:
 /// travelled distance at [kAvgBusSpeedKmh] plus [kTransferPenaltyMinutes]
-/// per transfer. Falls back to [SearchResult.totalDistance] when the
+/// per transfer plus the walking time of any walking-transfer legs (at
+/// [kWalkSpeedKmh]). Falls back to [SearchResult.totalDistance] when the
 /// detailed-stop path distance is unavailable (e.g. routes without
 /// coordinates in tests).
 int estimateTravelMinutes(SearchResult result) {
   var distance = estimatePlanDistanceKm(result.steps);
   if (distance <= 0) distance = result.totalDistance;
   final ride = distance / kAvgBusSpeedKmh * 60;
-  return (ride + result.transferCount * kTransferPenaltyMinutes).round();
+  return (ride + result.transferCount * kTransferPenaltyMinutes).round() +
+      planWalkMinutes(result.steps);
 }
 
 String _planSignature(SearchResult r) => r.steps
     .map(
       (s) =>
-          '${s.route.id}:${s.fromStop}>${s.toStop}${s.isReturn ? ':R' : ''}',
+          '${s.route.id}:${s.fromStop}>${s.toStop}${s.isReturn ? ':R' : ''}'
+          '${s.hasWalkLeg ? ':W${s.walkFromStop}@${s.walkDistanceKm}' : ''}',
     )
     .join('|');
 
