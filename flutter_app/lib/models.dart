@@ -118,25 +118,58 @@ class BusRoute {
   );
 }
 
+/// Assumed walking speed (km/h) for walking-transfer legs — a normal
+/// adult walking pace. Kept in models.dart because [PathStep] exposes
+/// walking minutes and route_finder.dart already depends on this file.
+const double kWalkSpeedKmh = 5.0;
+
 /// A single leg of a route plan.
+///
+/// A leg is always a RIDE on [route] from [fromStop] to [toStop]. A
+/// WALKING transfer that precedes the ride is carried on the ride step
+/// itself: when [walkDistanceKm] > 0 the traveller first alights at
+/// [walkFromStop] and walks [walkDistanceKm] to [fromStop] before
+/// boarding. Keeping the walk attached to the following ride (instead of
+/// a separate step) preserves the invariant every plan consumer relies
+/// on — `steps` are exactly the rides, so `steps.length - 1` is the
+/// transfer count and every step has a real route for maps/tracking.
 class PathStep {
   final BusRoute route;
   final String fromStop;
   final String toStop;
   final bool isReturn;
 
+  /// Stop where the traveller got off before walking to [fromStop];
+  /// null when this ride is boarded at the same stop the previous ride
+  /// ended at (or at the trip origin).
+  final String? walkFromStop;
+
+  /// Length of the walking leg before this ride, in km (0 = no walk).
+  final double walkDistanceKm;
+
   const PathStep({
     required this.route,
     required this.fromStop,
     required this.toStop,
     this.isReturn = false,
+    this.walkFromStop,
+    this.walkDistanceKm = 0,
   });
+
+  /// Whether this ride is preceded by a walking transfer.
+  bool get hasWalkLeg => walkDistanceKm > 0;
+
+  /// Walking time of the pre-ride walk, in minutes at [kWalkSpeedKmh].
+  int get walkMinutes =>
+      hasWalkLeg ? (walkDistanceKm / kWalkSpeedKmh * 60).ceil() : 0;
 
   Map<String, dynamic> toJson() => {
     'route': route.toJson(),
     'from_stop': fromStop,
     'to_stop': toStop,
     'is_return': isReturn,
+    if (walkFromStop != null) 'walk_from_stop': walkFromStop,
+    if (walkDistanceKm > 0) 'walk_distance_km': walkDistanceKm,
   };
 
   factory PathStep.fromJson(Map<String, dynamic> j) => PathStep(
@@ -153,6 +186,8 @@ class PathStep {
     fromStop: j['from_stop']?.toString() ?? '',
     toStop: j['to_stop']?.toString() ?? '',
     isReturn: j['is_return'] == true,
+    walkFromStop: j['walk_from_stop']?.toString(),
+    walkDistanceKm: _asDouble(j['walk_distance_km']),
   );
 }
 
@@ -236,6 +271,13 @@ class ChatMessage {
   final String? startName;
   final String? endName;
 
+  /// The single plan chosen for this route answer (after any user intent
+  /// such as fastest / direct / cheapest is applied). Rendered as a rich
+  /// card with a mini timeline in the chat. Null for plain-text messages
+  /// and for messages written before this field existed, which render
+  /// exactly as before.
+  final SearchResult? plan;
+
   const ChatMessage({
     required this.role,
     required this.content,
@@ -244,5 +286,6 @@ class ChatMessage {
     this.choiceRole,
     this.startName,
     this.endName,
+    this.plan,
   });
 }
