@@ -40,6 +40,13 @@ dependencies:
   flutter_background_service: ^5.0.7
   flutter_background_service_android: ^6.3.1
 
+  # Floating trip overlay (shows next stop / remaining distance over other
+  # apps while a trip is active; opt-in via Settings + runtime permission).
+  # Pinned to the 1.0.x line whose API (showOverlay / shareData /
+  # overlayListener / overlayMain entry point) the code is written against;
+  # compatible with the CI toolchain (Flutter 3.47.2, Dart 3.12).
+  flutter_overlay_window: ^1.0.2
+
   # Utilities
   url_launcher: ^6.3.1
   intl: ^0.20.2
