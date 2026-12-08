@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:vibration/vibration.dart';
@@ -27,15 +28,18 @@ Future<void> _releaseWakeLock() async {
   }
 }
 
-/// How often the background service checks the current GPS position
-/// (used for arrival alerts). Kept modest so it works without draining
-/// the battery noticeably.
-const _pollInterval = Duration(seconds: 30);
-
-/// Poll interval used when the user enabled the arrival battery-saver
-/// setting (LocalStore.arrivalBatterySaver): fewer GPS wake-ups at the
-/// cost of a slightly later alert.
-const _batterySaverPollInterval = Duration(seconds: 90);
+/// Pushes a trip-progress payload to the floating overlay (if it is open).
+/// Best-effort: the overlay is a cosmetic extra — the trip works fully
+/// without it — so failures are logged, never thrown. The plugin relays
+/// the message between isolates, so this works from both the UI isolate
+/// (trip start/end, trip bar) and this service isolate (per-tick updates).
+Future<void> _pushOverlayData(Map<String, dynamic> payload) async {
+  try {
+    await FlutterOverlayWindow.shareData(payload);
+  } catch (e, st) {
+    logError('BackgroundAlert.overlayShareData', e, st);
+  }
+}
 
 double _haversineKm(double lat1, double lon1, double lat2, double lon2) {
   const R = 6371.0;
@@ -197,23 +201,208 @@ void onStart(ServiceInstance service) async {
     }
   }
 
-  // Arrival alerts are purely local: GPS position vs. the persisted
-  // alert queue in LocalStore. No network/API polling is involved.
+  /// Trip-mode announcement of the upcoming stop ("နောက် မှတ်တိုင် X ပါ").
+  /// Uses exactly the same settings gating (alert mode + vibration master
+  /// switch) and the same vibrating/silent channel choice as [fireAlert],
+  /// but with a single short buzz — it is a heads-up, not the arrival.
+  Future<void> announceTripNextStop(String stopName) async {
+    final mode = await LocalStore.instance.arrivalAlertMode();
+    final vibrationOn = await LocalStore.instance.vibrationEnabled();
+    final useSound = mode != LocalStore.alertModeVibration;
+    final useVibration = mode != LocalStore.alertModeSound && vibrationOn;
+    try {
+      await _wakeLockChannel.invokeMethod('wakeScreen');
+    } catch (e, st) {
+      logError('BackgroundAlert.tripWakeScreen', e, st);
+    }
+    if (useVibration) {
+      try {
+        if (await Vibration.hasVibrator()) {
+          Vibration.vibrate(duration: 250);
+        }
+      } catch (e, st) {
+        logError('BackgroundAlert.tripVibrate', e, st);
+      }
+    }
+    final body = 'နောက် မှတ်တိုင် $stopName ပါ';
+    try {
+      await plugin.show(
+        notificationIdFor('tripnext:$stopName'),
+        'YBS AI',
+        body,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            LocalStore.arrivalChannelId(useVibration),
+            LocalStore.arrivalChannelName(useVibration),
+            channelDescription: 'Notifies when approaching a bus stop',
+            importance: Importance.max,
+            priority: Priority.max,
+            enableVibration: useVibration,
+            category: AndroidNotificationCategory.navigation,
+            visibility: NotificationVisibility.public,
+            playSound: useSound,
+          ),
+          iOS: DarwinNotificationDetails(
+            presentAlert: true,
+            presentSound: useSound,
+          ),
+        ),
+      );
+    } catch (e, st) {
+      logError('BackgroundAlert.tripShowNotification', e, st);
+    }
+    if (useSound) {
+      try {
+        await tts.speak(body);
+      } catch (e, st) {
+        logError('BackgroundAlert.tripSpeak', e, st);
+      }
+    }
+  }
+
+  /// Restores the foreground notification to the generic alert text after
+  /// a trip ends while an arrival alert is still being monitored.
+  void restoreAlertNotification() {
+    if (service is AndroidServiceInstance) {
+      (service as AndroidServiceInstance).setForegroundNotificationInfo(
+        title: 'YBS AI သတိပေး အလုပ်လုပ်နေသည်',
+        content: 'မှတ်တိုင်အနီးရောက်လျှင် အလိုအလျောက် သတိပေးပါမည်',
+      );
+    }
+  }
+
+  /// One trip-mode tracking step: compares the current position with the
+  /// next unpassed stop of the persisted trip, advances/announces as
+  /// needed, refreshes the persistent notification + floating overlay,
+  /// and completes the trip at the final stop.
+  Future<void> tripTick(Position pos, Map<String, dynamic> trip) async {
+    final stops = LocalStore.tripStopsOf(trip);
+    if (stops.isEmpty) {
+      await LocalStore.instance.clearTripState();
+      await _pushOverlayData(LocalStore.tripOverlayInactivePayload);
+      service.invoke('tripProgress', LocalStore.tripOverlayInactivePayload);
+      return;
+    }
+    var index = (trip['index'] as num?)?.toInt() ?? 0;
+    if (index < 0) index = 0;
+    if (index >= stops.length) index = stops.length - 1;
+    var announced = (trip['announced'] as num?)?.toInt() ?? -1;
+    final thresholdKm =
+        (await LocalStore.instance.arrivalAlertDistanceMeters()) / 1000.0;
+
+    var target = stops[index];
+    var dKm = _haversineKm(
+      pos.latitude,
+      pos.longitude,
+      (target['lat'] as num).toDouble(),
+      (target['lng'] as num).toDouble(),
+    );
+
+    // Passing within the arrival threshold of the target stop marks it
+    // passed and moves on to the following stop.
+    if (dKm <= thresholdKm) {
+      if (index >= stops.length - 1 && index > 0) {
+        // ---- Final stop reached: normal arrival alert + completion ----
+        await fireAlert(
+          target['name']?.toString() ?? '',
+          'သင်ဆင်းရမည့်မှတ်တိုင် ရောက်ခါနီးပါပြီ',
+        );
+        final mode = await LocalStore.instance.arrivalAlertMode();
+        if (mode != LocalStore.alertModeVibration) {
+          try {
+            // Let the arrival alert's own speech start first.
+            await Future.delayed(const Duration(seconds: 3));
+            await tts.speak('ခရီးစဉ် ပြီးဆုံးပါပြီ');
+          } catch (e, st) {
+            logError('BackgroundAlert.tripCompleteSpeak', e, st);
+          }
+        }
+        await LocalStore.instance.clearTripState();
+        await _pushOverlayData(LocalStore.tripOverlayInactivePayload);
+        service.invoke(
+          'tripProgress',
+          LocalStore.tripOverlayInactivePayload,
+        );
+        restoreAlertNotification();
+        return;
+      }
+      if (index < stops.length - 1) {
+        index += 1;
+        target = stops[index];
+        dKm = _haversineKm(
+          pos.latitude,
+          pos.longitude,
+          (target['lat'] as num).toDouble(),
+          (target['lng'] as num).toDouble(),
+        );
+        await LocalStore.instance.updateTripProgress(
+          index: index,
+          announced: announced,
+          distanceMeters: dKm * 1000,
+        );
+      }
+    }
+
+    // One-time announcement of the next stop when entering the wider
+    // pre-alert radius (same radius rule as the alert queue's pre-alert:
+    // 3× the arrival threshold, at least 600 m).
+    final preKm = math.max(thresholdKm * 3, 0.6);
+    if (announced < index && dKm <= preKm && dKm > thresholdKm) {
+      await announceTripNextStop(target['name']?.toString() ?? '');
+      announced = index;
+      await LocalStore.instance.updateTripProgress(
+        index: index,
+        announced: announced,
+        distanceMeters: dKm * 1000,
+      );
+    } else {
+      await LocalStore.instance.updateTripProgress(
+        index: index,
+        announced: announced,
+        distanceMeters: dKm * 1000,
+      );
+    }
+
+    // Persistent notification: live trip progress.
+    if (service is AndroidServiceInstance) {
+      final remaining = stops.length - index;
+      final meters = (dKm * 1000).round();
+      (service as AndroidServiceInstance).setForegroundNotificationInfo(
+        title: 'YBS AI ခရီးသွားနေသည်',
+        content:
+            'နောက် မှတ်တိုင်: ${target['name']?.toString() ?? ''} • ကျန် $remaining မှတ်တိုင် • ~$meters m',
+      );
+    }
+    // Floating overlay + in-app trip bar: push the same progress
+    // (best-effort).
+    final progressPayload = LocalStore.tripOverlayPayload(<String, dynamic>{
+      ...trip,
+      'index': index,
+      'announced': announced,
+      'distanceMeters': dKm * 1000,
+    });
+    await _pushOverlayData(progressPayload);
+    service.invoke('tripProgress', progressPayload);
+  }
+
+  // Arrival alerts and trip tracking are purely local: GPS position vs.
+  // the persisted alert queue / trip state in LocalStore. No network/API
+  // polling is involved.
   //
   // The poll timer re-schedules itself after every tick instead of using
-  // Timer.periodic, so the interval can honor the user's battery-saver
-  // setting (re-read every cycle): _pollInterval normally,
-  // _batterySaverPollInterval with the saver on.
+  // Timer.periodic, so the interval can honor the user's settings
+  // (re-read every cycle): the GPS poll-interval choice from Settings,
+  // stretched by battery-saver mode when that is on.
   var stopped = false;
   Timer? pollTimer;
 
   Future<void> pollTick() async {
-    // ---- Active arrival alert ----
+    final trip = await LocalStore.instance.getTripState();
     final alert = await LocalStore.instance.getBackgroundAlert();
-    if (alert == null) {
-      // Nothing left to monitor (queue drained and no legacy alert):
-      // stop the foreground service instead of ticking every 30 s
-      // forever with a stale notification (battery drain).
+    if (trip == null && alert == null) {
+      // Nothing left to monitor (queue drained, no legacy alert, no trip):
+      // stop the foreground service instead of ticking forever with a
+      // stale notification (battery drain).
       stopped = true;
       pollTimer?.cancel();
       await _releaseWakeLock();
@@ -226,14 +415,15 @@ void onStart(ServiceInstance service) async {
       }
       return;
     }
+    // Legacy single alert that already fired, with no trip to track:
+    // as before, no GPS work is done at all.
+    if (trip == null && alert != null && alert['alerted'] == true) return;
+
     try {
       await _wakeLockChannel.invokeMethod('acquire');
     } catch (e, st) {
       logError('BackgroundAlert.acquireWakeLock', e, st);
     }
-
-    // Already fired once -> keep monitoring but don't re-alert.
-    if (alert['alerted'] == true) return;
 
     Position? pos;
     try {
@@ -252,6 +442,22 @@ void onStart(ServiceInstance service) async {
       }
     }
     if (pos == null) return;
+
+    // Trip tracking first: it may complete and clear the trip, which does
+    // not affect the independent arrival-alert queue below.
+    if (trip != null) {
+      try {
+        await tripTick(pos, trip);
+      } catch (e, st) {
+        logError('BackgroundAlert.tripTick', e, st);
+      }
+    }
+
+    // ---- Active arrival alert (logic unchanged) ----
+    if (alert == null) return;
+
+    // Already fired once -> keep monitoring but don't re-alert.
+    if (alert['alerted'] == true) return;
 
     // Guarded parsing (previously hard casts): a persisted alert missing
     // lat/lng (or holding a mistyped value) is skipped for this poll
@@ -302,9 +508,18 @@ void onStart(ServiceInstance service) async {
 
   Future<void> schedulePoll() async {
     if (stopped) return;
-    final saver = await LocalStore.instance.arrivalBatterySaver();
+    // GPS poll interval: the user's Settings choice (15/30/60/90 s,
+    // default 30 s — the historical fixed interval). Battery-saver mode
+    // stretches the chosen value: 3×, at least 90 s (the historical saver
+    // interval, so the default combination behaves exactly as before),
+    // and at most 180 s.
+    final chosen = await LocalStore.instance.arrivalPollSeconds();
+    var seconds = chosen;
+    if (await LocalStore.instance.arrivalBatterySaver()) {
+      seconds = math.min(math.max(chosen * 3, 90), 180);
+    }
     pollTimer = Timer(
-      saver ? _batterySaverPollInterval : _pollInterval,
+      Duration(seconds: seconds),
       () async {
         // Guard the tick so one unexpected failure can neither kill the
         // polling loop nor leave an unhandled async error (the old
@@ -440,5 +655,50 @@ Future<void> stopBackgroundAlert() async {
   final service = FlutterBackgroundService();
   if (await service.isRunning()) {
     service.invoke('stopService');
+  }
+}
+
+/// Starts trip mode: persists the plan's full ordered stop sequence and
+/// makes sure the background service is running so [onStart]'s poll loop
+/// tracks it (announcing upcoming stops, updating the persistent
+/// notification and the floating overlay) even with the app closed.
+///
+/// [stops] entries are {'name', 'lat', 'lng', 'kind'} maps — see
+/// LocalStore.saveTripState. Trip tracking and the arrival-alert queue
+/// are independent: starting one never disturbs the other.
+Future<void> startTripTracking(
+  List<Map<String, dynamic>> stops, {
+  required String destinationName,
+}) async {
+  await LocalStore.instance.saveTripState(
+    stops,
+    destinationName: destinationName,
+  );
+  final trip = await LocalStore.instance.getTripState();
+  if (trip != null) {
+    await _pushOverlayData(LocalStore.tripOverlayPayload(trip));
+  }
+  final service = FlutterBackgroundService();
+  if (!await service.isRunning()) {
+    await service.startService();
+  }
+}
+
+/// Ends trip mode: clears the persisted trip, closes the floating overlay,
+/// and stops the background service — unless an arrival alert is still
+/// being monitored, in which case the service keeps running for it.
+Future<void> stopTripTracking() async {
+  await LocalStore.instance.clearTripState();
+  await _pushOverlayData(LocalStore.tripOverlayInactivePayload);
+  try {
+    await FlutterOverlayWindow.closeOverlay();
+  } catch (e, st) {
+    logError('TripOverlay.closeOnStop', e, st);
+  }
+  if (await LocalStore.instance.getBackgroundAlert() == null) {
+    final service = FlutterBackgroundService();
+    if (await service.isRunning()) {
+      service.invoke('stopService');
+    }
   }
 }

@@ -117,6 +117,199 @@ class LocalStore {
     await p.setBool(_vibrationEnabledKey, enabled);
   }
 
+  // ---- App language ----
+  static const _languageKey = 'ybs_language';
+  static const languageBurmese = 'my';
+  static const languageEnglish = 'en';
+
+  /// UI language: [languageBurmese] (default) or [languageEnglish].
+  /// Anything unrecognized falls back to Burmese.
+  Future<String> language() async {
+    final p = await _p;
+    final value = p.getString(_languageKey);
+    return value == languageEnglish ? languageEnglish : languageBurmese;
+  }
+
+  Future<void> setLanguage(String language) async {
+    final p = await _p;
+    await p.setString(
+      _languageKey,
+      language == languageEnglish ? languageEnglish : languageBurmese,
+    );
+  }
+
+  // ---- GPS poll interval (arrival alerts + trip tracking) ----
+  static const _pollSecondsKey = 'ybs_arrival_poll_seconds';
+
+  /// Allowed values for [arrivalPollSeconds], shown as choices in Settings.
+  static const pollSecondsOptions = <int>[15, 30, 60, 90];
+  static const defaultPollSeconds = 30;
+
+  /// How often (seconds) the background service wakes up to check GPS for
+  /// arrival alerts and trip tracking. Default 30 s (the historical fixed
+  /// interval); battery-saver mode stretches it (see the service).
+  Future<int> arrivalPollSeconds() async {
+    final p = await _p;
+    final value = p.getInt(_pollSecondsKey) ?? defaultPollSeconds;
+    return pollSecondsOptions.contains(value) ? value : defaultPollSeconds;
+  }
+
+  Future<void> setArrivalPollSeconds(int seconds) async {
+    final p = await _p;
+    await p.setInt(
+      _pollSecondsKey,
+      pollSecondsOptions.contains(seconds) ? seconds : defaultPollSeconds,
+    );
+  }
+
+  // ---- Floating trip overlay ----
+  static const _overlayEnabledKey = 'ybs_overlay_enabled';
+
+  /// Whether the floating trip overlay may be shown while a trip is active
+  /// (Settings toggle, default off). The Android "display over other apps"
+  /// permission is still required and is requested when a trip starts.
+  Future<bool> overlayEnabled() async {
+    final p = await _p;
+    return p.getBool(_overlayEnabledKey) ?? false;
+  }
+
+  Future<void> setOverlayEnabled(bool enabled) async {
+    final p = await _p;
+    await p.setBool(_overlayEnabledKey, enabled);
+  }
+
+  // ---- Active trip (trip mode) ----
+  // Persisted so the background service can keep tracking the trip — every
+  // stop to pass, in order — while the app is closed or the screen is off,
+  // exactly like the arrival-alert queue above. Shape:
+  // {
+  //   'active': true,
+  //   'destination': String,
+  //   'stops': [ {'name': String, 'lat': num, 'lng': num,
+  //               'kind': 'board'|'stop'|'transfer'|'walk'|'final'} ],
+  //   'index': int,          // next stop to pass (into 'stops')
+  //   'announced': int,      // highest stop index already pre-announced
+  //   'distanceMeters': num?,// last computed distance to stops[index]
+  //   'updatedAt': int,      // epoch ms of the last progress write
+  // }
+  static const _tripStateKey = 'ybs_trip_state';
+
+  Future<void> saveTripState(
+    List<Map<String, dynamic>> stops, {
+    required String destinationName,
+  }) async {
+    final p = await _p;
+    final normalized = stops
+        .where((s) => s['name'] != null && s['lat'] != null && s['lng'] != null)
+        .map(
+          (s) => <String, dynamic>{
+            'name': s['name'].toString(),
+            'lat': (s['lat'] as num).toDouble(),
+            'lng': (s['lng'] as num).toDouble(),
+            'kind': s['kind']?.toString() ?? 'stop',
+          },
+        )
+        .toList();
+    if (normalized.isEmpty) {
+      await p.remove(_tripStateKey);
+      return;
+    }
+    await p.setString(
+      _tripStateKey,
+      json.encode(<String, dynamic>{
+        'active': true,
+        'destination': destinationName,
+        'stops': normalized,
+        'index': 0,
+        'announced': -1,
+        'distanceMeters': null,
+        'updatedAt': DateTime.now().millisecondsSinceEpoch,
+      }),
+    );
+  }
+
+  /// The persisted trip state, or null when no trip is active (never
+  /// started, ended, or corrupt — corrupt data is dropped, not thrown).
+  Future<Map<String, dynamic>?> getTripState() async {
+    final p = await _p;
+    final raw = p.getString(_tripStateKey);
+    if (raw == null) return null;
+    try {
+      final decoded = json.decode(raw);
+      if (decoded is! Map) return null;
+      final m = Map<String, dynamic>.from(decoded);
+      if (m['active'] != true) return null;
+      if (m['stops'] is! List || (m['stops'] as List).isEmpty) return null;
+      return m;
+    } catch (e, st) {
+      logError('LocalStore.getTripState', e, st);
+      return null;
+    }
+  }
+
+  /// The ordered stop list of a trip state map (defensively parsed).
+  static List<Map<String, dynamic>> tripStopsOf(Map<String, dynamic> trip) {
+    final raw = trip['stops'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .where((s) => s['lat'] is num && s['lng'] is num)
+        .toList();
+  }
+
+  /// Advances/persists trip progress (called by the background service on
+  /// each poll tick and by the UI when a trip starts/ends).
+  Future<void> updateTripProgress({
+    required int index,
+    required int announced,
+    double? distanceMeters,
+  }) async {
+    final p = await _p;
+    final raw = p.getString(_tripStateKey);
+    if (raw == null) return;
+    try {
+      final decoded = json.decode(raw);
+      if (decoded is! Map) return;
+      final m = Map<String, dynamic>.from(decoded);
+      m['index'] = index;
+      m['announced'] = announced;
+      m['distanceMeters'] = distanceMeters;
+      m['updatedAt'] = DateTime.now().millisecondsSinceEpoch;
+      await p.setString(_tripStateKey, json.encode(m));
+    } catch (e, st) {
+      logError('LocalStore.updateTripProgress', e, st);
+    }
+  }
+
+  Future<void> clearTripState() async {
+    final p = await _p;
+    await p.remove(_tripStateKey);
+  }
+
+  /// Compact payload shared with the floating overlay (via
+  /// FlutterOverlayWindow.shareData) describing the current trip progress.
+  /// Kept here so the background service, the in-app trip bar and the plan
+  /// page all build the exact same shape.
+  static Map<String, dynamic> tripOverlayPayload(Map<String, dynamic> trip) {
+    final stops = tripStopsOf(trip);
+    final index = (trip['index'] as num?)?.toInt() ?? 0;
+    final hasNext = index >= 0 && index < stops.length;
+    final distance = (trip['distanceMeters'] as num?)?.toDouble();
+    return <String, dynamic>{
+      'tripActive': true,
+      'nextStop': hasNext ? (stops[index]['name']?.toString() ?? '') : '',
+      'remaining': hasNext ? stops.length - index : 0,
+      'distanceMeters': distance,
+      'destination': trip['destination']?.toString() ?? '',
+    };
+  }
+
+  /// Payload that tells the overlay to close itself.
+  static const tripOverlayInactivePayload = <String, dynamic>{
+    'tripActive': false,
+  };
+
   // ---- Favorite routes ----
   Future<Set<String>> favRoutes() async {
     final p = await _p;
