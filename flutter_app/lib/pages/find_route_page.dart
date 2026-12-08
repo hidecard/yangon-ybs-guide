@@ -213,6 +213,8 @@ class _FindRoutePageState extends State<FindRoutePage> {
                     fromStop: _start.trim(),
                     toStop: _end.trim(),
                     isReturn: true,
+                    walkFromStop: step.walkFromStop,
+                    walkDistanceKm: step.walkDistanceKm,
                   ))
               .toList();
           found.add(
@@ -249,6 +251,8 @@ class _FindRoutePageState extends State<FindRoutePage> {
                           fromStop: _start.trim(),
                           toStop: _end.trim(),
                           isReturn: true,
+                          walkFromStop: step.walkFromStop,
+                          walkDistanceKm: step.walkDistanceKm,
                         ))
                     .toList(),
                 transferCount: result.transferCount,
@@ -444,9 +448,13 @@ class _FindRoutePageState extends State<FindRoutePage> {
                         style: TextStyle(fontSize: 12),
                       ),
                     ),
-                    IconButton(
+                    TextButton.icon(
                       onPressed: () => _openPicker(true),
-                      icon: const Icon(Icons.map_outlined, size: 18),
+                      icon: const Icon(Icons.map_outlined, size: 14),
+                      label: const Text(
+                        'မြေပုံမှ ရွေးမယ်',
+                        style: TextStyle(fontSize: 12),
+                      ),
                     ),
                   ],
                 ),
@@ -478,6 +486,14 @@ class _FindRoutePageState extends State<FindRoutePage> {
                     _endStop = null;
                   });
                 },
+                trailing: TextButton.icon(
+                  onPressed: () => _openPicker(false),
+                  icon: const Icon(Icons.map_outlined, size: 14),
+                  label: const Text(
+                    'မြေပုံမှ ရွေးမယ်',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
               ),
               const SizedBox(height: 16),
               SizedBox(
@@ -743,7 +759,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
               ),
             ),
             const SizedBox(height: 8),
-            ...res.steps.map((step) {
+            ...res.steps.expand((step) {
               final isFirstStep = step == first;
               final isLastStep = step == last;
               final from = isFirstStep && fromStop != null
@@ -754,7 +770,37 @@ class _FindRoutePageState extends State<FindRoutePage> {
                   : stopByName[step.toStop];
               final fromLabel = _stopLabel(from, step.fromStop);
               final toLabel = _stopLabel(to, step.toStop);
-              return Padding(
+              return <Widget>[
+                // Walking-transfer leg before this ride: alight at
+                // walkFromStop, walk to this ride's boarding stop.
+                if (step.hasWalkLeg)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.directions_walk,
+                          size: 16,
+                          color: AppColors.brandHover,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            '🚶 ${step.walkFromStop ?? ''} မှ ${step.fromStop} သို့ '
+                            '${(step.walkDistanceKm * 1000).round()} m လမ်းလျှောက် '
+                            '(${step.walkMinutes} မိနစ်)',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.brandHover,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -816,7 +862,8 @@ class _FindRoutePageState extends State<FindRoutePage> {
                     ),
                   ],
                 ),
-              );
+                ),
+              ];
             }),
             const SizedBox(height: 4),
             Align(

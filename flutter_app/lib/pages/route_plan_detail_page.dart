@@ -668,6 +668,12 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     ];
     for (int i = 0; i < steps.length; i++) {
       final st = steps[i];
+      if (st.hasWalkLeg) {
+        lines.add(
+          '🚶 ${st.walkFromStop ?? ''} မှ ${st.fromStop} သို့ '
+          '${(st.walkDistanceKm * 1000).round()} m လမ်းလျှောက် (${st.walkMinutes} မိနစ်)',
+        );
+      }
       lines.add(
         '${i + 1}) YBS ${st.route.id}: ${_stopLabel(_stopsByName[st.fromStop], st.fromStop)} မှ '
         '${_stopLabel(_stopsByName[st.toStop], st.toStop)} အထိ စီးပါ',
@@ -924,6 +930,41 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Walking-transfer leg before this ride: the traveller alights
+          // at walkFromStop and walks to this step's boarding stop.
+          if (st.hasWalkLeg) ...[
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: AppColors.brandLight,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.directions_walk,
+                    size: 16,
+                    color: AppColors.brandHover,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      '🚶 ${st.walkFromStop ?? ''} မှ ${st.fromStop} သို့ '
+                      '${(st.walkDistanceKm * 1000).round()} m လမ်းလျှောက် '
+                      '(${st.walkMinutes} မိနစ်)',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.brandHover,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
           Row(
             children: [
               RouteBadge(
@@ -980,7 +1021,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '${st.fromStop}${fromStop != null && _stopSubtitle(fromStop).isNotEmpty ? ' (${_stopSubtitle(fromStop)})' : ''} မှတ်တိုင်မှာ ဆင်းပြီး YBS ${st.route.id} ကို ပြောင်းစီးပါ',
+                      '${st.hasWalkLeg ? (st.walkFromStop ?? st.fromStop) : st.fromStop}${!st.hasWalkLeg && fromStop != null && _stopSubtitle(fromStop).isNotEmpty ? ' (${_stopSubtitle(fromStop)})' : ''} မှတ်တိုင်မှာ ဆင်းပြီး YBS ${st.route.id} ကို ပြောင်းစီးပါ',
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,

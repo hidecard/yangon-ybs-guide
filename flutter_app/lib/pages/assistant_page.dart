@@ -4,8 +4,10 @@ import '../config.dart';
 import '../data/landmarks.dart';
 import '../data/route_finder.dart';
 import '../models.dart';
+import '../services/background_alert_service.dart';
 import '../services/local_store.dart';
 import '../services/location_service.dart';
+import '../services/notify_service.dart';
 import '../state/app_state.dart';
 import '../util/nav.dart';
 
@@ -44,6 +46,31 @@ class _AssistantPageState extends State<AssistantPage> {
   // Endpoints of the trip currently waiting on a disambiguation choice.
   String? _pendingStartName;
   String? _pendingEndName;
+
+  // Travel preference detected in the current question ('fast' /
+  // 'direct' / 'cheap'; see [_detectIntent]). Kept in a field — like the
+  // pending endpoints — so it survives a disambiguation round-trip and
+  // is applied when the route is finally computed.
+  String? _lastIntent;
+
+  /// Detects the user's travel preference from wording:
+  /// "အမြန်"/"fast" → fastest plan, "တိုက်ရိုက်"/"မပြောင်း"/"direct" →
+  /// direct (0-transfer) plan, "ဈေးသက်သာ"/"cheap" → fewest boardings.
+  /// A hard constraint (direct) wins over a soft one (fast/cheap) when
+  /// several keywords appear together.
+  String? _detectIntent(String text) {
+    final lower = text.toLowerCase();
+    if (text.contains('တိုက်ရိုက်') ||
+        text.contains('မပြောင်း') ||
+        lower.contains('direct')) {
+      return 'direct';
+    }
+    if (text.contains('အမြန်') || lower.contains('fast')) return 'fast';
+    if (text.contains('ဈေးသက်သာ') || lower.contains('cheap')) {
+      return 'cheap';
+    }
+    return null;
+  }
 
   @override
   void initState() {
@@ -161,8 +188,15 @@ class _AssistantPageState extends State<AssistantPage> {
       if (nearest == null) break;
       var replaced = false;
       for (final alias in landmark.aliases) {
-        if (query.contains(alias)) {
-          query = query.replaceFirst(alias, nearest.nameMm);
+        // Case-insensitive search so a Latin alias typed in any case
+        // ("sule", "SULE") is replaced too; lowercasing is a no-op for
+        // Burmese script, so one code path serves both.
+        final idx = query.toLowerCase().indexOf(alias.toLowerCase());
+        if (idx >= 0) {
+          query =
+              query.substring(0, idx) +
+              nearest.nameMm +
+              query.substring(idx + alias.length);
           replaced = true;
           break;
         }
@@ -174,7 +208,26 @@ class _AssistantPageState extends State<AssistantPage> {
       );
     }
 
-    final extracted = extractStopsFromText(query, allStopNames);
+    _lastIntent = _detectIntent(text);
+
+    // Mixed-language "X to Y" pattern ("Sule to airport", "ဆူးလေ to
+    // Hledan"): landmarks above have already been rewritten to stop
+    // names, so each side just needs stop-name resolution (which itself
+    // handles embedded names and fuzzy matches). When NEITHER side
+    // resolves, fall through to the Burmese extraction below; a side
+    // that stays null is filled from conversation memory as usual.
+    Map<String, String?>? extracted;
+    final toIdx = query.toLowerCase().indexOf(' to ');
+    if (toIdx > 0) {
+      final a = query.substring(0, toIdx).trim();
+      final b = query.substring(toIdx + 4).trim();
+      final ra = a.isEmpty ? null : resolveStopName(a, allStopNames);
+      final rb = b.isEmpty ? null : resolveStopName(b, allStopNames);
+      if (ra != null || rb != null) {
+        extracted = {'start': ra, 'end': rb};
+      }
+    }
+    extracted ??= extractStopsFromText(query, allStopNames);
 
     String? start = extracted?['start'];
     String? end = extracted?['end'];
@@ -332,19 +385,36 @@ class _AssistantPageState extends State<AssistantPage> {
       startStop: _memStartStop?.nameMm == start ? _memStartStop : null,
       endStop: _memEndStop?.nameMm == end ? _memEndStop : null,
     );
-    final List<SearchResult> found = direct.isNotEmpty
-        ? direct
-              .map(
-                (r) => SearchResult(
-                  steps: [PathStep(route: r, fromStop: start, toStop: end)],
-                  transferCount: 0,
-                  totalDistance: calculatePathDistance(
-                    [PathStep(route: r, fromStop: start, toStop: end)],
-                    state.stops,
-                  ),
-                ),
-              )
-              .toList()
+    final directResults = direct
+        .map(
+          (r) => SearchResult(
+            steps: [PathStep(route: r, fromStop: start, toStop: end)],
+            transferCount: 0,
+            totalDistance: calculatePathDistance(
+              [PathStep(route: r, fromStop: start, toStop: end)],
+              state.stops,
+            ),
+          ),
+        )
+        .toList();
+
+    // Intent-aware path: when the user asked for fastest / direct /
+    // cheapest, gather direct AND transfer plans, dedupe them into
+    // alternatives, and pick the plan that matches the preference.
+    final intent = _lastIntent;
+    if (intent != null) {
+      return _computeRouteWithIntent(
+        state,
+        start,
+        end,
+        intent: intent,
+        directResults: directResults,
+        notes: notes,
+      );
+    }
+
+    final List<SearchResult> found = directResults.isNotEmpty
+        ? directResults
         // 2) Fall back to the BFS planner for transfer routes (on a
         // background isolate so the chat UI never freezes mid-search).
         : await performBFSAsync(start, end, state.routes, state.stops);
@@ -380,6 +450,7 @@ class _AssistantPageState extends State<AssistantPage> {
         results: found.take(4).toList(),
         startName: start,
         endName: end,
+        plan: best,
       );
     }
 
@@ -390,6 +461,149 @@ class _AssistantPageState extends State<AssistantPage> {
         '$start မှ $end သို့ တိုက်ရိုက် သို့မဟုတ် တစ်ဆင့်ပြောင်း လမ်းကြောင်း ရှာမတွေ့ပါဘူး။ မှတ်တိုင်အမည်လေး အနည်းငယ် ပြောင်းကြည့်ပေးပါဦး။',
       ].join('\n'),
     );
+  }
+
+  /// Intent-aware route computation: merges the direct-route results
+  /// with BFS transfer plans, dedupes them into distinct alternatives
+  /// and picks the one matching the user's stated preference:
+  /// - 'fast'   → lowest estimated travel time;
+  /// - 'direct' → a 0-transfer plan; if none exists, the fewest-transfer
+  ///   plan is offered with an explicit note instead of failing;
+  /// - 'cheap'  → fewest boardings (bus segments), ETA as tie-break
+  ///   (each boarding is another fare, so fewest boardings ≈ cheapest).
+  Future<ChatMessage> _computeRouteWithIntent(
+    AppState state,
+    String start,
+    String end, {
+    required String intent,
+    required List<SearchResult> directResults,
+    List<String> notes = const [],
+  }) async {
+    final bfs = await performBFSAsync(start, end, state.routes, state.stops);
+    final alternatives = buildAlternativePlans([
+      ...directResults,
+      ...bfs,
+    ], maxPlans: 10);
+    if (alternatives.isEmpty) {
+      return ChatMessage(
+        role: 'assistant',
+        content: [
+          ...notes,
+          '$start မှ $end သို့ လမ်းကြောင်း ရှာမတွေ့ပါဘူး။ မှတ်တိုင်အမည်လေး အနည်းငယ် ပြောင်းကြည့်ပေးပါဦး။',
+        ].join('\n'),
+      );
+    }
+
+    SearchResult chosen;
+    String intentNote;
+    if (intent == 'direct') {
+      final directs = alternatives
+          .where((r) => r.transferCount == 0)
+          .toList();
+      if (directs.isNotEmpty) {
+        chosen = directs.first;
+        intentNote = 'တိုက်ရိုက် လမ်းကြောင်းကို ရွေးထားပါတယ်။';
+      } else {
+        // buildAlternativePlans puts the fewest-transfer plan first.
+        chosen = alternatives.first;
+        intentNote =
+            'တိုက်ရိုက် လိုင်း မရှိပါဘူး။ အနည်းဆုံး ${chosen.transferCount} ကြိမ် '
+            'ပြောင်းစီးရမည့် လမ်းကြောင်းကို ပြထားပါတယ်။';
+      }
+    } else if (intent == 'cheap') {
+      chosen = alternatives.reduce((a, b) {
+        final byBoardings = a.steps.length.compareTo(b.steps.length);
+        if (byBoardings != 0) return byBoardings < 0 ? a : b;
+        return estimateTravelMinutes(a) <= estimateTravelMinutes(b) ? a : b;
+      });
+      intentNote = 'ဈေးအသက်သာဆုံး (ကားပြောင်းစီးရတာ အနည်းဆုံး) လမ်းကြောင်းကို ရွေးထားပါတယ်။';
+    } else {
+      // 'fast' (and any future intent): lowest estimated travel time.
+      chosen = alternatives.reduce(
+        (a, b) =>
+            estimateTravelMinutes(a) <= estimateTravelMinutes(b) ? a : b,
+      );
+      intentNote = 'အမြန်ဆုံး လမ်းကြောင်းကို ရွေးထားပါတယ်။';
+    }
+
+    final minutes = estimateTravelMinutes(chosen);
+    final summary = [
+      ...notes,
+      intentNote,
+      '$start မှ $end သို့',
+      'စီးရမည့် လိုင်း: ${chosen.steps.map((s) => 'YBS ${s.route.id}').join(' → ')}',
+      if (chosen.transferCount == 0)
+        'တိုက်ရိုက် စီးနိုင်ပါတယ်။'
+      else
+        '${chosen.transferCount} ကြိမ် ကားပြောင်းစီးရပါမယ်။',
+      'ခန့်မှန်းကြာချိန် $minutes မိနစ်ခန့် ဖြစ်ပါတယ်။',
+      'အောက်က ကတ်ကို နှိပ်ပြီး အသေးစိတ် ကြည့်နိုင်ပါတယ်။',
+    ].join('\n');
+    await LocalStore.instance.addTripHistory(
+      type: 'search',
+      label: start,
+      subtitle: end,
+    );
+    final ordered = [
+      chosen,
+      ...alternatives.where((r) => !identical(r, chosen)),
+    ];
+    return ChatMessage(
+      role: 'assistant',
+      content: summary,
+      results: ordered.take(4).toList(),
+      startName: start,
+      endName: end,
+      plan: chosen,
+    );
+  }
+
+  /// Quick action: set a background arrival alert for the answer's
+  /// destination stop, using the same startBackgroundAlert API the
+  /// route pages use.
+  Future<void> _setArrivalAlert(ChatMessage msg) async {
+    final endName = msg.endName;
+    if (endName == null) return;
+    final state = context.read<AppState>();
+    final stop =
+        (_memEndStop != null && _memEndStop!.nameMm == endName)
+        ? _memEndStop
+        : resolveStopByName(
+            endName,
+            state.stops,
+            hint: _memStartStop != null
+                ? (lat: _memStartStop!.lat, lng: _memStartStop!.lng)
+                : null,
+          );
+    if (stop == null) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ဆင်းမည့် မှတ်တိုင် ရှာမတွေ့ပါ')),
+      );
+      return;
+    }
+    try {
+      await NotifyService.instance.requestPermission();
+      await startBackgroundAlert(
+        stopName: stop.nameMm,
+        lat: stop.lat,
+        lng: stop.lng,
+        detail: 'သင်ဆင်းရမည့်မှတ်တိုင် ရောက်ခါနီးပါပြီ',
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Alert ထားပြီးပါပြီ — ${stop.nameMm} နီးလာရင် အသိပေးပါမယ်',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Alert ထားရာတွင် အခက်အခဲရှိပါသည်')),
+      );
+    }
   }
 
   /// Handles a tap on a disambiguation choice chip: records the precise
@@ -460,6 +674,9 @@ class _AssistantPageState extends State<AssistantPage> {
     _memEndStop = tmpStop;
     _memStartName = start;
     _memEndName = end;
+    // The reversed trip is a fresh question: don't silently re-apply the
+    // previous message's fast/direct/cheap preference.
+    _lastIntent = null;
     setState(() {
       _messages.add(
         ChatMessage(role: 'user', content: '$start ကနေ $end ကို (ပြောင်းပြန်)'),
@@ -689,6 +906,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 color: isUser ? Colors.white : AppColors.text,
               ),
             ),
+            if (m.plan != null) _planCard(m.plan!),
             if (m.choices != null && m.choices!.isNotEmpty) ...[
               const SizedBox(height: 10),
               Wrap(
@@ -840,11 +1058,159 @@ class _AssistantPageState extends State<AssistantPage> {
                       minimumSize: const Size(0, 32),
                     ),
                   ),
+                  TextButton.icon(
+                    onPressed: () => _setArrivalAlert(m),
+                    icon: const Icon(Icons.notifications_active_outlined, size: 15),
+                    label: const Text(
+                      'Alert ထားမယ်',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: AppColors.brandHover,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      minimumSize: const Size(0, 32),
+                    ),
+                  ),
                 ],
               ),
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  /// Rich answer card for the chosen plan: a mini vertical timeline
+  /// (one coloured node per ride segment, a transfer node between
+  /// segments, a walking node for walking-transfer legs) plus a summary
+  /// line. Tapping the card opens the full plan detail, like the result
+  /// cards below it.
+  Widget _planCard(SearchResult plan) {
+    final minutes = estimateTravelMinutes(plan);
+    final stops = planStopCount(plan.steps);
+    final lines = plan.steps.map((s) => 'YBS ${s.route.id}').join(' → ');
+    return GestureDetector(
+      onTap: () => Nav.openRoutePlan(context, plan.steps),
+      child: Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.9),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.brand),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.route, size: 14, color: AppColors.brand),
+                SizedBox(width: 4),
+                Text(
+                  'ရွေးထားသော လမ်းကြောင်း',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.brandHover,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            ..._timelineWidgets(plan),
+            const SizedBox(height: 8),
+            Text(
+              '$lines • မှတ်တိုင် $stops ခု • ခန့်မှန်း $minutes မိနစ် • '
+              '${plan.transferCount == 0 ? 'တိုက်ရိုက်' : '${plan.transferCount} ဆင့်ပြောင်း'}',
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppColors.slate600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Timeline rows for [_planCard]: for each ride segment a dot in the
+  /// route's colour with its from → to stops; before a segment, either a
+  /// walking node (when the segment starts with a walking transfer) or —
+  /// between two rides at the same stop — a transfer node.
+  List<Widget> _timelineWidgets(SearchResult plan) {
+    final rows = <Widget>[];
+    for (var i = 0; i < plan.steps.length; i++) {
+      final step = plan.steps[i];
+      if (step.hasWalkLeg) {
+        rows.add(
+          _timelineRow(
+            node: const Icon(
+              Icons.directions_walk,
+              size: 12,
+              color: AppColors.brandHover,
+            ),
+            text:
+                '🚶 ${step.walkFromStop ?? ''} မှ ${step.fromStop} သို့ '
+                '${(step.walkDistanceKm * 1000).round()} m လမ်းလျှောက် '
+                '(${step.walkMinutes} မိနစ်)',
+            bold: true,
+          ),
+        );
+      } else if (i > 0) {
+        rows.add(
+          _timelineRow(
+            node: const Icon(
+              Icons.swap_horiz,
+              size: 12,
+              color: AppColors.slate400,
+            ),
+            text: '${step.fromStop} မှာ ကားပြောင်းစီးပါ',
+          ),
+        );
+      }
+      rows.add(
+        _timelineRow(
+          node: Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: step.route.color,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 1.5),
+            ),
+          ),
+          text: 'YBS ${step.route.id}: ${step.fromStop} → ${step.toStop}',
+          bold: true,
+        ),
+      );
+    }
+    return rows;
+  }
+
+  Widget _timelineRow({
+    required Widget node,
+    required String text,
+    bool bold = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 16, child: Center(child: node)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+                color: bold ? AppColors.text : AppColors.slate500,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

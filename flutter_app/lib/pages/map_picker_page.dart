@@ -24,6 +24,12 @@ class _MapPickerPageState extends State<MapPickerPage> {
   List<(BusStop, double)> _nearby = [];
   bool _locating = false;
 
+  // The single nearest stop to the current map centre (any distance),
+  // shown in the confirm bar so the user can pick with one tap even when
+  // no stop falls inside the 1 km list below.
+  BusStop? _nearest;
+  double _nearestKm = 0;
+
   @override
   void initState() {
     super.initState();
@@ -41,19 +47,26 @@ class _MapPickerPageState extends State<MapPickerPage> {
   }
 
   void _updateNearby(LatLng center) {
-    final found =
-        widget.stops
-            .map(
-              (s) => (
-                s,
-                getDistance(center.latitude, center.longitude, s.lat, s.lng),
-              ),
-            )
-            .where((e) => e.$2 <= 1.0)
-            .toList()
-          ..sort((a, b) => a.$2.compareTo(b.$2));
+    BusStop? nearest;
+    var nearestKm = double.infinity;
+    final found = <(BusStop, double)>[];
+    for (final s in widget.stops) {
+      final d = getDistance(center.latitude, center.longitude, s.lat, s.lng);
+      if (d < nearestKm) {
+        nearestKm = d;
+        nearest = s;
+      }
+      if (d <= 1.0) found.add((s, d));
+    }
+    found.sort((a, b) => a.$2.compareTo(b.$2));
     final limited = found.take(40).toList(growable: false);
-    if (mounted) setState(() => _nearby = limited);
+    if (mounted) {
+      setState(() {
+        _nearby = limited;
+        _nearest = nearest;
+        _nearestKm = nearestKm;
+      });
+    }
   }
 
   Future<void> _locate() async {
@@ -155,6 +168,58 @@ class _MapPickerPageState extends State<MapPickerPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      // Confirm bar: the nearest stop to the map centre,
+                      // with its distance. Beyond 1 km the pick is still
+                      // allowed, but a warning makes the distance clear.
+                      if (_nearest != null)
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                          decoration: const BoxDecoration(
+                            color: AppColors.brandLight,
+                            border: Border(
+                              bottom: BorderSide(color: AppColors.borderLight),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'အနီးဆုံး မှတ်တိုင်: ${_nearest!.nameMm} '
+                                '(${_nearestKm < 1 ? '${(_nearestKm * 1000).round()} m' : '${_nearestKm.toStringAsFixed(1)} km'})',
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              if (_nearestKm > 1)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 2),
+                                  child: Text(
+                                    'သတိ: အနီးဆုံး မှတ်တိုင်က ${_nearestKm.toStringAsFixed(1)} km ဝေးနေပါတယ်။ လမ်းလျှောက်ရတာ များနိုင်ပါတယ်။',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: Colors.amber.shade800,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: AppColors.primary,
+                                  ),
+                                  onPressed: () =>
+                                      Navigator.pop(context, _nearest),
+                                  icon: const Icon(Icons.check, size: 16),
+                                  label: const Text('ဒီမှတ်တိုင် ရွေးမယ်'),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       Padding(
                         padding: const EdgeInsets.all(12),
                         child: Text(
