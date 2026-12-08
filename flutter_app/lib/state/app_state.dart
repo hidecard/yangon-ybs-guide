@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../data/data_repository.dart';
+import '../l10n/app_strings.dart';
 import '../models.dart';
 import '../services/local_store.dart';
 
@@ -16,6 +17,13 @@ class AppState extends ChangeNotifier {
   String? pendingSearchStart;
   String? pendingSearchEnd;
 
+  /// UI language ('my' | 'en'), persisted in LocalStore. Burmese default.
+  String language = LocalStore.languageBurmese;
+  bool get isEnglish => language == LocalStore.languageEnglish;
+
+  /// String table for the main surfaces, in the selected language.
+  AppStrings get strings => AppStrings.of(isEnglish);
+
   List<BusRoute> get routes => repo.routes;
   List<BusStop> get stops => repo.stops;
 
@@ -25,6 +33,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     try {
+      language = await store.language();
       favRoutes = await store.favRoutes();
       favStops = await store.favStops();
       savedTrips = await store.savedTrips();
@@ -50,6 +59,27 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       initError = 'Unable to refresh route data. Please try again.';
     }
+    notifyListeners();
+  }
+
+  /// Incremented whenever trip-mode state changes in this isolate (trip
+  /// started/ended from a page) so app-wide listeners like the trip bar
+  /// can refresh without polling.
+  int tripChangeCounter = 0;
+
+  void bumpTripCounter() {
+    tripChangeCounter++;
+    notifyListeners();
+  }
+
+  /// Persists and applies a new UI language. Pages that watch AppState
+  /// rebuild immediately; pages that only read it pick the change up the
+  /// next time they are built (at the latest, on the next app start).
+  Future<void> setLanguage(String value) async {
+    language = value == LocalStore.languageEnglish
+        ? LocalStore.languageEnglish
+        : LocalStore.languageBurmese;
+    await store.setLanguage(language);
     notifyListeners();
   }
 
