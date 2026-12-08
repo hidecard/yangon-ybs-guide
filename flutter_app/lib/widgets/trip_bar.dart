@@ -5,6 +5,7 @@ import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:provider/provider.dart';
 
+import '../config.dart';
 import '../util/app_log.dart' show logError;
 import '../services/background_alert_service.dart' show stopTripTracking;
 import '../services/local_store.dart';
