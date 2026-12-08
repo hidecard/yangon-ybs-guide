@@ -750,6 +750,7 @@ class _AssistantPageState extends State<AssistantPage> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.watch<AppState>().strings;
     return Material(
       color: Colors.transparent,
       child: Padding(
@@ -835,10 +836,10 @@ class _AssistantPageState extends State<AssistantPage> {
                           maxLines: 3,
                           textInputAction: TextInputAction.send,
                           onSubmitted: (_) => _send(),
-                          decoration: const InputDecoration(
+                          decoration: InputDecoration(
                             isDense: true,
-                            hintText: 'မေးမြန်းလိုသည်များကို ရိုက်ထည့်ပါ...',
-                            contentPadding: EdgeInsets.symmetric(
+                            hintText: strings.assistantHint,
+                            contentPadding: const EdgeInsets.symmetric(
                               horizontal: 14,
                               vertical: 13,
                             ),

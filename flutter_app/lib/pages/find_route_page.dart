@@ -395,6 +395,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
+    final s = state.strings;
     final stopIndex = _stopIndex(state.stops);
     final options = stopIndex.options;
     final stopByName = stopIndex.stopByName;
@@ -419,7 +420,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
           child: Column(
             children: [
               _StopField(
-                label: 'စတင်မည့်မှတ်တိုင်',
+                label: s.originLabel,
                 value: _startOpt,
                 options: options,
                 indicator: AppColors.emerald,
@@ -451,9 +452,9 @@ class _FindRoutePageState extends State<FindRoutePage> {
                     TextButton.icon(
                       onPressed: () => _openPicker(true),
                       icon: const Icon(Icons.map_outlined, size: 14),
-                      label: const Text(
-                        'မြေပုံမှ ရွေးမယ်',
-                        style: TextStyle(fontSize: 12),
+                      label: Text(
+                        s.pickOnMap,
+                        style: const TextStyle(fontSize: 12),
                       ),
                     ),
                   ],
@@ -474,7 +475,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                 icon: const Icon(Icons.swap_vert),
               ),
               _StopField(
-                label: 'ဆင်းမည့်မှတ်တိုင်',
+                label: s.destinationLabel,
                 value: _endOpt,
                 options: options,
                 indicator: AppColors.rose,
@@ -489,9 +490,9 @@ class _FindRoutePageState extends State<FindRoutePage> {
                 trailing: TextButton.icon(
                   onPressed: () => _openPicker(false),
                   icon: const Icon(Icons.map_outlined, size: 14),
-                  label: const Text(
-                    'မြေပုံမှ ရွေးမယ်',
-                    style: TextStyle(fontSize: 12),
+                  label: Text(
+                    s.pickOnMap,
+                    style: const TextStyle(fontSize: 12),
                   ),
                 ),
               ),
@@ -517,7 +518,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                         )
                       : const Icon(Icons.search),
                   label: Text(
-                    _searching ? 'ရှာဖွေနေပါသည်...' : 'လမ်းကြောင်းရှာပါ',
+                    _searching ? s.searching : s.searchRoute,
                   ),
                 ),
               ),
@@ -532,16 +533,16 @@ class _FindRoutePageState extends State<FindRoutePage> {
                     Icons.swap_horiz,
                     color: AppColors.brand,
                   ),
-                  title: const Text(
-                    'အသွား / အပြန် လမ်းကြောင်းပါ ရှာမည်',
-                    style: TextStyle(
+                  title: Text(
+                    s.includeReturnTitle,
+                    style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  subtitle: const Text(
-                    'တူညီသောကားလိုင်း၏ အခြားဘက်ဦးတည်ချက်ကိုလည်း ပြမည်',
-                    style: TextStyle(fontSize: 11),
+                  subtitle: Text(
+                    s.includeReturnSubtitle,
+                    style: const TextStyle(fontSize: 11),
                   ),
                 ),
               ),
@@ -558,7 +559,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                 ActionChip(
                   avatar: const Icon(Icons.directions_bus, size: 15),
                   label: Text(
-                    '${route.displayName} လိုင်း — မှတ်တိုင်စာရင်း ကြည့်ရန်',
+                    s.lineStopsChip(route.displayName),
                     style: const TextStyle(fontSize: 12),
                   ),
                   backgroundColor: AppColors.brandLight,
@@ -580,21 +581,24 @@ class _FindRoutePageState extends State<FindRoutePage> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 40),
             child: Column(
-              children: const [
-                Icon(Icons.search, size: 40, color: AppColors.slate300),
-                SizedBox(height: 12),
+              children: [
+                const Icon(Icons.search, size: 40, color: AppColors.slate300),
+                const SizedBox(height: 12),
                 Text(
-                  'လမ်းကြောင်း မတွေ့ပါ',
-                  style: TextStyle(
+                  s.noRouteFound,
+                  style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                     color: AppColors.slate500,
                   ),
                 ),
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
                 Text(
-                  'မှတ်တိုင်အမည် မှန်၊ မမှန် ပြန်စစ်ပေးပါ',
-                  style: TextStyle(fontSize: 13, color: AppColors.slate400),
+                  s.noRouteFoundHint,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.slate400,
+                  ),
                 ),
               ],
             ),
@@ -610,7 +614,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(),
         ),
-        title: const Text('လမ်းကြောင်း ရှာရန်'),
+        title: Text(s.findRouteTitle),
       ),
       body: body,
     );
@@ -643,6 +647,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
     Map<String, BusStop> stopByName,
     {bool isRecommended = false}
   ) {
+    final s = context.read<AppState>().strings;
     final first = res.steps.first;
     final last = res.steps.last;
     final fromStop = (_startStop != null && first.fromStop == _start)
@@ -710,8 +715,8 @@ class _FindRoutePageState extends State<FindRoutePage> {
                 const SizedBox(width: 8),
                 Pill(
                   res.transferCount == 0
-                      ? 'တိုက်ရိုက်'
-                      : '${res.transferCount} ဆင့်ပြောင်း',
+                      ? s.directRoute
+                      : s.transferPill(res.transferCount),
                   bg: res.transferCount == 0
                       ? AppColors.emeraldLight
                       : res.transferCount == 1
@@ -728,8 +733,8 @@ class _FindRoutePageState extends State<FindRoutePage> {
             const SizedBox(height: 12),
             Text(
               res.transferCount == 0
-                  ? 'တိုက်ရိုက်စီးနိုင်သော လမ်းကြောင်း'
-                  : '${res.transferCount} ကြိမ် ကားပြောင်းစီးရမည့် လမ်းကြောင်း',
+                  ? s.directRouteDesc
+                  : s.transferRouteDesc(res.transferCount),
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -740,7 +745,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
               Padding(
                 padding: const EdgeInsets.only(top: 3),
                 child: Text(
-                  'ခန့်မှန်းအကွာအဝေး ${res.totalDistance.toStringAsFixed(1)} km',
+                  s.estimatedDistance(res.totalDistance.toStringAsFixed(1)),
                   style: const TextStyle(
                     fontSize: 11,
                     color: AppColors.slate400,
@@ -750,7 +755,10 @@ class _FindRoutePageState extends State<FindRoutePage> {
             Padding(
               padding: const EdgeInsets.only(top: 3),
               child: Text(
-                'ခန့်မှန်းကြာချိန် ${estimateTravelMinutes(res)} မိနစ်ခန့် • စီးရမည့် မှတ်တိုင် ${planStopCount(res.steps)} ခု',
+                s.estimatedTimeStops(
+                  estimateTravelMinutes(res),
+                  planStopCount(res.steps),
+                ),
                 style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
@@ -787,9 +795,12 @@ class _FindRoutePageState extends State<FindRoutePage> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            '🚶 ${step.walkFromStop ?? ''} မှ ${step.fromStop} သို့ '
-                            '${(step.walkDistanceKm * 1000).round()} m လမ်းလျှောက် '
-                            '(${step.walkMinutes} မိနစ်)',
+                            s.walkLeg(
+                              step.walkFromStop ?? '',
+                              step.fromStop,
+                              (step.walkDistanceKm * 1000).round(),
+                              step.walkMinutes,
+                            ),
                             style: const TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -821,7 +832,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                         children: [
                           Row(
                             children: [
-                              const Pill('စီးရန်'),
+                              Pill(s.rideLabel),
                               const SizedBox(width: 6),
                               Text(
                                 'YBS ${step.route.id}',
@@ -871,7 +882,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
               child: TextButton.icon(
                 onPressed: () => Nav.openRoutePlan(context, res.steps),
                 icon: const Icon(Icons.map_outlined, size: 16),
-                label: const Text('မြေပုံနှင့် အသေးစိတ်ကြည့်ရန်'),
+                label: Text(s.viewMapDetail),
               ),
             ),
           ],

@@ -48,6 +48,13 @@ class SettingsPage extends StatelessWidget {
       const _VibrationSection(),
     ),
     _Section(
+      Icons.language,
+      AppColors.blue,
+      'ဘာသာစကား',
+      'App ဘာသာစကား — မြန်မာ / English',
+      const _LanguageSection(),
+    ),
+    _Section(
       Icons.groups,
       AppColors.violet,
       'အဖွဲ့အစည်း နှင့် စည်းကမ်းချက်များ',
@@ -633,6 +640,8 @@ class _ArrivalAlertPreferencesSectionState
   int _distance = 200;
   String _mode = LocalStore.alertModeBoth;
   bool _batterySaver = false;
+  int _pollSeconds = LocalStore.defaultPollSeconds;
+  bool _overlayEnabled = false;
   bool _loading = true;
 
   @override
@@ -647,14 +656,28 @@ class _ArrivalAlertPreferencesSectionState
       store.arrivalAlertDistanceMeters(),
       store.arrivalAlertMode(),
       store.arrivalBatterySaver(),
+      store.arrivalPollSeconds(),
+      store.overlayEnabled(),
     ]);
     if (!mounted) return;
     setState(() {
       _distance = values[0] as int;
       _mode = values[1] as String;
       _batterySaver = values[2] as bool;
+      _pollSeconds = values[3] as int;
+      _overlayEnabled = values[4] as bool;
       _loading = false;
     });
+  }
+
+  Future<void> _setPollSeconds(int seconds) async {
+    setState(() => _pollSeconds = seconds);
+    await LocalStore.instance.setArrivalPollSeconds(seconds);
+  }
+
+  Future<void> _setOverlayEnabled(bool value) async {
+    setState(() => _overlayEnabled = value);
+    await LocalStore.instance.setOverlayEnabled(value);
   }
 
   Future<void> _setDistance(int? value) async {
@@ -687,6 +710,7 @@ class _ArrivalAlertPreferencesSectionState
 
   @override
   Widget build(BuildContext context) {
+    final strings = context.watch<AppState>().strings;
     return SettingsSectionPage(
       title: 'Arrival Alert စိတ်ကြိုက်ဆက်တင်',
       child: _card(
@@ -759,8 +783,55 @@ class _ArrivalAlertPreferencesSectionState
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 subtitle: const Text(
-                  'GPS စစ်ဆေးမှုကို 30 စက္ကန့်မှ 60 စက္ကန့်သို့ လျှော့ချမည်',
+                  'GPS စစ်ဆေးမှု ကြားကာလကို ၃ ဆ ပိုရှည်စေမည်',
                   style: TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              strings.gpsIntervalTitle,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final seconds in LocalStore.pollSecondsOptions)
+                  ChoiceChip(
+                    label: Text(strings.secondsLabel(seconds)),
+                    selected: _pollSeconds == seconds,
+                    onSelected: _loading
+                        ? null
+                        : (selected) {
+                            if (selected) _setPollSeconds(seconds);
+                          },
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              strings.gpsIntervalHint,
+              style: const TextStyle(fontSize: 12, color: AppColors.slate500),
+            ),
+            const SizedBox(height: 10),
+            Material(
+              color: Colors.transparent,
+              child: SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: _overlayEnabled,
+                onChanged: _loading ? null : _setOverlayEnabled,
+                secondary: const Icon(
+                  Icons.picture_in_picture_alt_outlined,
+                  color: AppColors.slate500,
+                ),
+                title: Text(
+                  strings.overlayToggleTitle,
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  strings.overlayToggleSubtitle,
+                  style: const TextStyle(fontSize: 12),
                 ),
               ),
             ),
@@ -845,6 +916,77 @@ class _VibrationSectionState extends State<_VibrationSection> {
                 icon: const Icon(Icons.play_circle_outline),
                 label: const Text('Vibration စမ်းသပ်မည်'),
               ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------- Language ----------------
+class _LanguageSection extends StatelessWidget {
+  const _LanguageSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final strings = state.strings;
+    return SettingsSectionPage(
+      title: strings.languageTitle,
+      child: _card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _cardHeader(
+              Icons.language,
+              AppColors.blue,
+              strings.languageTitle,
+              strings.languageSubtitle,
+            ),
+            const SizedBox(height: 14),
+            // RadioGroup (not RadioListTile.groupValue, which is
+            // deprecated in current Flutter) owns the selection state.
+            RadioGroup<String>(
+              groupValue: state.language,
+              onChanged: (v) {
+                if (v != null) state.setLanguage(v);
+              },
+              child: Column(
+                children: [
+                  RadioListTile<String>(
+                    value: LocalStore.languageBurmese,
+                    secondary: const Icon(
+                      Icons.translate,
+                      color: AppColors.slate500,
+                    ),
+                    title: Text(strings.languageBurmese),
+                    subtitle: const Text(
+                      'မူရင်း ဘာသာစကား',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                  RadioListTile<String>(
+                    value: LocalStore.languageEnglish,
+                    secondary: const Icon(
+                      Icons.language,
+                      color: AppColors.slate500,
+                    ),
+                    title: Text(strings.languageEnglish),
+                    subtitle: const Text(
+                      'Main menus and labels in English (stop and route data stays Burmese)',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'မှတ်ချက် — ဘာသာစကားပြောင်းလဲမှုသည် ပင်မ menu နှင့် အဓိက စာမျက်နှာများတွင် ချက်ချင်း သက်ရောက်ပါမည်။ မှတ်တိုင်/လိုင်း အချက်အလက်များမှာ မူရင်း မြန်မာလိုပင် ဖြစ်ပါသည်။',
+              style: TextStyle(fontSize: 12, color: AppColors.slate500),
             ),
           ],
         ),

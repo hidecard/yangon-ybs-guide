@@ -24,22 +24,23 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
 
+    final strings = state.strings;
     final quickActions = [
       (
         Icons.search,
-        'လမ်းကြောင်း ရှာရန်',
+        strings.homeFindRoute,
         AppColors.primary,
         AppConfig.findRouteTab,
       ),
       (
         Icons.directions_bus,
-        'ကားလိုင်းများ',
+        strings.homeBusLines,
         AppColors.brand,
         AppConfig.routesTab,
       ),
       (
         Icons.chat_bubble,
-        'Assistant',
+        strings.tabAssistant,
         AppColors.violet,
         AppConfig.assistantTab,
       ),
@@ -48,23 +49,23 @@ class _HomePageState extends State<HomePage> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
       children: [
-        const Center(
+        Center(
           child: Column(
             children: [
               Text(
-                'ရန်ကုန် YBS လမ်းညွှန်',
+                strings.homeTitle,
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
                   color: AppColors.text,
                 ),
               ),
-              SizedBox(height: 8),
+              const SizedBox(height: 8),
               Text(
-                'ကားလိုင်းရှာဖွေခြင်း၊ လမ်းကြောင်းရှာခြင်းနှင့် မြေပုံကြည့်ရှုခြင်း — အားလုံးတစ်နေရာတည်း',
+                strings.homeSubtitle,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.slate500, fontSize: 14),
+                style: const TextStyle(color: AppColors.slate500, fontSize: 14),
               ),
             ],
           ),
@@ -81,7 +82,7 @@ class _HomePageState extends State<HomePage> {
               .map((a) => _quickAction(a.$1, a.$2, a.$3, a.$4))
               .toList(),
         ),
-        const Text('ခရီးသွားရန် အကြံပြုချက်များ', style: UI.sectionTitle),
+        Text(strings.travelTips, style: UI.sectionTitle),
         const SizedBox(height: 12),
         ..._travelTips.map(_tipCard),
         const SizedBox(height: 12),
@@ -133,9 +134,9 @@ class _HomePageState extends State<HomePage> {
     if (tabIndex == AppConfig.routesTab) {
       Navigator.of(context).push(
         MaterialPageRoute(
-          builder: (_) => const _QuickActionPage(
-            title: 'ကားလိုင်းများ',
-            child: RoutesPage(),
+          builder: (_) => _QuickActionPage(
+            title: context.read<AppState>().strings.homeBusLines,
+            child: const RoutesPage(),
           ),
         ),
       );
@@ -535,7 +536,7 @@ class _RecentSearchesState extends State<_RecentSearches> {
       children: [
         Row(
           children: [
-            const Text('မကြာခင် ရှာဖွေခဲ့', style: UI.sectionTitle),
+            Text(widget.state.strings.recentSearches, style: UI.sectionTitle),
             const Spacer(),
             TextButton.icon(
               onPressed: () async {
@@ -543,7 +544,7 @@ class _RecentSearchesState extends State<_RecentSearches> {
                 _load();
               },
               icon: const Icon(Icons.delete_outline, size: 14),
-              label: const Text('ဖယ်ရှားမည်'),
+              label: Text(widget.state.strings.clearHistory),
               style: TextButton.styleFrom(foregroundColor: AppColors.slate400),
             ),
           ],

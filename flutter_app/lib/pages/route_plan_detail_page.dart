@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 
+import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
@@ -16,8 +17,10 @@ import '../services/background_alert_service.dart';
 import '../services/local_store.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
+import '../util/app_log.dart' show logError;
 import '../widgets/osm_map.dart';
 import '../widgets/route_badge.dart';
+import '../widgets/trip_overlay.dart' show showTripOverlay;
 
 class RoutePlanDetailPage extends StatefulWidget {
   final List<PathStep> steps;
@@ -46,6 +49,12 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
 
   bool _tripSaved = false;
 
+  /// Persisted trip-mode state (any active trip, not just this plan's),
+  /// refreshed on a timer so the start/end controls and progress banner
+  /// follow the background service's tracking.
+  Map<String, dynamic>? _tripState;
+  Timer? _tripTimer;
+
   List<PathStep> get steps => widget.steps;
 
   final Map<String, BusStop> _stopsByName = {};
@@ -59,6 +68,223 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
       }
     }
     _loadAlertPreferences();
+    _loadTripState();
+    _tripTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _loadTripState(),
+    );
+  }
+
+  Future<void> _loadTripState() async {
+    final trip = await LocalStore.instance.getTripState();
+    if (mounted) setState(() => _tripState = trip);
+  }
+
+  /// Builds the plan's full ordered stop sequence for trip mode: every
+  /// stop the rider passes, in order, across all legs — with the boarding
+  /// stop, transfer stops, walking-transfer alighting stops and the final
+  /// stop marked via 'kind'.
+  List<Map<String, dynamic>> _buildTripStops() {
+    final out = <Map<String, dynamic>>[];
+    void push(BusStop stop, String kind) {
+      if (out.isNotEmpty && out.last['name'] == stop.nameMm) {
+        // Same stop as the previous entry (a transfer point): upgrade its
+        // kind so the transfer/final stop is marked, without duplicating.
+        if (kind == 'transfer' || kind == 'final' || kind == 'walk') {
+          out.last['kind'] = kind;
+        }
+        return;
+      }
+      out.add(<String, dynamic>{
+        'name': stop.nameMm,
+        'lat': stop.lat,
+        'lng': stop.lng,
+        'kind': kind,
+      });
+    }
+
+    for (int i = 0; i < steps.length; i++) {
+      final step = steps[i];
+      // Walking transfer: the rider alights at walkFromStop before this
+      // step and walks to step.fromStop. Ensure the alighting stop is in
+      // the sequence (it is normally the previous step's toStop).
+      if (step.hasWalkLeg && step.walkFromStop != null) {
+        final walkStop = _stopsByName[step.walkFromStop];
+        if (walkStop != null) push(walkStop, 'walk');
+      }
+      final detailed = step.route.stopsDetailed;
+      final leg = _findLeg(detailed, step.fromStop, step.toStop);
+      final sub = leg != null
+          ? detailed.sublist(leg.$1, leg.$2 + 1)
+          : <BusStop>[
+              if (_stopsByName[step.fromStop] != null)
+                _stopsByName[step.fromStop]!,
+              if (_stopsByName[step.toStop] != null &&
+                  step.toStop != step.fromStop)
+                _stopsByName[step.toStop]!,
+            ];
+      for (int j = 0; j < sub.length; j++) {
+        final isVeryLast = i == steps.length - 1 && j == sub.length - 1;
+        final kind = isVeryLast
+            ? 'final'
+            : (j == 0 && i > 0)
+            ? 'transfer'
+            : (j == 0 ? 'board' : 'stop');
+        push(sub[j], kind);
+      }
+    }
+    return out;
+  }
+
+  Future<void> _startTrip() async {
+    final strings = context.read<AppState>().strings;
+    if (!await LocationService.instance.ensurePermission()) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(strings.locationPermissionNeeded)),
+        );
+      }
+      return;
+    }
+    await NotifyService.instance.requestPermission();
+    final tripStops = _buildTripStops();
+    if (tripStops.length < 2) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('ခရီးစဉ်မှတ်တိုင်များ မလုံလောက်ပါ')),
+        );
+      }
+      return;
+    }
+    await startTripTracking(tripStops, destinationName: steps.last.toStop);
+    await _loadTripState();
+    if (!mounted) return;
+    context.read<AppState>().bumpTripCounter();
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(strings.tripStarted)));
+    await _maybeOfferOverlay();
+  }
+
+  Future<void> _endTrip() async {
+    await stopTripTracking();
+    await _loadTripState();
+    if (!mounted) return;
+    context.read<AppState>().bumpTripCounter();
+    final strings = context.read<AppState>().strings;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(strings.tripEnded)));
+  }
+
+  /// Floating-overlay offer, shown once per trip start and only when the
+  /// user enabled the overlay in Settings. The trip works fully without
+  /// the overlay — declining (or the permission being unavailable) is a
+  /// no-op here.
+  Future<void> _maybeOfferOverlay() async {
+    try {
+      if (!await LocalStore.instance.overlayEnabled()) return;
+      var granted = await FlutterOverlayWindow.isPermissionGranted();
+      if (!granted && mounted) {
+        final strings = context.read<AppState>().strings;
+        final want = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(strings.overlayPermissionTitle),
+            content: Text(strings.overlayPermissionBody),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: Text(strings.overlayPermissionSkip),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: Text(strings.overlayPermissionGrant),
+              ),
+            ],
+          ),
+        );
+        if (want == true) {
+          granted = await FlutterOverlayWindow.requestPermission() ?? false;
+        }
+      }
+      if (!granted) return;
+      await showTripOverlay();
+      final trip = await LocalStore.instance.getTripState();
+      if (trip != null) {
+        await FlutterOverlayWindow.shareData(
+          LocalStore.tripOverlayPayload(trip),
+        );
+      }
+    } catch (e, st) {
+      logError('RoutePlanDetail.overlayOffer', e, st);
+    }
+  }
+
+  /// Start/end trip controls + live progress while a trip is active.
+  Widget _tripControlCard() {
+    final strings = context.read<AppState>().strings;
+    final trip = _tripState;
+    if (trip == null) {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        child: FilledButton.icon(
+          style: FilledButton.styleFrom(backgroundColor: AppColors.emerald),
+          onPressed: _startTrip,
+          icon: const Icon(Icons.play_circle_fill),
+          label: Text(strings.startTrip),
+        ),
+      );
+    }
+    final payload = LocalStore.tripOverlayPayload(trip);
+    final nextStop = payload['nextStop'] as String? ?? '';
+    final remaining = payload['remaining'] as int? ?? 0;
+    final distance = (payload['distanceMeters'] as num?)?.toDouble();
+    final distanceLabel = distance == null
+        ? ''
+        : distance < 1000
+        ? '~${distance.round()} m'
+        : '~${(distance / 1000).toStringAsFixed(1)} km';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: UI.card(color: AppColors.emeraldLight),
+      child: Row(
+        children: [
+          const Icon(Icons.directions_bus, color: AppColors.emeraldDark),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  strings.tripInProgress,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.emeraldDark,
+                  ),
+                ),
+                Text(
+                  [
+                    '${strings.nextStop}: $nextStop',
+                    strings.stopsRemaining(remaining),
+                    if (distanceLabel.isNotEmpty) distanceLabel,
+                  ].join(' • '),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.slate600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          OutlinedButton(
+            onPressed: _endTrip,
+            child: Text(strings.endTrip),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _loadAlertPreferences() async {
@@ -69,6 +295,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
   @override
   void dispose() {
     _posSub?.cancel();
+    _tripTimer?.cancel();
     super.dispose();
   }
 
@@ -230,6 +457,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     }
     final active = steps[_activeStep];
     final state = context.read<AppState>();
+    final strings = state.strings;
     final markers = <Marker>[];
     final polylines = <Polyline>[];
 
@@ -428,7 +656,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
             ),
             Text(
-              '${steps.length - 1} Transfers',
+              strings.transfersLabel(steps.length - 1),
               style: const TextStyle(fontSize: 10, color: AppColors.slate400),
             ),
           ],
@@ -524,6 +752,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
               padding: const EdgeInsets.all(16),
               children: [
                 _planSummaryCard(),
+                _tripControlCard(),
                 if (_arrivalMessage != null)
                   Container(
                     margin: const EdgeInsets.only(bottom: 12),
@@ -695,6 +924,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
   /// Plan overview card: transfers, estimated time, travelled distance
   /// and stops ridden — the comparison numbers also shown in search.
   Widget _planSummaryCard() {
+    final strings = context.read<AppState>().strings;
     final result = SearchResult(
       steps: steps,
       transferCount: steps.length - 1,
@@ -704,15 +934,17 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     final items = <(IconData, String)>[
       (
         Icons.schedule,
-        'ခန့်မှန်း ${estimateTravelMinutes(result)} မိနစ်',
+        strings.summaryMinutes(estimateTravelMinutes(result)),
       ),
       (
         Icons.swap_horiz,
-        steps.length <= 1 ? 'တိုက်ရိုက်' : '${steps.length - 1} ကြိမ် ပြောင်းစီးရန်',
+        steps.length <= 1
+            ? strings.summaryDirect
+            : strings.summaryTransfers(steps.length - 1),
       ),
       (
         Icons.signpost_outlined,
-        'မှတ်တိုင် ${planStopCount(steps)} ခု',
+        strings.summaryStops(planStopCount(steps)),
       ),
       if (distance > 0)
         (Icons.route_outlined, '${distance.toStringAsFixed(1)} km'),

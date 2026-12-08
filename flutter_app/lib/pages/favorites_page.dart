@@ -26,35 +26,43 @@ class _FavoritesPageState extends State<FavoritesPage> {
     final hasAny =
         trips.isNotEmpty || favStops.isNotEmpty || favRoutes.isNotEmpty;
 
+    final strings = state.strings;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text(
-          'အကြိုက်များ',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        Text(
+          strings.favoritesTitle,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
         if (!hasAny)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 60),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 60),
             child: Column(
               children: [
-                Icon(Icons.star_border, size: 40, color: AppColors.slate300),
-                SizedBox(height: 12),
+                const Icon(
+                  Icons.star_border,
+                  size: 40,
+                  color: AppColors.slate300,
+                ),
+                const SizedBox(height: 12),
                 Text(
-                  'မှတ်တိုင်၊ လိုင်း သို့မဟုတ် ခရီးစဉ်များကို သိမ်းဆည်းပြီး ဤနေရာမှ အမြန်ဖွင့်နိုင်ပါသည်။',
+                  strings.favoritesEmpty,
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: AppColors.slate400, fontSize: 13),
+                  style: const TextStyle(
+                    color: AppColors.slate400,
+                    fontSize: 13,
+                  ),
                 ),
               ],
             ),
           ),
         if (trips.isNotEmpty) ...[
-          const Text('သိမ်းဆည်းထားသော ခရီးစဉ်များ', style: UI.sectionTitle),
+          Text(strings.savedTrips, style: UI.sectionTitle),
           const SizedBox(height: 2),
-          const Text(
-            'အစဉ်ပြောင်းရန် ကတ်ညာဘက်က လက်ကိုင်ကို ဆွဲပါ • အမည်ပြောင်းရန် ခဲတံခလုတ်ကို နှိပ်ပါ • ကတ်ကို တစ်ချက်နှိပ်ရင် လမ်းကြောင်း ဖွင့်ပါမယ်',
-            style: TextStyle(fontSize: 11, color: AppColors.slate400),
+          Text(
+            strings.savedTripsHint,
+            style: const TextStyle(fontSize: 11, color: AppColors.slate400),
           ),
           const SizedBox(height: 8),
           ReorderableListView.builder(
@@ -81,13 +89,13 @@ class _FavoritesPageState extends State<FavoritesPage> {
           const SizedBox(height: 16),
         ],
         if (favStops.isNotEmpty) ...[
-          const Text('အကြိုက်မှတ်တိုင်များ', style: UI.sectionTitle),
+          Text(strings.favStopsTitle, style: UI.sectionTitle),
           const SizedBox(height: 8),
           ...favStops.map((s) => _stopCard(context, state, s)),
           const SizedBox(height: 16),
         ],
         if (favRoutes.isNotEmpty) ...[
-          const Text('အကြိုက်လိုင်းများ', style: UI.sectionTitle),
+          Text(strings.favRoutesTitle, style: UI.sectionTitle),
           const SizedBox(height: 8),
           ...favRoutes.map((r) => _routeCard(context, state, r)),
         ],
@@ -207,7 +215,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
     final newName = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('ခရီးစဉ် အမည်ပြောင်းရန်'),
+        title: Text(state.strings.renameTrip),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -218,12 +226,12 @@ class _FavoritesPageState extends State<FavoritesPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('မလုပ်တော့ပါ'),
+            child: Text(state.strings.cancel),
           ),
           FilledButton(
             onPressed: () =>
                 Navigator.of(dialogContext).pop(controller.text),
-            child: const Text('သိမ်းမည်'),
+            child: Text(state.strings.save),
           ),
         ],
       ),
