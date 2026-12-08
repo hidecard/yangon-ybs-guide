@@ -4,7 +4,8 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_overlay_window/flutter_overlay_window.dart';
+import 'package:flutter_overlay_window/flutter_overlay_window.dart'
+    hide NotificationVisibility;
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:vibration/vibration.dart';
@@ -264,7 +265,7 @@ void onStart(ServiceInstance service) async {
   /// a trip ends while an arrival alert is still being monitored.
   void restoreAlertNotification() {
     if (service is AndroidServiceInstance) {
-      (service as AndroidServiceInstance).setForegroundNotificationInfo(
+      service.setForegroundNotificationInfo(
         title: 'YBS AI သတိပေး အလုပ်လုပ်နေသည်',
         content: 'မှတ်တိုင်အနီးရောက်လျှင် အလိုအလျောက် သတိပေးပါမည်',
       );
@@ -367,7 +368,7 @@ void onStart(ServiceInstance service) async {
     if (service is AndroidServiceInstance) {
       final remaining = stops.length - index;
       final meters = (dKm * 1000).round();
-      (service as AndroidServiceInstance).setForegroundNotificationInfo(
+      service.setForegroundNotificationInfo(
         title: 'YBS AI ခရီးသွားနေသည်',
         content:
             'နောက် မှတ်တိုင်: ${target['name']?.toString() ?? ''} • ကျန် $remaining မှတ်တိုင် • ~$meters m',
