@@ -249,38 +249,39 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
       decoration: UI.card(color: AppColors.emeraldLight),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.directions_bus, color: AppColors.emeraldDark),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          Row(
+            children: [
+              const Icon(Icons.directions_bus, color: AppColors.emeraldDark),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
                   strings.tripInProgress,
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
                     color: AppColors.emeraldDark,
                   ),
                 ),
-                Text(
-                  [
-                    '${strings.nextStop}: $nextStop',
-                    strings.stopsRemaining(remaining),
-                    if (distanceLabel.isNotEmpty) distanceLabel,
-                  ].join(' • '),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.slate600,
-                  ),
-                ),
-              ],
-            ),
+              ),
+              OutlinedButton(
+                onPressed: _endTrip,
+                child: Text(strings.endTrip),
+              ),
+            ],
           ),
-          OutlinedButton(
-            onPressed: _endTrip,
-            child: Text(strings.endTrip),
+          const SizedBox(height: 6),
+          Text(
+            [
+              '${strings.nextStop}: $nextStop',
+              strings.stopsRemaining(remaining),
+              if (distanceLabel.isNotEmpty) distanceLabel,
+            ].join(' • '),
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.slate600,
+            ),
           ),
         ],
       ),
