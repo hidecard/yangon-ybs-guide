@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
+import '../data/combined_routes.dart';
 import '../models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -135,7 +136,11 @@ class _FavoritesPageState extends State<FavoritesPage> {
                         children: [
                           for (int i = 0; i < trip.steps.length; i++) ...[
                             RouteBadge(
-                              routeId: trip.steps[i].route.id,
+                              // A saved train leg shows its short title
+                              // (ဇ-၂), never the raw synthetic id.
+                              routeId: trip.steps[i].isTrain
+                                  ? trainRouteTitle(trip.steps[i].route)
+                                  : trip.steps[i].route.id,
                               color: trip.steps[i].route.color,
                               small: true,
                             ),
