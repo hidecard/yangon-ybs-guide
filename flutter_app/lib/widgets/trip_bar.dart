@@ -138,14 +138,6 @@ class _TripBarState extends State<TripBar> {
                       ),
                     ),
                   ),
-                  TextButton(
-                    onPressed: _endTrip,
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      backgroundColor: Colors.white24,
-                    ),
-                    child: Text(s.endTrip),
-                  ),
                 ],
               ),
               const SizedBox(height: 2),
@@ -155,6 +147,17 @@ class _TripBarState extends State<TripBar> {
                 style: const TextStyle(
                   color: Colors.white70,
                   fontSize: 11,
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _endTrip,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    backgroundColor: Colors.white24,
+                  ),
+                  child: Text(s.endTrip),
                 ),
               ),
             ],
