@@ -446,7 +446,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     if (arrivedKey != _prevStopKey && progress.currentDistance <= 0.12) {
       _prevStopKey = arrivedKey;
       final msg =
-          '${progress.current.nameMm} $stopWord ရောက်ပါပြီ။ နောက်ရောက်မည့်${stopWord}က ${progress.next?.nameMm ?? 'မရှိတော့ပါ'} ပါ';
+          '${progress.current.nameMm} $stopWord ရောက်ပါပြီ။ နောက်ရောက်မည့်$stopWordက ${progress.next?.nameMm ?? 'မရှိတော့ပါ'} ပါ';
       if (mounted) setState(() => _arrivalMessage = msg);
       NotifyService.instance.triggerArrival(msg);
       if (progress.next == null) {
