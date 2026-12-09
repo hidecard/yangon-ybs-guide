@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
+import '../data/combined_routes.dart';
 import '../data/route_finder.dart';
 import '../models.dart';
 import '../services/local_store.dart';
@@ -42,6 +43,33 @@ class _FindRoutePageState extends State<FindRoutePage> {
   bool _locating = false;
   bool _includeReturn = true;
 
+  /// Include the Yangon city train routes in the search (default on).
+  /// When off, the page behaves exactly as before (bus-only).
+  bool _includeTrain = true;
+
+  /// Cached combined (bus + train) lists; the train bundle is loaded
+  /// once and the merged lists are rebuilt only when the bus lists
+  /// change identity.
+  final CombinedRoutesCache _combinedCache = CombinedRoutesCache();
+
+  /// Synchronous view of the lists this page searches over: the cached
+  /// combined lists when train search is on and already loaded, else the
+  /// bus-only lists (used by build methods that cannot await).
+  ({List<BusRoute> routes, List<BusStop> stops}) _effectiveLists(
+    AppState state,
+  ) => _includeTrain
+      ? _combinedCache.current(state.routes, state.stops)
+      : (routes: state.routes, stops: state.stops);
+
+  /// Load the combined lists in the background so station names are in
+  /// the autocomplete before the user starts typing.
+  Future<void> _ensureCombined() async {
+    if (!_includeTrain || !mounted) return;
+    final state = context.read<AppState>();
+    await _combinedCache.load(state.routes, state.stops);
+    if (mounted) setState(() {});
+  }
+
   // Cached autocomplete index: buildDisambiguatedStops() iterates all stops
   // and sorts, and the stop-by-name map is a second full pass, so rebuilding
   // both on every build() (every keystroke) janks the search page. Recompute
@@ -79,6 +107,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
     // immediately run search so the user doesn't see an empty page.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _ensureCombined();
       _checkPendingSearch();
       if (_start.trim().isNotEmpty && _end.trim().isNotEmpty) {
         _search();
@@ -138,19 +167,28 @@ class _FindRoutePageState extends State<FindRoutePage> {
       _hasSearched = true;
     });
 
+    // Lists to search over: bus + Yangon train routes when the train
+    // toggle is on (the train load is attempted once and cached; on any
+    // failure this is just the bus-only lists, so search never breaks).
+    final effective = _includeTrain
+        ? await _combinedCache.load(state.routes, state.stops)
+        : (routes: state.routes, stops: state.stops);
+    final searchRoutes = effective.routes;
+    final searchStops = effective.stops;
+
     // Resolve the precise stop the user actually picked. We prefer the exact
     // stop id chosen in the autocomplete (so a name that exists 3x in 3 areas
     // always resolves to the one the user tapped, never a same-named other).
     // For programmatic prefill (history) where no option was tapped we fall
     // back to coordinate disambiguation against the other end's location.
     _startStop = _resolveStop(
-      state.stops,
+      searchStops,
       _startOpt,
       _start.trim(),
       hintStop: _endStop,
     );
     _endStop = _resolveStop(
-      state.stops,
+      searchStops,
       _endOpt,
       _end.trim(),
       hintStop: _startStop,
@@ -159,7 +197,9 @@ class _FindRoutePageState extends State<FindRoutePage> {
     try {
       // Prefer the fast direct-route SQL query (correct forward direction, no
       // transfers). Fall back to the BFS planner when no single-leg route
-      // exists.
+      // exists. The SQL lookup is bus-only by design: it cannot return
+      // train legs, so a start/end at a station simply yields nothing here
+      // and the BFS below handles it.
       final direct = await state.repo.findDirectRoutes(
         _start.trim(),
         _end.trim(),
@@ -189,7 +229,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
           SearchResult(
             steps: [plan],
             transferCount: 0,
-            totalDistance: calculatePathDistance([plan], state.stops),
+            totalDistance: calculatePathDistance([plan], searchStops),
           ),
         );
       }
@@ -200,11 +240,15 @@ class _FindRoutePageState extends State<FindRoutePage> {
         addDirect(route, isReturn: true);
       }
       if (_includeReturn && directReturn.isEmpty) {
+        // Return search: bus routes are reversed, train routes stay in
+        // their bundled direction (see reversedRoutesForSearch) — the
+        // return trip uses the opposite-direction train route or the
+        // circular route forward.
         final reverseDirect = (await performBFSAsync(
           _end.trim(),
           _start.trim(),
-          state.routes.map(reversedBusRoute).toList(),
-          state.stops,
+          reversedRoutesForSearch(searchRoutes),
+          searchStops,
         )).where((result) => result.transferCount == 0);
         for (final result in reverseDirect) {
           final plan = result.steps
@@ -213,6 +257,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                     fromStop: _start.trim(),
                     toStop: _end.trim(),
                     isReturn: true,
+                    isTrain: step.isTrain,
                     walkFromStop: step.walkFromStop,
                     walkDistanceKm: step.walkDistanceKm,
                   ))
@@ -221,7 +266,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
             SearchResult(
               steps: plan,
               transferCount: result.transferCount,
-              totalDistance: calculatePathDistance(plan, state.stops),
+              totalDistance: calculatePathDistance(plan, searchStops),
             ),
           );
         }
@@ -231,16 +276,16 @@ class _FindRoutePageState extends State<FindRoutePage> {
           ...await performBFSAsync(
             _start.trim(),
             _end.trim(),
-            state.routes,
-            state.stops,
+            searchRoutes,
+            searchStops,
           ),
         ];
         if (_includeReturn) {
           final reverse = await performBFSAsync(
             _end.trim(),
             _start.trim(),
-            state.routes.map(reversedBusRoute).toList(),
-            state.stops,
+            reversedRoutesForSearch(searchRoutes),
+            searchStops,
           );
           bfsResults.addAll(
             reverse.map(
@@ -251,6 +296,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                           fromStop: _start.trim(),
                           toStop: _end.trim(),
                           isReturn: true,
+                          isTrain: step.isTrain,
                           walkFromStop: step.walkFromStop,
                           walkDistanceKm: step.walkDistanceKm,
                         ))
@@ -327,7 +373,8 @@ class _FindRoutePageState extends State<FindRoutePage> {
 
   Future<void> _useCurrentLocation() async {
     final state = context.read<AppState>();
-    if (state.stops.isEmpty) return;
+    final stops = _effectiveLists(state).stops;
+    if (stops.isEmpty) return;
     setState(() => _locating = true);
     final ok = await LocationService.instance.ensurePermission();
     if (!ok) {
@@ -347,14 +394,14 @@ class _FindRoutePageState extends State<FindRoutePage> {
       ).showSnackBar(const SnackBar(content: Text('တည်နေရာ မရနိုင်ပါ')));
       return;
     }
-    BusStop nearest = state.stops.first;
+    BusStop nearest = stops.first;
     double minD = getDistance(
       p.latitude,
       p.longitude,
       nearest.lat,
       nearest.lng,
     );
-    for (final s in state.stops) {
+    for (final s in stops) {
       final d = getDistance(p.latitude, p.longitude, s.lat, s.lng);
       if (d < minD) {
         minD = d;
@@ -365,7 +412,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
       _start = nearest.nameMm;
       _startStop = nearest;
       _startOpt = _stopIndex(
-        state.stops,
+        stops,
       ).options.where((o) => o.id == nearest.id).firstOrNull;
     });
     if (_end.trim().isNotEmpty) _search();
@@ -374,11 +421,9 @@ class _FindRoutePageState extends State<FindRoutePage> {
   void _setStop(bool isStart, StopOption? opt) {
     final stop = opt == null
         ? null
-        : context
-              .read<AppState>()
-              .stops
-              .where((s) => s.id == opt.id)
-              .firstOrNull;
+        : _effectiveLists(
+            context.read<AppState>(),
+          ).stops.where((s) => s.id == opt.id).firstOrNull;
     setState(() {
       if (isStart) {
         _startOpt = opt;
@@ -396,7 +441,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final s = state.strings;
-    final stopIndex = _stopIndex(state.stops);
+    final stopIndex = _stopIndex(_effectiveLists(state).stops);
     final options = stopIndex.options;
     final stopByName = stopIndex.stopByName;
 
@@ -546,6 +591,47 @@ class _FindRoutePageState extends State<FindRoutePage> {
                   ),
                 ),
               ),
+              Material(
+                color: Colors.transparent,
+                child: SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  value: _includeTrain,
+                  onChanged: (value) {
+                    setState(() => _includeTrain = value);
+                    if (value) {
+                      // Load the train bundle now so station names are in
+                      // the autocomplete; re-run the search when results
+                      // are already on screen so the toggle takes effect
+                      // immediately.
+                      _ensureCombined().then((_) {
+                        if (mounted &&
+                            _start.trim().isNotEmpty &&
+                            _end.trim().isNotEmpty) {
+                          _search();
+                        }
+                      });
+                    } else if (_start.trim().isNotEmpty &&
+                        _end.trim().isNotEmpty) {
+                      _search();
+                    }
+                  },
+                  secondary: const Icon(
+                    Icons.train_rounded,
+                    color: AppColors.brand,
+                  ),
+                  title: const Text(
+                    'ရထားပါ ထည့်ရှာမယ်',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: const Text(
+                    'ရန်ကုန်မြို့တွင်း ရထားလိုင်း ၂၃ ခု ပါဝင်မည်',
+                    style: TextStyle(fontSize: 11),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -626,7 +712,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
       context,
       MaterialPageRoute(
         builder: (_) => MapPickerPage(
-          stops: state.stops,
+          stops: _effectiveLists(state).stops,
           title: isStart
               ? 'စတင်မည့်မှတ်တိုင် ရွေးချယ်ပါ'
               : 'ဆင်းမည့်မှတ်တိုင် ရွေးချယ်ပါ',
@@ -635,7 +721,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
     );
     if (selected != null) {
       final opt = _stopIndex(
-        state.stops,
+        _effectiveLists(state).stops,
       ).options.where((o) => o.id == selected.id).firstOrNull;
       _setStop(isStart, opt);
     }
@@ -694,7 +780,11 @@ class _FindRoutePageState extends State<FindRoutePage> {
                       children: [
                         for (int i = 0; i < res.steps.length; i++) ...[
                           RouteBadge(
-                            routeId: res.steps[i].route.id,
+                            // Train legs show the short title (ဇ-၂), never
+                            // the raw synthetic id (train:za-2).
+                            routeId: res.steps[i].isTrain
+                                ? trainRouteTitle(res.steps[i].route)
+                                : res.steps[i].route.id,
                             color: res.steps[i].route.color,
                             small: true,
                           ),
@@ -832,10 +922,20 @@ class _FindRoutePageState extends State<FindRoutePage> {
                         children: [
                           Row(
                             children: [
-                              Pill(s.rideLabel),
+                              if (step.isTrain)
+                                Pill(
+                                  'ရထား',
+                                  bg: step.route.color.withValues(alpha: 0.15),
+                                  fg: step.route.color,
+                                  icon: Icons.train_rounded,
+                                )
+                              else
+                                Pill(s.rideLabel),
                               const SizedBox(width: 6),
                               Text(
-                                'YBS ${step.route.id}',
+                                step.isTrain
+                                    ? 'ရထား ${trainRouteTitle(step.route)}'
+                                    : 'YBS ${step.route.id}',
                                 style: const TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w500,
