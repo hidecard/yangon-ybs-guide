@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show compute;
 
 import '../models.dart';
+import 'combined_routes.dart';
 
 double getDistance(double lat1, double lon1, double lat2, double lon2) {
   const R = 6371.0;
@@ -55,16 +56,6 @@ int planWalkMinutes(List<PathStep> steps) {
   final km = planWalkDistanceKm(steps);
   return km <= 0 ? 0 : (km / kWalkSpeedKmh * 60).ceil();
 }
-
-BusRoute reversedBusRoute(BusRoute route) => BusRoute(
-  id: route.id,
-  color: route.color,
-  operator: route.operator,
-  lineName: route.lineName,
-  qrPayment: route.qrPayment,
-  stops: route.stops.reversed.toList(growable: false),
-  stopsDetailed: route.stopsDetailed.reversed.toList(growable: false),
-);
 
 /// Maximum distance (km) for a walking transfer between two different
 /// stops: close enough to walk in about 4 minutes.
@@ -266,6 +257,7 @@ List<SearchResult> performBFS(
               route: route,
               fromStop: currentStop,
               toStop: end,
+              isTrain: isTrainRouteId(route.id),
               walkFromStop: item.pendingWalkFrom,
               walkDistanceKm: item.pendingWalkKm,
             ),
@@ -291,6 +283,7 @@ List<SearchResult> performBFS(
                 route: route,
                 fromStop: currentStop,
                 toStop: nextStop,
+                isTrain: isTrainRouteId(route.id),
                 walkFromStop: item.pendingWalkFrom,
                 walkDistanceKm: item.pendingWalkKm,
               ),
@@ -781,41 +774,49 @@ const int kTransferPenaltyMinutes = 5;
   return (bestFrom, bestTo);
 }
 
+/// Geographic distance actually travelled along one leg, in km: the sum
+/// of the haversine distances between CONSECUTIVE stops on that leg (not
+/// the straight-line endpoint distance that [calculatePathDistance]
+/// reports, which understates winding routes).
+double _legDistanceKm(PathStep step) {
+  final detailed = step.route.stopsDetailed;
+  final span = _legSpan(
+    detailed.map((s) => s.nameMm).toList(),
+    step.fromStop,
+    step.toStop,
+  );
+  if (span == null) {
+    // Fall back to the endpoint distance using the first detailed
+    // occurrence of each endpoint.
+    BusStop? from;
+    BusStop? to;
+    for (final s in detailed) {
+      if (from == null && s.nameMm == step.fromStop) from = s;
+      if (s.nameMm == step.toStop) to = s;
+    }
+    if (from != null && to != null) {
+      return getDistance(from.lat, from.lng, to.lat, to.lng);
+    }
+    return 0;
+  }
+  var total = 0.0;
+  for (int i = span.$1; i < span.$2; i++) {
+    total += getDistance(
+      detailed[i].lat,
+      detailed[i].lng,
+      detailed[i + 1].lat,
+      detailed[i + 1].lng,
+    );
+  }
+  return total;
+}
+
 /// Geographic distance actually travelled along a plan, in km: the sum
-/// over each leg of the haversine distances between CONSECUTIVE stops on
-/// that leg (not the straight-line endpoint distance that
-/// [calculatePathDistance] reports, which understates winding routes).
+/// over each leg of [_legDistanceKm].
 double estimatePlanDistanceKm(List<PathStep> steps) {
   var total = 0.0;
   for (final step in steps) {
-    final detailed = step.route.stopsDetailed;
-    final span = _legSpan(
-      detailed.map((s) => s.nameMm).toList(),
-      step.fromStop,
-      step.toStop,
-    );
-    if (span == null) {
-      // Fall back to the endpoint distance using the first detailed
-      // occurrence of each endpoint.
-      BusStop? from;
-      BusStop? to;
-      for (final s in detailed) {
-        if (from == null && s.nameMm == step.fromStop) from = s;
-        if (s.nameMm == step.toStop) to = s;
-      }
-      if (from != null && to != null) {
-        total += getDistance(from.lat, from.lng, to.lat, to.lng);
-      }
-      continue;
-    }
-    for (int i = span.$1; i < span.$2; i++) {
-      total += getDistance(
-        detailed[i].lat,
-        detailed[i].lng,
-        detailed[i + 1].lat,
-        detailed[i + 1].lng,
-      );
-    }
+    total += _legDistanceKm(step);
   }
   return total;
 }
@@ -830,18 +831,44 @@ int planStopCount(List<PathStep> steps) {
   return total;
 }
 
-/// Estimated door-to-door travel time for a plan, in minutes:
-/// travelled distance at [kAvgBusSpeedKmh] plus [kTransferPenaltyMinutes]
-/// per transfer plus the walking time of any walking-transfer legs (at
-/// [kWalkSpeedKmh]). Falls back to [SearchResult.totalDistance] when the
-/// detailed-stop path distance is unavailable (e.g. routes without
-/// coordinates in tests).
+/// Estimated door-to-door travel time for a plan, in minutes.
+///
+/// Bus legs are estimated from travelled distance at [kAvgBusSpeedKmh].
+/// Train legs use the REAL scheduled ride minutes from the bundled
+/// timetable ([trainLegMinutes]) instead of a speed estimate; when the
+/// schedule lookup fails (route not in the registry, e.g. a plan
+/// restored from storage, or an unparseable time) that leg falls back
+/// to the distance estimate — never an invented time. Transfer penalties
+/// ([kTransferPenaltyMinutes] each) and walking time are added as before.
+/// Falls back to [SearchResult.totalDistance] when no leg distance is
+/// available at all (e.g. routes without coordinates in tests).
 int estimateTravelMinutes(SearchResult result) {
-  var distance = estimatePlanDistanceKm(result.steps);
-  if (distance <= 0) distance = result.totalDistance;
-  final ride = distance / kAvgBusSpeedKmh * 60;
+  var busDistance = 0.0;
+  var trainMinutes = 0;
+  for (final step in result.steps) {
+    final scheduled = _trainLegMinutesForStep(step);
+    if (scheduled != null) {
+      trainMinutes += scheduled;
+    } else {
+      busDistance += _legDistanceKm(step);
+    }
+  }
+  if (busDistance <= 0 && trainMinutes == 0) {
+    busDistance = result.totalDistance;
+  }
+  final ride = busDistance / kAvgBusSpeedKmh * 60 + trainMinutes;
   return (ride + result.transferCount * kTransferPenaltyMinutes).round() +
       planWalkMinutes(result.steps);
+}
+
+/// Scheduled minutes for a train leg, or null when this step is not a
+/// train ride or its schedule cannot be resolved (caller falls back to
+/// the distance estimate for that leg).
+int? _trainLegMinutesForStep(PathStep step) {
+  if (!step.isTrain) return null;
+  final route = trainRouteById(step.route.id);
+  if (route == null) return null;
+  return trainLegMinutes(route, step.fromStop, step.toStop);
 }
 
 String _planSignature(SearchResult r) => r.steps
