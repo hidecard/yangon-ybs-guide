@@ -118,6 +118,28 @@ class BusRoute {
   );
 }
 
+/// Prefix marking a synthetic train route id (`train:<slug>`), built by
+/// [trainRouteAsBusRoute] in data/combined_routes.dart. Check with
+/// [isTrainRouteId], never with an inline string comparison, so the rule
+/// lives in exactly one place.
+const String kTrainRouteIdPrefix = 'train:';
+
+/// Whether [id] is a synthetic train route id (`train:<slug>`).
+bool isTrainRouteId(String id) => id.startsWith(kTrainRouteIdPrefix);
+
+/// A route with its stop order reversed (used for return-trip searches).
+/// Train routes are never reversed — see `reversedRoutesForSearch` in
+/// data/combined_routes.dart — so this stays a plain model transform.
+BusRoute reversedBusRoute(BusRoute route) => BusRoute(
+  id: route.id,
+  color: route.color,
+  operator: route.operator,
+  lineName: route.lineName,
+  qrPayment: route.qrPayment,
+  stops: route.stops.reversed.toList(growable: false),
+  stopsDetailed: route.stopsDetailed.reversed.toList(growable: false),
+);
+
 /// Assumed walking speed (km/h) for walking-transfer legs — a normal
 /// adult walking pace. Kept in models.dart because [PathStep] exposes
 /// walking minutes and route_finder.dart already depends on this file.
@@ -139,6 +161,11 @@ class PathStep {
   final String toStop;
   final bool isReturn;
 
+  /// Whether this ride is on a train (synthetic `train:<slug>` route).
+  /// Defaults to false; [fromJson] also derives it from the route id so
+  /// trips saved before this field existed still read correctly.
+  final bool isTrain;
+
   /// Stop where the traveller got off before walking to [fromStop];
   /// null when this ride is boarded at the same stop the previous ride
   /// ended at (or at the trip origin).
@@ -152,6 +179,7 @@ class PathStep {
     required this.fromStop,
     required this.toStop,
     this.isReturn = false,
+    this.isTrain = false,
     this.walkFromStop,
     this.walkDistanceKm = 0,
   });
@@ -168,27 +196,34 @@ class PathStep {
     'from_stop': fromStop,
     'to_stop': toStop,
     'is_return': isReturn,
+    if (isTrain) 'is_train': true,
     if (walkFromStop != null) 'walk_from_stop': walkFromStop,
     if (walkDistanceKm > 0) 'walk_distance_km': walkDistanceKm,
   };
 
-  factory PathStep.fromJson(Map<String, dynamic> j) => PathStep(
-    // Null-safe (previously hard casts): a corrupt/old favorite entry with
-    // a missing route falls back to an empty route instead of throwing.
-    route: j['route'] is Map
+  factory PathStep.fromJson(Map<String, dynamic> j) {
+    final route = j['route'] is Map
         ? BusRoute.fromJson(Map<String, dynamic>.from(j['route'] as Map))
         : const BusRoute(
             id: '',
             color: Color(0x00000000),
             stops: <String>[],
             stopsDetailed: <BusStop>[],
-          ),
-    fromStop: j['from_stop']?.toString() ?? '',
-    toStop: j['to_stop']?.toString() ?? '',
-    isReturn: j['is_return'] == true,
-    walkFromStop: j['walk_from_stop']?.toString(),
-    walkDistanceKm: _asDouble(j['walk_distance_km']),
-  );
+          );
+    return PathStep(
+      // Null-safe (previously hard casts): a corrupt/old favorite entry with
+      // a missing route falls back to an empty route instead of throwing.
+      route: route,
+      fromStop: j['from_stop']?.toString() ?? '',
+      toStop: j['to_stop']?.toString() ?? '',
+      isReturn: j['is_return'] == true,
+      // Old saved trips have no 'is_train' field: derive it from the
+      // route id so a saved train leg still renders as a train.
+      isTrain: j['is_train'] == true || isTrainRouteId(route.id),
+      walkFromStop: j['walk_from_stop']?.toString(),
+      walkDistanceKm: _asDouble(j['walk_distance_km']),
+    );
+  }
 }
 
 class SearchResult {
