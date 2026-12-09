@@ -91,8 +91,10 @@ void main() {
     expect(find.byType(FindRoutePage), findsOneWidget);
   });
 
-  test('Train JSON loads routes, stations, and timetables', () async {
-    await TrainDataRepository.instance.load();
+  testWidgets('Train JSON loads routes, stations, and timetables', (
+    WidgetTester tester,
+  ) async {
+    await tester.runAsync(() => TrainDataRepository.instance.load());
     expect(TrainDataRepository.instance.routes, isNotEmpty);
     expect(TrainDataRepository.instance.stations, isNotEmpty);
     expect(
@@ -118,7 +120,7 @@ void main() {
   testWidgets('Train detail uses current timetable marker only', (
     WidgetTester tester,
   ) async {
-    await TrainDataRepository.instance.load();
+    await tester.runAsync(() => TrainDataRepository.instance.load());
     final route = TrainDataRepository.instance.routes.firstWhere(
       (item) => item.stationSchedules.length > 1,
     );
@@ -134,7 +136,7 @@ void main() {
   testWidgets('Station location stays on one readable coordinate line', (
     WidgetTester tester,
   ) async {
-    await TrainDataRepository.instance.load();
+    await tester.runAsync(() => TrainDataRepository.instance.load());
     final station = TrainDataRepository.instance.stations.first;
     await tester.pumpWidget(
       MaterialApp(home: TrainStationDetailPage(station: station)),
