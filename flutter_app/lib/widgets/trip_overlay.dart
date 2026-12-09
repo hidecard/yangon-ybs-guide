@@ -20,6 +20,15 @@ Future<void> showTripOverlay() async {
     enableDrag: true,
     positionGravity: PositionGravity.auto,
   );
+  // The plugin's initial window treats `height` as raw pixels while
+  // resizeOverlay converts from dp — the first show is therefore far too
+  // short on high-density screens and clips the progress line. Resize to
+  // the intended dp height right after showing.
+  try {
+    await FlutterOverlayWindow.resizeOverlay(WindowSize.matchParent, 118, true);
+  } catch (e, st) {
+    logError('showTripOverlay.resize', e, st);
+  }
 }
 
 /// Floating trip-progress overlay (flutter_overlay_window entry point:
