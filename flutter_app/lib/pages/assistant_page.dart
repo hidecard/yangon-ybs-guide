@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
+import '../data/combined_routes.dart';
 import '../data/landmarks.dart';
 import '../data/route_finder.dart';
 import '../models.dart';
@@ -52,6 +53,18 @@ class _AssistantPageState extends State<AssistantPage> {
   // pending endpoints — so it survives a disambiguation round-trip and
   // is applied when the route is finally computed.
   String? _lastIntent;
+
+  /// Cached combined (bus + Yangon train) lists; the train bundle is
+  /// loaded once and the merged lists are rebuilt only when the bus
+  /// lists change identity.
+  final CombinedRoutesCache _combinedCache = CombinedRoutesCache();
+
+  /// Bus + Yangon train routes/stops for BFS and stop-name resolution.
+  /// On any train-load failure this is just the bus-only lists, so the
+  /// Assistant degrades to bus-only instead of failing.
+  Future<({List<BusRoute> routes, List<BusStop> stops})> _combinedLists(
+    AppState state,
+  ) => _combinedCache.load(state.routes, state.stops);
 
   /// Detects the user's travel preference from wording:
   /// "အမြန်"/"fast" → fastest plan, "တိုက်ရိုက်"/"မပြောင်း"/"direct" →
@@ -153,7 +166,10 @@ class _AssistantPageState extends State<AssistantPage> {
       );
     }
 
-    final allStopNames = state.stops.map((s) => s.nameMm).toList();
+    // Combined (bus + Yangon train) stop names, so station names such
+    // as ရန်ကုန်ဘူတာကြီး resolve in the user's message too.
+    final combined = await _combinedLists(state);
+    final allStopNames = combined.stops.map((s) => s.nameMm).toList();
 
     // Handle "from my location" style queries.
     String? nearMeStart;
@@ -339,8 +355,9 @@ class _AssistantPageState extends State<AssistantPage> {
     String end, {
     List<String> notes = const [],
   }) async {
+    final combined = await _combinedLists(state);
     if (_memStartStop == null || _memStartStop!.nameMm != start) {
-      final choices = _distinctStopsForName(state.stops, start);
+      final choices = _distinctStopsForName(combined.stops, start);
       if (choices.length > 1) {
         _pendingStartName = start;
         _pendingEndName = end;
@@ -354,7 +371,7 @@ class _AssistantPageState extends State<AssistantPage> {
       }
     }
     if (_memEndStop == null || _memEndStop!.nameMm != end) {
-      final choices = _distinctStopsForName(state.stops, end);
+      final choices = _distinctStopsForName(combined.stops, end);
       if (choices.length > 1) {
         _pendingStartName = start;
         _pendingEndName = end;
@@ -413,11 +430,19 @@ class _AssistantPageState extends State<AssistantPage> {
       );
     }
 
+    final combined = await _combinedLists(state);
     final List<SearchResult> found = directResults.isNotEmpty
         ? directResults
         // 2) Fall back to the BFS planner for transfer routes (on a
         // background isolate so the chat UI never freezes mid-search).
-        : await performBFSAsync(start, end, state.routes, state.stops);
+        // The planner runs over the combined bus + train lists, so a
+        // bus→train or train→bus plan can be found.
+        : await performBFSAsync(
+            start,
+            end,
+            combined.routes,
+            combined.stops,
+          );
 
     if (found.isNotEmpty) {
       final directCount = found.where((r) => r.transferCount == 0).length;
@@ -428,7 +453,9 @@ class _AssistantPageState extends State<AssistantPage> {
         ...notes,
         '$start မှ $end သို့ စီးရမည့် လမ်းကြောင်း ${found.length} ခု တွေ့ပါတယ်။',
         if (best.transferCount == 0)
-          'အကောင်းဆုံး: YBS ${best.steps.first.route.id} တိုက်ရိုက်စီးနိုင်ပါတယ်။'
+          best.steps.first.isTrain
+              ? 'အကောင်းဆုံး: ရထား ${trainRouteTitle(best.steps.first.route)} တိုက်ရိုက်စီးနိုင်ပါတယ်။'
+              : 'အကောင်းဆုံး: YBS ${best.steps.first.route.id} တိုက်ရိုက်စီးနိုင်ပါတယ်။'
         else
           'အကောင်းဆုံးလမ်းကြောင်းမှာ ${best.transferCount} ကြိမ် ကားပြောင်းစီးရပါမယ်။',
         if (best.totalDistance > 0)
@@ -479,7 +506,13 @@ class _AssistantPageState extends State<AssistantPage> {
     required List<SearchResult> directResults,
     List<String> notes = const [],
   }) async {
-    final bfs = await performBFSAsync(start, end, state.routes, state.stops);
+    final combined = await _combinedLists(state);
+    final bfs = await performBFSAsync(
+      start,
+      end,
+      combined.routes,
+      combined.stops,
+    );
     final alternatives = buildAlternativePlans([
       ...directResults,
       ...bfs,
@@ -531,7 +564,7 @@ class _AssistantPageState extends State<AssistantPage> {
       ...notes,
       intentNote,
       '$start မှ $end သို့',
-      'စီးရမည့် လိုင်း: ${chosen.steps.map((s) => 'YBS ${s.route.id}').join(' → ')}',
+      'စီးရမည့် လိုင်း: ${chosen.steps.map((s) => s.isTrain ? 'ရထား ${trainRouteTitle(s.route)}' : 'YBS ${s.route.id}').join(' → ')}',
       if (chosen.transferCount == 0)
         'တိုက်ရိုက် စီးနိုင်ပါတယ်။'
       else
@@ -959,7 +992,9 @@ class _AssistantPageState extends State<AssistantPage> {
                                   borderRadius: BorderRadius.circular(4),
                                 ),
                                 child: Text(
-                                  'YBS ${res.steps[i].route.id}',
+                                  res.steps[i].isTrain
+                                      ? 'ရထား ${trainRouteTitle(res.steps[i].route)}'
+                                      : 'YBS ${res.steps[i].route.id}',
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 10,
@@ -1089,7 +1124,13 @@ class _AssistantPageState extends State<AssistantPage> {
   Widget _planCard(SearchResult plan) {
     final minutes = estimateTravelMinutes(plan);
     final stops = planStopCount(plan.steps);
-    final lines = plan.steps.map((s) => 'YBS ${s.route.id}').join(' → ');
+    final lines = plan.steps
+        .map(
+          (s) => s.isTrain
+              ? 'ရထား ${trainRouteTitle(s.route)}'
+              : 'YBS ${s.route.id}',
+        )
+        .join(' → ');
     return GestureDetector(
       onTap: () => Nav.openRoutePlan(context, plan.steps),
       child: Container(
@@ -1166,7 +1207,9 @@ class _AssistantPageState extends State<AssistantPage> {
               size: 12,
               color: AppColors.slate400,
             ),
-            text: '${step.fromStop} မှာ ကားပြောင်းစီးပါ',
+            text: step.isTrain
+              ? '${step.fromStop} ဘူတာမှာ ရထား ${trainRouteTitle(step.route)} ကို ပြောင်းစီးပါ'
+              : '${step.fromStop} မှာ ကားပြောင်းစီးပါ',
           ),
         );
       }
@@ -1181,7 +1224,9 @@ class _AssistantPageState extends State<AssistantPage> {
               border: Border.all(color: Colors.white, width: 1.5),
             ),
           ),
-          text: 'YBS ${step.route.id}: ${step.fromStop} → ${step.toStop}',
+          text: step.isTrain
+              ? 'ရထား ${trainRouteTitle(step.route)}: ${step.fromStop} → ${step.toStop}'
+              : 'YBS ${step.route.id}: ${step.fromStop} → ${step.toStop}',
           bold: true,
         ),
       );
