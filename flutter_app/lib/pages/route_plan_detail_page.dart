@@ -9,6 +9,7 @@ import 'package:provider/provider.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../config.dart';
+import '../data/combined_routes.dart';
 import '../data/route_finder.dart';
 import '../models.dart';
 import '../services/location_service.dart';
@@ -256,18 +257,12 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
             children: [
               const Icon(Icons.directions_bus, color: AppColors.emeraldDark),
               const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  strings.tripInProgress,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.emeraldDark,
-                  ),
+              Text(
+                strings.tripInProgress,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.emeraldDark,
                 ),
-              ),
-              OutlinedButton(
-                onPressed: _endTrip,
-                child: Text(strings.endTrip),
               ),
             ],
           ),
@@ -281,6 +276,14 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
             style: const TextStyle(
               fontSize: 12,
               color: AppColors.slate600,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: OutlinedButton(
+              onPressed: _endTrip,
+              child: Text(strings.endTrip),
             ),
           ),
         ],
@@ -397,6 +400,8 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     final sub = detailed.sublist(leg.$1, leg.$2 + 1);
     var nextIndex = sub.indexWhere((s) => s.nameMm == next.nameMm);
     if (nextIndex < 0) return;
+    // Stops on a train leg are stations (ဘူတာ), not bus stops (မှတ်တိုင်).
+    final stopWord = active.isTrain ? 'ဘူတာ' : 'မှတ်တိုင်';
     final queue = sub
         .skip(nextIndex)
         .map(
@@ -405,8 +410,8 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
             'lat': stop.lat,
             'lng': stop.lng,
             'detail': stop.nameMm == active.toStop
-                ? 'သင်ဆင်းရမည့်မှတ်တိုင် ရောက်ခါနီးပါပြီ'
-                : 'နောက်မှတ်တိုင် ရောက်ခါနီးပါပြီ',
+                ? 'သင်ဆင်းရမည့်$stopWord ရောက်ခါနီးပါပြီ'
+                : 'နောက်$stopWord ရောက်ခါနီးပါပြီ',
           },
         )
         .toList();
@@ -419,6 +424,8 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     final progress = _progressForActive();
     if (progress == null) return;
     _syncBackgroundAlert(progress.next);
+    // Stops on a train leg are stations (ဘူတာ), not bus stops (မှတ်တိုင်).
+    final stopWord = steps[_activeStep].isTrain ? 'ဘူတာ' : 'မှတ်တိုင်';
 
     final next = progress.next;
     if (next != null) {
@@ -428,8 +435,8 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
         _alerted.add(key);
         final msg =
             _activeStep == steps.length - 1 && next.nameMm == steps.last.toStop
-            ? 'သင်ဆင်းရမည့်မှတ်တိုင် ${next.nameMm} ရောက်ခါနီးပါပြီ'
-            : 'နောက်ရောက်မည့်မှတ်တိုင် ${next.nameMm} ပါ';
+            ? 'သင်ဆင်းရမည့်$stopWord ${next.nameMm} ရောက်ခါနီးပါပြီ'
+            : 'နောက်ရောက်မည့်$stopWord ${next.nameMm} ပါ';
         if (mounted) setState(() => _arrivalMessage = msg);
         NotifyService.instance.triggerArrival(msg);
       }
@@ -439,7 +446,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     if (arrivedKey != _prevStopKey && progress.currentDistance <= 0.12) {
       _prevStopKey = arrivedKey;
       final msg =
-          '${progress.current.nameMm} မှတ်တိုင် ရောက်ပါပြီ။ နောက်ရောက်မည့်မှတ်တိုင်က ${progress.next?.nameMm ?? 'မရှိတော့ပါ'} ပါ';
+          '${progress.current.nameMm} $stopWord ရောက်ပါပြီ။ နောက်ရောက်မည့်${stopWord}က ${progress.next?.nameMm ?? 'မရှိတော့ပါ'} ပါ';
       if (mounted) setState(() => _arrivalMessage = msg);
       NotifyService.instance.triggerArrival(msg);
       if (progress.next == null) {
@@ -889,8 +896,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
       totalDistance: calculatePathDistance(steps, const []),
     );
     final distance = estimatePlanDistanceKm(steps);
+    final hasTrain = steps.any((s) => s.isTrain);
     final lines = <String>[
-      'YBS လမ်းကြောင်းအစီအစဉ်',
+      hasTrain ? 'YBS + ရထား လမ်းကြောင်းအစီအစဉ်' : 'YBS လမ်းကြောင်းအစီအစဉ်',
       '${steps.first.fromStop} မှ ${steps.last.toStop} သို့',
       'ခန့်မှန်းကြာချိန် ${estimateTravelMinutes(result)} မိနစ်ခန့်'
           '${distance > 0 ? ' • အကွာအဝေး ${distance.toStringAsFixed(1)} km' : ''}'
@@ -905,8 +913,11 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
         );
       }
       lines.add(
-        '${i + 1}) YBS ${st.route.id}: ${_stopLabel(_stopsByName[st.fromStop], st.fromStop)} မှ '
-        '${_stopLabel(_stopsByName[st.toStop], st.toStop)} အထိ စီးပါ',
+        st.isTrain
+            ? '${i + 1}) ရထား ${trainRouteTitle(st.route)}: ${_stopLabel(_stopsByName[st.fromStop], st.fromStop)} မှ '
+                '${_stopLabel(_stopsByName[st.toStop], st.toStop)} အထိ စီးပါ'
+            : '${i + 1}) YBS ${st.route.id}: ${_stopLabel(_stopsByName[st.fromStop], st.fromStop)} မှ '
+                '${_stopLabel(_stopsByName[st.toStop], st.toStop)} အထိ စီးပါ',
       );
     }
     return lines.join('\n');
@@ -984,6 +995,8 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     if (progress == null) return const SizedBox.shrink();
     final destination = steps[_activeStep].toStop;
     final nearDestination = progress.next?.nameMm == destination;
+    // Stops on a train leg are stations (ဘူတာ), not bus stops (မှတ်တိုင်).
+    final stopWord = steps[_activeStep].isTrain ? 'ဘူတာ' : 'မှတ်တိုင်';
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       color: nearDestination ? AppColors.amberLight : AppColors.brandLight,
@@ -1002,16 +1015,16 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
             ),
             const SizedBox(height: 3),
             Text(
-              '${progress.current.nameMm} မှတ်တိုင် ရောက်ပါပြီ',
+              '${progress.current.nameMm} $stopWord ရောက်ပါပြီ',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 8),
             Text(
               progress.next == null
-                  ? 'ဒီလမ်းကြောင်း၏ နောက်ဆုံးမှတ်တိုင် ဖြစ်ပါသည်'
+                  ? 'ဒီလမ်းကြောင်း၏ နောက်ဆုံး$stopWord ဖြစ်ပါသည်'
                   : nearDestination
-                  ? 'သင်ဆင်းရမည့်မှတ်တိုင် ${progress.next!.nameMm} ရောက်ခါနီးပါပြီ'
-                  : 'နောက်ရောက်မည့်မှတ်တိုင်: ${progress.next!.nameMm}',
+                  ? 'သင်ဆင်းရမည့်$stopWord ${progress.next!.nameMm} ရောက်ခါနီးပါပြီ'
+                  : 'နောက်ရောက်မည့်$stopWord: ${progress.next!.nameMm}',
               style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ],
@@ -1149,6 +1162,13 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     final isLastStep = idx == steps.length - 1;
     final fromLabel = _stopLabel(fromStop, st.fromStop);
     final toLabel = _stopLabel(toStop, st.toStop);
+    // Transfer instruction: station names already end in ဘူတာ (e.g.
+    // ရန်ကုန်ဘူတာကြီး), so a train boarding never gets the မှတ်တိုင်
+    // wording a bus stop gets, and the line is named ရထား <title>
+    // instead of YBS <id>.
+    final transferText = st.isTrain
+        ? '${st.hasWalkLeg ? (st.walkFromStop ?? st.fromStop) : st.fromStop} ဘူတာမှာ ဆင်းပြီး ရထား ${trainRouteTitle(st.route)} ကို ပြောင်းစီးပါ'
+        : '${st.hasWalkLeg ? (st.walkFromStop ?? st.fromStop) : st.fromStop}${!st.hasWalkLeg && fromStop != null && _stopSubtitle(fromStop).isNotEmpty ? ' (${_stopSubtitle(fromStop)})' : ''} မှတ်တိုင်မှာ ဆင်းပြီး YBS ${st.route.id} ကို ပြောင်းစီးပါ';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -1201,12 +1221,23 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
           Row(
             children: [
               RouteBadge(
-                routeId: st.route.id,
+                // Train legs show the short title (ဇ-၂), never the raw
+                // synthetic id (train:za-2).
+                routeId: st.isTrain
+                    ? trainRouteTitle(st.route)
+                    : st.route.id,
                 color: st.route.color,
                 small: true,
               ),
               const SizedBox(width: 8),
-              if (st.route.lineName != null)
+              if (st.isTrain)
+                Pill(
+                  'ရထား',
+                  bg: st.route.color.withValues(alpha: 0.15),
+                  fg: st.route.color,
+                  icon: Icons.train_rounded,
+                )
+              else if (st.route.lineName != null)
                 Text(
                   '(${st.route.lineName})',
                   style: const TextStyle(
@@ -1254,7 +1285,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '${st.hasWalkLeg ? (st.walkFromStop ?? st.fromStop) : st.fromStop}${!st.hasWalkLeg && fromStop != null && _stopSubtitle(fromStop).isNotEmpty ? ' (${_stopSubtitle(fromStop)})' : ''} မှတ်တိုင်မှာ ဆင်းပြီး YBS ${st.route.id} ကို ပြောင်းစီးပါ',
+                      transferText,
                       style: const TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
@@ -1287,6 +1318,8 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
                     Text(
                       isLastStep
                           ? 'မိမိစီးရမည့်နေရာ (သင့်တည်နေရာ)'
+                          : st.isTrain
+                          ? 'စီးရမည့်ဘူတာ'
                           : 'စီးရမည့်မှတ်တိုင်',
                       style: const TextStyle(
                         fontSize: 11,
