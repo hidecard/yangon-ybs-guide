@@ -113,12 +113,6 @@ class _TransportModeChooserState extends State<TransportModeChooser> {
                       style: const TextStyle(color: AppColors.rose),
                     ),
                   ],
-                  const SizedBox(height: 20),
-                  const Text(
-                    'Bus အပိုင်းသည် မူရင်းအတိုင်း ဆက်လက်အလုပ်လုပ်ပါမည်။',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.slate500, fontSize: 12),
-                  ),
                 ],
               ),
             ),
