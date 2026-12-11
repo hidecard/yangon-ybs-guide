@@ -11,7 +11,11 @@ import '../util/app_log.dart' show logError;
 /// before calling this.
 Future<void> showTripOverlay() async {
   await FlutterOverlayWindow.showOverlay(
-    height: 190,
+    // The plugin's initial window treats `height` as raw PIXELS, so pass
+    // enough pixels for ~118dp on a high-density screen; a dp-sized value
+    // here clips the progress line. resizeOverlay below converts from dp
+    // and trims the window to the exact height.
+    height: 340,
     width: WindowSize.matchParent,
     alignment: OverlayAlignment.topCenter,
     flag: OverlayFlag.defaultFlag,
@@ -20,15 +24,22 @@ Future<void> showTripOverlay() async {
     enableDrag: true,
     positionGravity: PositionGravity.auto,
   );
-  // The plugin's initial window treats `height` as raw pixels while
-  // resizeOverlay converts from dp — the first show is therefore far too
-  // short on high-density screens and clips the progress line. Resize to
-  // the intended dp height right after showing.
-  try {
-    await FlutterOverlayWindow.resizeOverlay(WindowSize.matchParent, 118, true);
-  } catch (e, st) {
-    logError('showTripOverlay.resize', e, st);
-  }
+  // Resize to the intended dp height once the overlay service is up —
+  // calling resizeOverlay immediately after showOverlay can race the
+  // service start and be silently dropped.
+  unawaited(
+    Future<void>.delayed(const Duration(milliseconds: 600), () async {
+      try {
+        await FlutterOverlayWindow.resizeOverlay(
+          WindowSize.matchParent,
+          118,
+          true,
+        );
+      } catch (e, st) {
+        logError('showTripOverlay.resize', e, st);
+      }
+    }),
+  );
 }
 
 /// Floating trip-progress overlay (flutter_overlay_window entry point:
