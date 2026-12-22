@@ -139,6 +139,34 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
 
   Future<void> _startTrip() async {
     final strings = context.read<AppState>().strings;
+    // GPS off: take the user straight to the system location settings to
+    // turn it on (Android does not allow toggling GPS from inside an app).
+    if (!await LocationService.instance.isServiceEnabled()) {
+      if (!mounted) return;
+      final open = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('GPS ပိတ်ထားပါတယ်'),
+          content: const Text(
+            'ခရီးစဖို့ GPS လိုပါတယ်။ Settings မှာ Location ကို ဖွင့်ပြီး ပြန်လာပါ။',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('မဖွင့်တော့ပါ'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('GPS ဖွင့်ရန်'),
+            ),
+          ],
+        ),
+      );
+      if (open == true) {
+        await LocationService.instance.openLocationSettings();
+      }
+      return;
+    }
     if (!await LocationService.instance.ensurePermission()) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -158,6 +186,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
       return;
     }
     await startTripTracking(tripStops, destinationName: steps.last.toStop);
+    // Live position on this page too (map marker + walking distance),
+    // started automatically with the trip.
+    await _startWatch();
     await _loadTripState();
     if (!mounted) return;
     context.read<AppState>().bumpTripCounter();
@@ -1107,7 +1138,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
           const SizedBox(height: 4),
           if (distanceMeters == null)
             const Text(
-              'လမ်းလျှောက်အကွာအဝေးတွက်ရန် GPS ဖွင့်ပါ',
+              'ခရီးစရင် လမ်းလျှောက်အကွာအဝေး ပြပါမည်',
               style: TextStyle(fontSize: 12, color: AppColors.slate500),
             )
           else
@@ -1115,25 +1146,20 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
               'ခန့်မှန်း $walkingDistanceLabel • လမ်းလျှောက်ချိန် $walkingMinutes မိနစ်',
               style: const TextStyle(fontSize: 12, color: AppColors.slate600),
             ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: origin == null
-                      ? (idx == 0 ? _startWatch : null)
-                      : () => _openWalkingDirections(origin, target),
-                  icon: Icon(
-                    origin == null ? Icons.my_location : Icons.navigation,
-                    size: 16,
-                  ),
-                  label: Text(
-                    origin == null ? 'GPS ဖွင့်ရန်' : 'လမ်းညွှန်စမည်',
+          if (origin != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _openWalkingDirections(origin, target),
+                    icon: const Icon(Icons.navigation, size: 16),
+                    label: const Text('လမ်းညွှန်စမည်'),
                   ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
+          ],
         ],
       ),
     );
