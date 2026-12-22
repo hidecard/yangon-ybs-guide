@@ -42,7 +42,6 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
   int _activeStep = 0;
   bool _arrivalEnabled = false;
   int _arrivalDistanceMeters = 200;
-  String? _arrivalMessage;
   final Set<String> _alerted = {};
   String _prevStopKey = '';
   String _backgroundAlertKey = '';
@@ -297,18 +296,22 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            [
-              '${strings.nextStop}: $nextStop',
-              strings.stopsRemaining(remaining),
-              if (distanceLabel.isNotEmpty) distanceLabel,
-            ].join(' • '),
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppColors.slate600,
+          // When the progress card below is visible it already shows the
+          // current/next stop, so this line would only repeat it.
+          if (!(_arrivalEnabled && _livePos != null)) ...[
+            const SizedBox(height: 6),
+            Text(
+              [
+                '${strings.nextStop}: $nextStop',
+                strings.stopsRemaining(remaining),
+                if (distanceLabel.isNotEmpty) distanceLabel,
+              ].join(' • '),
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.slate600,
+              ),
             ),
-          ),
+          ],
           const SizedBox(height: 10),
           Align(
             alignment: Alignment.centerRight,
@@ -361,7 +364,6 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     if (mounted) {
       setState(() {
         _livePos = null;
-        _arrivalMessage = null;
       });
     }
   }
@@ -468,7 +470,6 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
             _activeStep == steps.length - 1 && next.nameMm == steps.last.toStop
             ? 'သင်ဆင်းရမည့်$stopWord ${next.nameMm} ရောက်ခါနီးပါပြီ'
             : 'နောက်ရောက်မည့်$stopWord ${next.nameMm} ပါ';
-        if (mounted) setState(() => _arrivalMessage = msg);
         NotifyService.instance.triggerArrival(msg);
       }
     }
@@ -478,7 +479,6 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
       _prevStopKey = arrivedKey;
       final msg =
           '${progress.current.nameMm} $stopWord ရောက်ပါပြီ။ နောက်ရောက်မည့်$stopWordက ${progress.next?.nameMm ?? 'မရှိတော့ပါ'} ပါ';
-      if (mounted) setState(() => _arrivalMessage = msg);
       NotifyService.instance.triggerArrival(msg);
       if (progress.next == null) {
         stopBackgroundAlert();
@@ -750,7 +750,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
                     onTap: _toggleArrival,
                     child: Pill(
                       _arrivalEnabled
-                          ? 'ရောက်ခါနီး သတိပေးချက်: ဖွင့်'
+                          ? 'သတိပေးချက် ဖွင့်ထား'
                           : _livePos != null
                           ? '● Live GPS · သတိပေးချက် ဖွင့်ရန်'
                           : 'GPS + ရောက်ခါနီး သတိပေးချက် ဖွင့်ရန်',
@@ -794,40 +794,6 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
               children: [
                 _planSummaryCard(),
                 _tripControlCard(),
-                if (_arrivalMessage != null)
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 12),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.amberLight,
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFFDE68A)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.notifications_active,
-                          size: 18,
-                          color: AppColors.amber,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            _arrivalMessage!,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: Color(0xFF92400E),
-                            ),
-                          ),
-                        ),
-                        IconButton(
-                          onPressed: () =>
-                              setState(() => _arrivalMessage = null),
-                          icon: const Icon(Icons.close, size: 16),
-                        ),
-                      ],
-                    ),
-                  ),
                 if (_arrivalEnabled && _livePos != null) _progressCard(),
                 ...steps.asMap().entries.map((e) => _stepCard(e.key, e.value)),
 
