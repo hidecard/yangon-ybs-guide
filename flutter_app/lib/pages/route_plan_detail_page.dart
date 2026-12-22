@@ -537,12 +537,20 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     // Show each stop marker only once, even when names are duplicated along the
     // forward/backward leg.
     final markerNames = <String>{};
+    var labelIndex = 0;
     for (final s in uniqueVisible) {
       final isFrom = s.nameMm == active.fromStop;
       final isTo = s.nameMm == active.toStop;
       if (markerNames.contains(s.nameMm)) continue;
       markerNames.add(s.nameMm);
       final (displayName, _) = getDisambiguatedStopDisplay(s, state.stops);
+      // Every stop name stays visible; intermediate labels alternate
+      // left/right of the route line so neighbours do not overlap.
+      final side = (isFrom || isTo)
+          ? LabelSide.above
+          : (labelIndex++).isEven
+          ? LabelSide.right
+          : LabelSide.left;
       markers.add(
         dotMarker(
           LatLng(s.lat, s.lng),
@@ -554,6 +562,8 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
           border: isFrom || isTo ? Colors.white : AppColors.primary,
           size: isFrom || isTo ? 18 : 12,
           label: displayName,
+          labelSide: side,
+          labelBold: isFrom || isTo,
         ),
       );
     }
@@ -736,32 +746,24 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
                 Positioned(
                   top: 12,
                   left: 12,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (_livePos != null)
-                        const Pill(
-                          'Live GPS Active',
-                          bg: Colors.white,
-                          fg: AppColors.emerald,
-                        ),
-                      if (_livePos != null) const SizedBox(height: 6),
-                      GestureDetector(
-                        onTap: _toggleArrival,
-                        child: Pill(
-                          _arrivalEnabled
-                              ? 'ရောက်ခါနီး သတိပေးချက်: ဖွင့်'
-                              : 'GPS + ရောက်ခါနီး သတိပေးချက် ဖွင့်ရန်',
-                          icon: _arrivalEnabled
-                              ? Icons.notifications_active
-                              : Icons.notifications_none,
-                          bg: _arrivalEnabled ? AppColors.amber : Colors.white,
-                          fg: _arrivalEnabled
-                              ? Colors.white
-                              : AppColors.slate500,
-                        ),
-                      ),
-                    ],
+                  child: GestureDetector(
+                    onTap: _toggleArrival,
+                    child: Pill(
+                      _arrivalEnabled
+                          ? 'ရောက်ခါနီး သတိပေးချက်: ဖွင့်'
+                          : _livePos != null
+                          ? '● Live GPS · သတိပေးချက် ဖွင့်ရန်'
+                          : 'GPS + ရောက်ခါနီး သတိပေးချက် ဖွင့်ရန်',
+                      icon: _arrivalEnabled
+                          ? Icons.notifications_active
+                          : Icons.notifications_none,
+                      bg: _arrivalEnabled ? AppColors.amber : Colors.white,
+                      fg: _arrivalEnabled
+                          ? Colors.white
+                          : _livePos != null
+                          ? AppColors.emeraldDark
+                          : AppColors.slate500,
+                    ),
                   ),
                 ),
                 Positioned(
@@ -1186,8 +1188,10 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     final fromStop = _stopsByName[st.fromStop];
     final toStop = _stopsByName[st.toStop];
     final isLastStep = idx == steps.length - 1;
-    final fromLabel = _stopLabel(fromStop, st.fromStop);
-    final toLabel = _stopLabel(toStop, st.toStop);
+    // Plain stop names here; road · township shows once as the subtitle
+    // below instead of being repeated inside the label.
+    final fromLabel = st.fromStop;
+    final toLabel = st.toStop;
     // Transfer instruction: station names already end in ဘူတာ (e.g.
     // ရန်ကုန်ဘူတာကြီး), so a train boarding never gets the မှတ်တိုင်
     // wording a bus stop gets, and the line is named ရထား <title>
@@ -1265,7 +1269,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
                 )
               else if (st.route.lineName != null)
                 Text(
-                  '(${st.route.lineName})',
+                  st.route.lineName!,
                   style: const TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
@@ -1517,7 +1521,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
           for (int i = 0; i < between.length; i++) ...[
             _stopTimelineTile(
               stop: between[i],
-              index: fromIdx + i + 2,
+              index: i + 1,
               last: i == between.length - 1,
               active: between[i].nameMm == nextName,
               arrived: between[i].nameMm == currentName,
