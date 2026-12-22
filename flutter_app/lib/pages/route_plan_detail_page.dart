@@ -185,8 +185,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
       return;
     }
     await startTripTracking(tripStops, destinationName: steps.last.toStop);
-    // Live position on this page too (map marker + walking distance),
-    // started automatically with the trip.
+    // One tap starts everything together: trip tracking, live map
+    // position, and the arrival alert (no separate alert toggle step).
+    if (mounted) setState(() => _arrivalEnabled = true);
     await _startWatch();
     await _loadTripState();
     if (!mounted) return;
@@ -198,6 +199,10 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
   }
 
   Future<void> _endTrip() async {
+    // Stopping the trip stops everything together: tracking, the arrival
+    // alert, and the live GPS watch on this page.
+    if (mounted) setState(() => _arrivalEnabled = false);
+    await _stopWatch();
     await stopTripTracking();
     await _loadTripState();
     if (!mounted) return;
