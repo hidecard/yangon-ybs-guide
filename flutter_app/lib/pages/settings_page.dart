@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -78,9 +81,16 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       const Color(0xFFF59E0B),
-      "What's New in V3.3.5",
+      "What's New in V3.5.0",
       'ဗားရှင်းသစ် အချက်အလက်များ',
       const _WhatsNewSection(),
+    ),
+    _Section(
+      Icons.star_rate_rounded,
+      AppColors.amber,
+      'Rate ပေးရန်',
+      'Play Store မှာ ကြယ်ပေးပြီး အားပေးပါ',
+      const _RatingSection(),
     ),
     _Section(
       Icons.favorite,
@@ -645,6 +655,7 @@ class _ArrivalAlertPreferencesSectionState
   bool _batterySaver = false;
   int _pollSeconds = LocalStore.defaultPollSeconds;
   bool _overlayEnabled = false;
+  bool _voiceEnabled = true;
   bool _loading = true;
 
   @override
@@ -661,6 +672,7 @@ class _ArrivalAlertPreferencesSectionState
       store.arrivalBatterySaver(),
       store.arrivalPollSeconds(),
       store.overlayEnabled(),
+      store.voiceAnnouncementsEnabled(),
     ]);
     if (!mounted) return;
     setState(() {
@@ -669,6 +681,7 @@ class _ArrivalAlertPreferencesSectionState
       _batterySaver = values[2] as bool;
       _pollSeconds = values[3] as int;
       _overlayEnabled = values[4] as bool;
+      _voiceEnabled = values[5] as bool;
       _loading = false;
     });
   }
@@ -676,6 +689,11 @@ class _ArrivalAlertPreferencesSectionState
   Future<void> _setPollSeconds(int seconds) async {
     setState(() => _pollSeconds = seconds);
     await LocalStore.instance.setArrivalPollSeconds(seconds);
+  }
+
+  Future<void> _setVoiceEnabled(bool value) async {
+    setState(() => _voiceEnabled = value);
+    await LocalStore.instance.setVoiceAnnouncementsEnabled(value);
   }
 
   Future<void> _setOverlayEnabled(bool value) async {
@@ -787,6 +805,30 @@ class _ArrivalAlertPreferencesSectionState
                 ),
                 subtitle: const Text(
                   'GPS စစ်ဆေးမှု ကြားကာလကို ၃ ဆ ပိုရှည်စေမည်',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+            Material(
+              color: Colors.transparent,
+              child: SwitchListTile.adaptive(
+                contentPadding: EdgeInsets.zero,
+                value: _voiceEnabled,
+                onChanged: _loading ? null : _setVoiceEnabled,
+                secondary: Icon(
+                  _voiceEnabled
+                      ? Icons.record_voice_over
+                      : Icons.voice_over_off,
+                  color: _voiceEnabled
+                      ? AppColors.emerald
+                      : AppColors.slate500,
+                ),
+                title: const Text(
+                  'အသံဖြင့် ကြေညာချက်',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: const Text(
+                  'မှတ်တိုင်ရောက်ပြီ၊ နီးပြီ၊ ဆင်းရမည့်မှတ်တိုင် ရောက်ခါနီးပြီ စသည်တို့ကို မြန်မာအသံဖြင့် ကြေညာမည်',
                   style: TextStyle(fontSize: 12),
                 ),
               ),
@@ -1113,6 +1155,16 @@ class _AboutSection extends StatelessWidget {
             const SizedBox(height: 16),
             _kv('App Name', 'YBS AI'),
             _kv('Version', AppConfig.appVersion),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () => _checkForUpdate(context),
+                icon: const Icon(Icons.system_update, size: 18),
+                label: const Text('Version အသစ် စစ်ရန်'),
+              ),
+            ),
+            const SizedBox(height: 6),
             _kv('Platform', 'Flutter (Android / iOS / Web)'),
             _kv('Developer', 'Arkar Yan'),
             _kv('Contact', 'info@arkaryan.net'),
@@ -1241,53 +1293,87 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               const Color(0xFFF59E0B),
-              "What's New in V3.3.5",
+              "What's New in V3.5.0",
               'ဗားရှင်းသစ် အချက်အလက်များ',
             ),
             const SizedBox(height: 16),
             _feature(
-              'AI-Powered Assistant',
-              'လမ်းကြောင်းများကို မြန်မာလို မေးမြန်းနိုင်ခြင်း။',
+              'UI/UX သန့်ရှင်း',
+              'Screen အားလုံးမှာ card၊ စာလုံးအရွယ်၊ အရောင် စံနှုန်း တစ်ခုတည်း ဖြစ်သွားပါပြီ။',
             ),
             _feature(
-              'Advanced Route Finding',
-              'အမြန်ဆုံးနှင့် အဆင်ပြေဆုံး လမ်းကြောင်းများကို ရှာဖွေပေးခြင်း။',
+              'မှတ်တိုင်နာမည် ပြင်ချက် ၁၆၄ ခု',
+              'yangonbusroute.com က နာမည်ပုံစံ အမှန်တွေနဲ့ ပြင်ထားပါတယ် (မှတ်တိုင် ၁,၉၉၆ နေရာ)။',
             ),
             _feature(
-              'Live Bus Location',
-              'ကားများ၏ အချိန်နှင့်အလိုက် နေရာများကို မြေပုံတွင် ကြည့်ရှုနိုင်ခြင်း။',
+              'ခရီးစပါ — အကုန် Auto',
+              'ခရီးစပါ နှိပ်ရင် GPS၊ မြေပုံ location၊ သတိပေးချက် အကုန် auto ပွင့်ပြီး ရပ်ရင် အကုန် auto ရပ်ပါမယ်။',
             ),
             _feature(
-              'Offline Maps',
-              'Internet မရှိသည့်တိုင် လမ်းကြောင်းများနှင့် မှတ်တိုင်များကို အသုံးပြုနိုင်ခြင်း။',
+              'မြန်မာအသံ ကြေညာချက်',
+              'မှတ်တိုင်ရောက်ပြီ၊ နီးပြီ၊ ဆင်းရမည့်မှတ်တိုင် ရောက်ခါနီးပြီ စသည်တို့ကို အသံဖြင့် ကြေညာပါမယ်။ Settings မှာ ပိတ်လို့ ရပါတယ်။',
             ),
             _feature(
-              'Stop-to-Stop Navigation',
-              'မှတ်တိုင်မှ မှတ်တိုင်သို့ အဆင့်ဆင့် လမ်းကြောင်းပြနိုင်ခြင်း။',
+              'Bus + Train လမ်းကြောင်း',
+              'ကား+ရထား ပေါင်းရှာလို့ ရပါတယ်။',
             ),
             _feature(
-              'Smart Notifications',
-              'Arrival Alert ဖွင့်ထားချိန်တွင်သာ မှတ်တိုင်အနီးရောက်သတိပေးချက် ရောက်ရှိစေခြင်း။',
+              'Trip Mode + Floating Bar',
+              'ခရီးသွားနေတုန်း နောက်မှတ်တိုင်နဲ့ ကျန်အကွာအဝေး ပြပေးပါတယ်။',
             ),
             _feature(
-              'Better Search & Empty States',
-              'Space ထည့်ရေးထားသော stop name၊ စာလုံးမှားရေးထားသော query နှင့် ရှာမတွေ့သည့်အခြေအနေများကို ပိုမိုကောင်းမွန်စွာ ကိုင်တွယ်ပေးခြင်း။',
+              'English UI',
+              'Settings မှာ မြန်မာ / English ပြောင်းလို့ ရပါတယ်။',
             ),
-            _feature(
-              'Light Theme Contrast',
-              'အရင် Light mode ပုံစံအတိုင်း စာသားနှင့် button contrast ကို ပိုမိုရှင်းလင်းအောင် ပြင်ဆင်ခြင်း။',
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------- Rating ----------------
+class _RatingSection extends StatelessWidget {
+  const _RatingSection();
+  @override
+  Widget build(BuildContext context) {
+    return SettingsSectionPage(
+      title: 'Rate ပေးရန်',
+      child: _card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _cardHeader(
+              Icons.star_rate_rounded,
+              AppColors.amber,
+              'App ကို Rate ပေးပါ',
+              'သင့်အားပေးမှုက app ကို ဆက်ဖွံ့ဖြိုးဖို့ ကူညီပါတယ်',
             ),
-            _feature(
-              'Privacy Clarity',
-              'ဖုန်းထဲသိမ်းထားသော data၊ location အသုံးပြုပုံနှင့် API data flow ကို ရှင်းလင်းဖော်ပြခြင်း။',
+            const SizedBox(height: 16),
+            const Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.star, color: AppColors.amber, size: 36),
+                Icon(Icons.star, color: AppColors.amber, size: 36),
+                Icon(Icons.star, color: AppColors.amber, size: 36),
+                Icon(Icons.star, color: AppColors.amber, size: 36),
+                Icon(Icons.star, color: AppColors.amber, size: 36),
+              ],
             ),
-            _feature(
-              'Bus Updates Feed',
-              'လိုင်းအလိုက် ကားသွားလာချိန်နှင့် အခြေအနေများကို တင်ပြခြင်း။',
-            ),
-            _feature(
-              'Cross-platform Web Fix',
-              'Flutter web တွင် route data ကို ပုံမှန်ဖတ်ရှုနိုင်ပြီး blank screen မဖြစ်တော့ပါ။',
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(backgroundColor: AppColors.amber),
+                onPressed: () => launchUrl(
+                  Uri.parse(
+                    'https://play.google.com/store/apps/details?id=net.arkaryan.ybs_ai',
+                  ),
+                  mode: LaunchMode.externalApplication,
+                ),
+                icon: const Icon(Icons.star_rate_rounded),
+                label: const Text('Play Store မှာ Rate ပေးမည်'),
+              ),
             ),
           ],
         ),
@@ -1431,4 +1517,97 @@ class _DonationSection extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// Checks GitHub for the newest release and compares it with the running
+/// version. Needs internet; failures are reported plainly.
+Future<void> _checkForUpdate(BuildContext context) async {
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.showSnackBar(
+    const SnackBar(content: Text('Version အသစ် စစ်နေပါတယ်...')),
+  );
+  try {
+    final response = await http
+        .get(
+          Uri.parse(
+            'https://api.github.com/repos/hidecard/yangon-ybs-guide/releases/latest',
+          ),
+          headers: {'Accept': 'application/vnd.github+json'},
+        )
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode != 200) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Version စစ်မရပါ — internet စစ်ပြီး ထပ်ကြိုးစားပါ။'),
+        ),
+      );
+      return;
+    }
+    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final tag = (data['tag_name'] as String? ?? '').replaceFirst('v', '');
+    final url = data['html_url'] as String? ?? '';
+    if (tag.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Version အချက်အလက် မရပါ။')),
+      );
+      return;
+    }
+    if (_isNewerVersion(tag, AppConfig.appVersion)) {
+      if (!context.mounted) return;
+      final open = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Version အသစ် ရှိပါတယ်'),
+          content: Text(
+            'လက်ရှိ version ${AppConfig.appVersion} ဖြစ်ပြီး '
+            'version $tag အသစ် ထွက်ထားပါတယ်။',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('နောက်မှ'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Update လုပ်ရန်'),
+            ),
+          ],
+        ),
+      );
+      if (open == true && url.isNotEmpty) {
+        await launchUrl(
+          Uri.parse(url),
+          mode: LaunchMode.externalApplication,
+        );
+      }
+    } else {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'နောက်ဆုံး version ${AppConfig.appVersion} ကို သုံးနေပါတယ်။',
+          ),
+        ),
+      );
+    }
+  } catch (_) {
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Version စစ်မရပါ — internet စစ်ပြီး ထပ်ကြိုးစားပါ။'),
+      ),
+    );
+  }
+}
+
+bool _isNewerVersion(String latest, String current) {
+  List<int> parts(String v) =>
+      v.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+  final a = parts(latest);
+  final b = parts(current);
+  for (var i = 0; i < a.length || i < b.length; i++) {
+    final x = i < a.length ? a[i] : 0;
+    final y = i < b.length ? b[i] : 0;
+    if (x != y) return x > y;
+  }
+  return false;
 }

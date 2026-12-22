@@ -474,7 +474,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
         final msg =
             _activeStep == steps.length - 1 && next.nameMm == steps.last.toStop
             ? 'သင်ဆင်းရမည့်$stopWord ${next.nameMm} ရောက်ခါနီးပါပြီ'
-            : 'နောက်ရောက်မည့်$stopWord ${next.nameMm} ပါ';
+            : '${next.nameMm} $stopWord နီးပါပြီ';
         NotifyService.instance.triggerArrival(msg);
       }
     }
