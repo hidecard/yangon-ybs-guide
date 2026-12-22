@@ -584,12 +584,15 @@ class _NotifSetupSection extends StatelessWidget {
               child: OutlinedButton.icon(
                 onPressed: () async {
                   await NotifyService.instance.requestPermission();
-                  await NotifyService.instance.speakTest();
+                  final available =
+                      await NotifyService.instance.speakTest();
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
+                      SnackBar(
                         content: Text(
-                          'TTS စမ်းသပ်စာသားကို ဖွင့်ပြီးပါပြီ။ အသံမထွက်ပါက ဖုန်း TTS settings တွင် Myanmar/Burmese voice ကို ထည့်ပါ။',
+                          available
+                              ? 'မြန်မာအသံ တွေ့ပါတယ် — စမ်းသပ်အသံ ဖွင့်ပြီးပါပြီ။'
+                              : 'ဒီဖုန်းမှာ မြန်မာအသံ (Myanmar voice) မရှိသေးပါ။ ဖုန်း Settings → Text-to-speech မှာ Myanmar/Burmese voice ကို download လုပ်ပါ။',
                         ),
                       ),
                     );
