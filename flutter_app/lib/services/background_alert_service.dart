@@ -12,6 +12,7 @@ import 'package:vibration/vibration.dart';
 
 import '../util/app_log.dart' show logError, notificationIdFor;
 import 'local_store.dart';
+import 'notify_service.dart' show setupBurmeseTts;
 
 /// Vibration pattern used for the arrival alert (ms): vibrate, pause, repeat.
 const _vibratePattern = [0, 400, 150, 400, 150, 400, 150, 400];
@@ -92,12 +93,7 @@ void onStart(ServiceInstance service) async {
   } catch (e, st) {
     logError('BackgroundAlert.initNotifications', e, st);
   }
-  try {
-    await tts.setLanguage('my-MM');
-    await tts.setSpeechRate(0.9);
-  } catch (e, st) {
-    logError('BackgroundAlert.initTts', e, st);
-  }
+  await setupBurmeseTts(tts);
 
 
   Future<void> vibrateStrong() async {
