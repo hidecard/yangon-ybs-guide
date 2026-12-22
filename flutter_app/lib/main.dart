@@ -123,7 +123,7 @@ class _RootShellState extends State<RootShell> {
               padding: const EdgeInsets.all(7),
               decoration: BoxDecoration(
                 color: AppColors.primary,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: const Icon(
                 Icons.directions_bus,
@@ -150,7 +150,7 @@ class _RootShellState extends State<RootShell> {
               child: const Text(
                 AppConfig.appVersion,
                 style: TextStyle(
-                  fontSize: 10,
+                  fontSize: 11,
                   fontWeight: FontWeight.w600,
                   color: AppColors.slate400,
                 ),
@@ -231,9 +231,9 @@ class _YbsBottomNav extends StatelessWidget {
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(32),
-          boxShadow: const [
+          boxShadow: [
             BoxShadow(
-              color: Color(0x1A0F172A),
+              color: AppColors.primary.withValues(alpha: 0.1),
               blurRadius: 18,
               offset: Offset(0, 5),
             ),

@@ -94,4 +94,34 @@ class UI {
     color: AppColors.textMuted,
     letterSpacing: 0.2,
   );
+
+  // Corner-radius tokens: cards 16, controls (buttons/inputs) 12,
+  // small badges/chips 8, pills fully round.
+  static const double radiusCard = 16;
+  static const double radiusControl = 12;
+  static const double radiusSmall = 8;
+  static const double radiusPill = 999;
+
+  // Type scale (Burmese body copy stays at 12+ for readability).
+  static const title = TextStyle(
+    fontSize: 20,
+    fontWeight: FontWeight.w700,
+    color: AppColors.text,
+  );
+  static const heading = TextStyle(
+    fontSize: 16,
+    fontWeight: FontWeight.w700,
+    color: AppColors.text,
+  );
+  static const body = TextStyle(fontSize: 14, color: AppColors.text);
+  static const secondary = TextStyle(
+    fontSize: 13,
+    color: AppColors.slate600,
+  );
+  static const caption = TextStyle(fontSize: 12, color: AppColors.slate500);
+  static const micro = TextStyle(
+    fontSize: 11,
+    fontWeight: FontWeight.w600,
+    color: AppColors.slate500,
+  );
 }
