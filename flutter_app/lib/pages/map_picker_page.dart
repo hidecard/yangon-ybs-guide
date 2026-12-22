@@ -240,7 +240,7 @@ class _MapPickerPageState extends State<MapPickerPage> {
                               )
                             : ListView.builder(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
+                                  horizontal: 16,
                                 ),
                                 itemCount: _nearby.length,
                                 itemBuilder: (_, i) {

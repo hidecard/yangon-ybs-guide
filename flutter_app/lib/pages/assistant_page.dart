@@ -997,7 +997,7 @@ class _AssistantPageState extends State<AssistantPage> {
                                       : 'YBS ${res.steps[i].route.id}',
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 10,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -1015,7 +1015,7 @@ class _AssistantPageState extends State<AssistantPage> {
                         Text(
                           '${res.transferCount == 0 ? 'တိုက်ရိုက်' : '${res.transferCount} ဆင့်ပြောင်း'} • ${res.totalDistance.toStringAsFixed(1)} km',
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             color: AppColors.slate500,
                           ),
                         ),
@@ -1032,7 +1032,7 @@ class _AssistantPageState extends State<AssistantPage> {
                             Text(
                               'မြေပုံနှင့် အသေးစိတ်ကြည့်ရန်',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 12,
                                 color: AppColors.brandHover,
                                 fontWeight: FontWeight.w600,
                               ),

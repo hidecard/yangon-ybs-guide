@@ -63,7 +63,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
           const SizedBox(height: 2),
           Text(
             strings.savedTripsHint,
-            style: const TextStyle(fontSize: 11, color: AppColors.slate400),
+            style: const TextStyle(fontSize: 12, color: AppColors.slate400),
           ),
           const SizedBox(height: 8),
           ReorderableListView.builder(

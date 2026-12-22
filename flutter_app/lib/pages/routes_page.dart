@@ -164,7 +164,7 @@ class _RoutesPageState extends State<RoutesPage> {
                   Text(
                     '${r.stops.length} မှတ်တိုင်',
                     style: const TextStyle(
-                      fontSize: 10,
+                      fontSize: 11,
                       color: AppColors.slate400,
                       fontWeight: FontWeight.w500,
                     ),

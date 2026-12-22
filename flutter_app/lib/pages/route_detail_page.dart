@@ -257,7 +257,7 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                         Text(
                           route.operator!,
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             color: AppColors.slate400,
                           ),
                         ),
@@ -435,7 +435,7 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
         color: isNearDestination
             ? AppColors.amberLight
             : const Color(0xFFE8F8EE),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isNearDestination
               ? const Color(0xFFFCD34D)
@@ -532,7 +532,7 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                 '$badge',
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 9,
+                  fontSize: 11,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -631,7 +631,7 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                 ),
                 child: const Text(
                   'အစမှတ်တိုင်',
-                  style: TextStyle(fontSize: 10, color: AppColors.emeraldDark),
+                  style: TextStyle(fontSize: 11, color: AppColors.emeraldDark),
                 ),
               ),
             if (isLast)
@@ -644,7 +644,7 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                 ),
                 child: const Text(
                   'ဆင်းရမည့်မှတ်တိုင်',
-                  style: TextStyle(fontSize: 10, color: AppColors.rose),
+                  style: TextStyle(fontSize: 11, color: AppColors.rose),
                 ),
               ),
           ],

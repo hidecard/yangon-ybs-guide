@@ -52,7 +52,7 @@ class _StopDetailPageState extends State<StopDetailPage> {
             ),
             Text(
               stop.townshipMm,
-              style: const TextStyle(fontSize: 11, color: AppColors.slate400),
+              style: const TextStyle(fontSize: 12, color: AppColors.slate400),
             ),
           ],
         ),

@@ -520,7 +520,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
               : isTo
               ? AppColors.rose
               : Colors.white,
-          border: isFrom || isTo ? Colors.white : Colors.black,
+          border: isFrom || isTo ? Colors.white : AppColors.primary,
           size: isFrom || isTo ? 18 : 12,
           label: displayName,
         ),
@@ -665,7 +665,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
             ),
             Text(
               strings.transfersLabel(steps.length - 1),
-              style: const TextStyle(fontSize: 10, color: AppColors.slate400),
+              style: const TextStyle(fontSize: 11, color: AppColors.slate400),
             ),
           ],
         ),
@@ -1191,7 +1191,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
                 color: AppColors.brandLight,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Row(
                 children: [
@@ -1273,7 +1273,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
                 color: AppColors.amberLight,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Row(
                 children: [
@@ -1338,7 +1338,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
                       Text(
                         _stopSubtitle(fromStop),
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: AppColors.slate400,
                         ),
                       ),
@@ -1385,7 +1385,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
                       Text(
                         _stopSubtitle(toStop),
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: AppColors.slate400,
                         ),
                       ),
@@ -1529,9 +1529,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
                         : AppColors.slate300,
                     shape: BoxShape.circle,
                     boxShadow: active
-                        ? const [
+                        ? [
                             BoxShadow(
-                              color: Color(0x55F43F5E),
+                              color: AppColors.rose.withValues(alpha: 0.33),
                               blurRadius: 0,
                               spreadRadius: 5,
                             ),
@@ -1555,7 +1555,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
                       : arrived
                       ? AppColors.emeraldLight
                       : Colors.white,
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(16),
                   border: highlight
                       ? Border.all(
                           color: active ? AppColors.rose : AppColors.emerald,
@@ -1583,7 +1583,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
                       child: Text(
                         '$index',
                         style: TextStyle(
-                          fontSize: 10,
+                          fontSize: 11,
                           fontWeight: FontWeight.bold,
                           color: active ? AppColors.rose : AppColors.slate500,
                         ),

@@ -148,14 +148,14 @@ class _MenuRow extends StatelessWidget {
       hint: 'အသေးစိတ်ဖွင့်ရန် နှိပ်ပါ',
       child: Material(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: AppColors.borderLight),
             ),
             child: Row(
@@ -293,7 +293,7 @@ Widget _step(int n, String title, String desc) => Padding(
             Text(
               title,
               style: const TextStyle(
-                fontSize: 13.5,
+                fontSize: 14,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -468,7 +468,7 @@ class _DataSectionState extends State<_DataSection> {
                       child: Text(
                         'Local cache: $_cacheSize',
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 12,
                           color: AppColors.slate400,
                         ),
                       ),
@@ -885,7 +885,7 @@ class _VibrationSectionState extends State<_VibrationSection> {
             Container(
               decoration: BoxDecoration(
                 color: AppColors.bg,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(16),
               ),
               child: SwitchListTile.adaptive(
                 value: _enabled,
@@ -1393,7 +1393,7 @@ class _DonationSection extends StatelessWidget {
                   label,
                   style: const TextStyle(
                     color: AppColors.slate400,
-                    fontSize: 10,
+                    fontSize: 11,
                   ),
                 ),
                 Text(

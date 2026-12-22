@@ -587,7 +587,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                   ),
                   subtitle: Text(
                     s.includeReturnSubtitle,
-                    style: const TextStyle(fontSize: 11),
+                    style: const TextStyle(fontSize: 12),
                   ),
                 ),
               ),
@@ -628,7 +628,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                   ),
                   subtitle: const Text(
                     'ရန်ကုန်မြို့တွင်း ရထားလိုင်း ၂၃ ခု ပါဝင်မည်',
-                    style: TextStyle(fontSize: 11),
+                    style: TextStyle(fontSize: 12),
                   ),
                 ),
               ),
@@ -964,7 +964,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                             Text(
                               '${getDistance(from.lat, from.lng, to.lat, to.lng).toStringAsFixed(2)} km',
                               style: const TextStyle(
-                                fontSize: 10,
+                                fontSize: 11,
                                 color: AppColors.slate400,
                               ),
                             ),

@@ -305,11 +305,11 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: AppColors.borderLight),
-        boxShadow: const [
+        boxShadow: [
           BoxShadow(
-            color: Color(0x0A0F172A),
+            color: AppColors.primary.withValues(alpha: 0.04),
             blurRadius: 16,
             offset: Offset(0, 6),
           ),
@@ -323,14 +323,14 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
               Expanded(
                 child: InkWell(
                   onTap: _locating ? null : _locate,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(12),
                   child: Row(
                     children: [
                       Container(
                         padding: const EdgeInsets.all(9),
                         decoration: BoxDecoration(
                           color: AppColors.rose.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(11),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                         child: const Icon(
                           Icons.location_on,
@@ -356,7 +356,7 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
                             Text(
                               'ယခုနေရာအနီးရှိ မှတ်တိုင်များ',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 12,
                                 color: AppColors.slate500,
                               ),
                             ),
@@ -381,6 +381,7 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
                     horizontal: 12,
                     vertical: 6,
                   ),
+                  minimumSize: const Size(0, 44),
                   visualDensity: VisualDensity.compact,
                 ),
                 icon: _locating
@@ -475,7 +476,7 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
                               const Text(
                                 'ကားလိုင်း မတွေ့ပါ',
                                 style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 11,
                                   color: AppColors.slate400,
                                 ),
                               ),
@@ -599,7 +600,7 @@ class _RecentSearchesState extends State<_RecentSearches> {
                   Text(
                     timeAgo(item.timestamp),
                     style: const TextStyle(
-                      fontSize: 10,
+                      fontSize: 11,
                       color: AppColors.slate400,
                     ),
                   ),

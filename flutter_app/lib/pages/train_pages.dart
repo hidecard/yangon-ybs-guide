@@ -254,9 +254,9 @@ class _TrainShellState extends State<TrainShell> {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(32),
-            boxShadow: const [
+            boxShadow: [
               BoxShadow(
-                color: Color(0x1A0F172A),
+                color: AppColors.primary.withValues(alpha: 0.1),
                 blurRadius: 18,
                 offset: Offset(0, 5),
               ),
@@ -625,7 +625,7 @@ class _TrainRouteCard extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: route.color.withValues(alpha: .12),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     route.title,
@@ -785,7 +785,7 @@ class _StationMiniTile extends StatelessWidget {
         '${station.departures.length} train departures · ${station.latitude.toStringAsFixed(4)}, ${station.longitude.toStringAsFixed(4)}',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 11),
+        style: const TextStyle(fontSize: 12),
       ),
       trailing: const Icon(Icons.chevron_right, color: AppColors.emeraldDark),
     ),
@@ -896,9 +896,9 @@ class _TrainRouteDetailPageState extends State<TrainRouteDetailPage> {
                 color: AppColors.rose,
                 shape: BoxShape.circle,
                 border: Border.all(color: Colors.white, width: 3),
-                boxShadow: const [
+                boxShadow: [
                   BoxShadow(
-                    color: Color(0x66F43F5E),
+                    color: AppColors.rose.withValues(alpha: 0.4),
                     blurRadius: 2,
                     spreadRadius: 5,
                   ),
@@ -1019,7 +1019,7 @@ class _TrainRouteDetailPageState extends State<TrainRouteDetailPage> {
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: AppColors.slate100,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: const Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1073,7 +1073,7 @@ class _CurrentJourneyCard extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: active ? AppColors.roseLight : AppColors.slate100,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: color.withValues(alpha: .18)),
       ),
       child: Row(
@@ -1203,9 +1203,9 @@ class _ScheduleTile extends StatelessWidget {
                       : AppColors.slate300,
                   shape: BoxShape.circle,
                   boxShadow: active
-                      ? const [
+                      ? [
                           BoxShadow(
-                            color: Color(0x55F43F5E),
+                            color: AppColors.rose.withValues(alpha: 0.33),
                             blurRadius: 0,
                             spreadRadius: 5,
                           ),
@@ -1225,7 +1225,7 @@ class _ScheduleTile extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 color: active ? AppColors.roseLight : Colors.white,
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(16),
                 border: active
                     ? Border.all(color: AppColors.rose.withValues(alpha: .25))
                     : null,
@@ -1322,7 +1322,7 @@ class TrainStationDetailPage extends StatelessWidget {
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: AppColors.slate100,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1342,6 +1342,7 @@ class TrainStationDetailPage extends StatelessWidget {
                             label: const Text('Maps'),
                             style: OutlinedButton.styleFrom(
                               visualDensity: VisualDensity.compact,
+                              minimumSize: const Size(0, 44),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
                                 vertical: 8,
