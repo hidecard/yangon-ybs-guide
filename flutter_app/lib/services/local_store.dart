@@ -117,6 +117,20 @@ class LocalStore {
     await p.setBool(_vibrationEnabledKey, enabled);
   }
 
+  // ---- Voice announcements (Burmese TTS) ----
+  static const _voiceEnabledKey = 'ybs_voice_announcements_enabled';
+
+  /// Spoken next-stop announcements during a trip (default on).
+  Future<bool> voiceAnnouncementsEnabled() async {
+    final p = await _p;
+    return p.getBool(_voiceEnabledKey) ?? true;
+  }
+
+  Future<void> setVoiceAnnouncementsEnabled(bool enabled) async {
+    final p = await _p;
+    await p.setBool(_voiceEnabledKey, enabled);
+  }
+
   // ---- App language ----
   static const _languageKey = 'ybs_language';
   static const languageBurmese = 'my';

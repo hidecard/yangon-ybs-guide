@@ -187,7 +187,9 @@ class NotifyService {
     } catch (e, st) {
       logError('NotifyService.showNotification', e, st);
     }
-    if (useSound) speak(message);
+    if (useSound && await LocalStore.instance.voiceAnnouncementsEnabled()) {
+      speak(message);
+    }
   }
 
 }

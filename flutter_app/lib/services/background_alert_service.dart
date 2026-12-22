@@ -185,8 +185,10 @@ void onStart(ServiceInstance service) async {
     } catch (e, st) {
       logError('BackgroundAlert.showNotification', e, st);
     }
-    if (useSound) {
+    if (useSound &&
+        await LocalStore.instance.voiceAnnouncementsEnabled()) {
       try {
+        await setupBurmeseTts(tts);
         await tts.speak(
           preAlert
               ? '$stopName မှတ်တိုင် ၂ မှတ်တိုင်အလိုမှာ ရောက်နေပါပြီ၊ ပြင်ဆင်ထားပါ'
@@ -248,8 +250,10 @@ void onStart(ServiceInstance service) async {
     } catch (e, st) {
       logError('BackgroundAlert.tripShowNotification', e, st);
     }
-    if (useSound) {
+    if (useSound &&
+        await LocalStore.instance.voiceAnnouncementsEnabled()) {
       try {
+        await setupBurmeseTts(tts);
         await tts.speak(body);
       } catch (e, st) {
         logError('BackgroundAlert.tripSpeak', e, st);
@@ -305,7 +309,8 @@ void onStart(ServiceInstance service) async {
           'သင်ဆင်းရမည့်မှတ်တိုင် ရောက်ခါနီးပါပြီ',
         );
         final mode = await LocalStore.instance.arrivalAlertMode();
-        if (mode != LocalStore.alertModeVibration) {
+        if (mode != LocalStore.alertModeVibration &&
+            await LocalStore.instance.voiceAnnouncementsEnabled()) {
           try {
             // Let the arrival alert's own speech start first.
             await Future.delayed(const Duration(seconds: 3));
