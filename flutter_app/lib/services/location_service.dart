@@ -7,6 +7,27 @@ class LocationService {
   LocationService._();
   static final LocationService instance = LocationService._();
 
+  /// Whether the device location (GPS) toggle is on.
+  Future<bool> isServiceEnabled() async {
+    try {
+      return await Geolocator.isLocationServiceEnabled();
+    } catch (e, st) {
+      logError('LocationService.isServiceEnabled', e, st);
+      return false;
+    }
+  }
+
+  /// Opens the system location settings so the user can turn GPS on.
+  /// Android does not allow apps to toggle GPS directly.
+  Future<bool> openLocationSettings() async {
+    try {
+      return await Geolocator.openLocationSettings();
+    } catch (e, st) {
+      logError('LocationService.openLocationSettings', e, st);
+      return false;
+    }
+  }
+
   Future<bool> ensurePermission() async {
     try {
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
