@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
+import '../config.dart';
 import '../util/app_log.dart' show logError;
 
 /// Shows the floating trip overlay with the package's standard window
@@ -117,7 +118,7 @@ class _TripOverlayWidgetState extends State<TripOverlayWidget> {
         margin: const EdgeInsets.fromLTRB(10, 10, 10, 0),
         padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
         decoration: BoxDecoration(
-          color: const Color(0xF20F172A),
+          color: AppColors.primary.withValues(alpha: 0.95),
           borderRadius: BorderRadius.circular(16),
           boxShadow: const [
             BoxShadow(
@@ -149,7 +150,7 @@ class _TripOverlayWidgetState extends State<TripOverlayWidget> {
                 children: [
                   const Text(
                     'နောက် မှတ်တိုင်',
-                    style: TextStyle(color: Color(0xFF94A3B8), fontSize: 11),
+                    style: TextStyle(color: AppColors.slate400, fontSize: 11),
                   ),
                   Text(
                     _hasData ? _nextStop : 'ခရီးစဉ် အချက်အလက် စောင့်နေသည်...',
@@ -171,7 +172,7 @@ class _TripOverlayWidgetState extends State<TripOverlayWidget> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Color(0xFFCBD5E1),
+                        color: AppColors.slate300,
                         fontSize: 12,
                       ),
                     ),
@@ -181,7 +182,7 @@ class _TripOverlayWidgetState extends State<TripOverlayWidget> {
             IconButton(
               tooltip: 'ပိတ်မည်',
               onPressed: () => FlutterOverlayWindow.closeOverlay(),
-              icon: const Icon(Icons.close, color: Color(0xFF94A3B8), size: 20),
+              icon: const Icon(Icons.close, color: AppColors.slate400, size: 20),
             ),
           ],
         ),

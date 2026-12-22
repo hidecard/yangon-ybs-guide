@@ -103,7 +103,7 @@ Marker dotMarker(
                   borderRadius: BorderRadius.circular(8),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.15),
+                      color: AppColors.primary.withValues(alpha: 0.15),
                       blurRadius: 6,
                       offset: const Offset(0, 2),
                     ),
@@ -125,7 +125,7 @@ Marker dotMarker(
                       Text(
                         subtitle,
                         style: const TextStyle(
-                          fontSize: 9,
+                          fontSize: 11,
                           fontWeight: FontWeight.w400,
                           color: AppColors.slate400,
                         ),

@@ -146,7 +146,7 @@ class _TripBarState extends State<TripBar> {
                 '${distance == null ? '' : ' • ~$distance m'}',
                 style: const TextStyle(
                   color: Colors.white70,
-                  fontSize: 11,
+                  fontSize: 12,
                 ),
               ),
               Align(
