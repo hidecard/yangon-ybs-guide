@@ -60,6 +60,11 @@ class OsmMap extends StatelessWidget {
   }
 }
 
+/// Which side of the dot the name label sits on. Alternating sides along a
+/// route keeps neighbouring labels from overlapping while every stop name
+/// stays visible.
+enum LabelSide { above, left, right }
+
 Marker dotMarker(
   LatLng point, {
   required Color color,
@@ -68,6 +73,8 @@ Marker dotMarker(
   Widget? child,
   String? label,
   String? subtitle,
+  LabelSide labelSide = LabelSide.above,
+  bool labelBold = false,
 }) {
   final markerChild =
       child ??
@@ -83,61 +90,82 @@ Marker dotMarker(
     return Marker(point: point, width: size, height: size, child: markerChild);
   }
 
-  return Marker(
-    point: point,
-    width: size + 120,
-    height: size + 80,
-    child: Stack(
-      alignment: Alignment.bottomCenter,
+  final labelBox = Container(
+    constraints: const BoxConstraints(maxWidth: 120),
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.92),
+      borderRadius: BorderRadius.circular(7),
+      boxShadow: [
+        BoxShadow(
+          color: AppColors.primary.withValues(alpha: 0.15),
+          blurRadius: 6,
+          offset: const Offset(0, 2),
+        ),
+      ],
+    ),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Positioned(
-          bottom: 0,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                constraints: const BoxConstraints(maxWidth: 120),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primary.withValues(alpha: 0.15),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    if (subtitle != null && subtitle.isNotEmpty)
-                      Text(
-                        subtitle,
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w400,
-                          color: AppColors.slate400,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 4),
-              SizedBox(width: size, height: size, child: markerChild),
-            ],
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: labelBold ? 12 : 11,
+            fontWeight: labelBold ? FontWeight.w800 : FontWeight.w600,
+            color: AppColors.text,
           ),
         ),
+        if (subtitle != null && subtitle.isNotEmpty)
+          Text(
+            subtitle,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w400,
+              color: AppColors.slate400,
+            ),
+          ),
+      ],
+    ),
+  );
+  final dot = SizedBox(width: size, height: size, child: markerChild);
+
+  if (labelSide == LabelSide.above) {
+    return Marker(
+      point: point,
+      width: size + 120,
+      height: size + 80,
+      child: Stack(
+        alignment: Alignment.bottomCenter,
+        children: [
+          Positioned(
+            bottom: 0,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [labelBox, const SizedBox(height: 4), dot],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Side labels: the marker box is wide, with the dot pinned to the centre
+  // so the label extends to one side of the route line only.
+  final onLeft = labelSide == LabelSide.left;
+  return Marker(
+    point: point,
+    width: 260,
+    height: 44,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Positioned(
+          left: onLeft ? null : 136,
+          right: onLeft ? 136 : null,
+          child: labelBox,
+        ),
+        dot,
       ],
     ),
   );
