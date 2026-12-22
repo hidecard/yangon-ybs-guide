@@ -6,7 +6,7 @@ class AppConfig {
   // uses only bundled/local data (routes.bin, SQLite, local JSON).
 
   /// Keep the user-facing version aligned with pubspec.yaml.
-  static const String appVersion = '3.4.3';
+  static const String appVersion = '3.5.0';
 
   // Stable bottom-navigation indices for quick actions and deep links.
   static const int homeTab = 0;
