@@ -6,6 +6,7 @@ import '../models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../util/nav.dart';
+import '../widgets/mascot.dart';
 import '../widgets/route_badge.dart';
 
 class FavoritesPage extends StatefulWidget {
@@ -38,14 +39,10 @@ class _FavoritesPageState extends State<FavoritesPage> {
         const SizedBox(height: 16),
         if (!hasAny)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 60),
+            padding: const EdgeInsets.symmetric(vertical: 40),
             child: Column(
               children: [
-                const Icon(
-                  Icons.star_border,
-                  size: 40,
-                  color: AppColors.slate300,
-                ),
+                const Mascot(pose: MascotPose.celebrate, size: 150),
                 const SizedBox(height: 12),
                 Text(
                   strings.favoritesEmpty,

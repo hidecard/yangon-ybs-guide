@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
@@ -9,8 +11,10 @@ import '../services/background_alert_service.dart';
 import '../services/local_store.dart';
 import '../services/location_service.dart';
 import '../services/notify_service.dart';
+import '../services/voice_service.dart';
 import '../state/app_state.dart';
 import '../util/nav.dart';
+import '../widgets/mascot.dart';
 
 class AssistantPage extends StatefulWidget {
   const AssistantPage({super.key});
@@ -22,11 +26,15 @@ class _AssistantPageState extends State<AssistantPage> {
   final _controller = TextEditingController();
   final _scroll = ScrollController();
   bool _loading = false;
+
+  /// Burmese voice answers (v4): မောင်ဝါ speaks each reply aloud.
+  /// Persisted in LocalStore; default on.
+  bool _voiceOn = true;
   final List<ChatMessage> _messages = [
     const ChatMessage(
       role: 'assistant',
       content:
-          'မင်္ဂလာပါ! YBS Assistant ပါ။ ဘယ်ကနေ ဘယ်ကို သွားချင်လဲ? ဥပမာ - "မြေနီကုန်းကနေ ဆူးလေကို ဘယ်လိုသွားရမလဲ" လို့ မေးလို့ရပါတယ်။',
+          'မင်္ဂလာပါ! ကျွန်တော် မောင်ဝါပါ။ ဘယ်ကနေ ဘယ်ကို သွားချင်လဲ? ဥပမာ - "မြေနီကုန်းကနေ ဆူးလေကို ဘယ်လိုသွားရမလဲ" လို့ မြန်မာလို မေးလို့ရပါတယ်။',
     ),
   ];
 
@@ -89,6 +97,29 @@ class _AssistantPageState extends State<AssistantPage> {
   void initState() {
     super.initState();
     _loadSuggestions();
+    _loadVoiceSetting();
+  }
+
+  Future<void> _loadVoiceSetting() async {
+    final enabled = await LocalStore.instance.assistantVoiceEnabled();
+    if (mounted) setState(() => _voiceOn = enabled);
+  }
+
+  Future<void> _toggleVoice() async {
+    final next = !_voiceOn;
+    setState(() => _voiceOn = next);
+    await LocalStore.instance.setAssistantVoiceEnabled(next);
+  }
+
+  /// Speaks an assistant reply in Burmese when voice answers are on.
+  /// Best-effort and fire-and-forget: VoiceService is time-boxed and
+  /// falls back to the online cached voice, so this never blocks chat.
+  void _speakReply(ChatMessage reply) {
+    if (!_voiceOn) return;
+    var text = reply.content.replaceAll(RegExp(r'[*#`>]'), '').trim();
+    if (text.isEmpty) return;
+    if (text.length > 320) text = text.substring(0, 320);
+    unawaited(VoiceService.instance.speak(text));
   }
 
   void _loadSuggestions() {
@@ -147,6 +178,7 @@ class _AssistantPageState extends State<AssistantPage> {
         _loading = false;
       });
       _scrollDown();
+      _speakReply(reply);
     }
   }
 
@@ -692,6 +724,7 @@ class _AssistantPageState extends State<AssistantPage> {
         _loading = false;
       });
       _scrollDown();
+      _speakReply(reply);
     }
   }
 
@@ -733,6 +766,7 @@ class _AssistantPageState extends State<AssistantPage> {
         _loading = false;
       });
       _scrollDown();
+      _speakReply(reply);
     }
   }
 
@@ -781,6 +815,51 @@ class _AssistantPageState extends State<AssistantPage> {
     });
   }
 
+  /// မောင်ဝါ header: assistant-pose mascot, name, voice status + toggle.
+  Widget _header() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+      child: Row(
+        children: [
+          const Mascot(pose: MascotPose.assistant, size: 64),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'မောင်ဝါ',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.text,
+                  ),
+                ),
+                Text(
+                  _voiceOn
+                      ? 'မြန်မာလို မေးပါ၊ အသံဖြင့် ဖြေပေးပါမယ်'
+                      : 'မြန်မာလို မေးလို့ရပါတယ်',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.slate500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: _voiceOn ? 'အသံပိတ်မယ်' : 'အသံဖွင့်မယ်',
+            onPressed: _toggleVoice,
+            icon: Icon(
+              _voiceOn ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+              color: _voiceOn ? AppColors.brand : AppColors.slate400,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = context.watch<AppState>().strings;
@@ -791,11 +870,13 @@ class _AssistantPageState extends State<AssistantPage> {
         child: Container(
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(24),
             border: Border.all(color: AppColors.borderLight),
           ),
           child: Column(
             children: [
+              _header(),
+              const Divider(height: 1),
               Expanded(
                 child: ListView.builder(
                   controller: _scroll,
@@ -803,15 +884,20 @@ class _AssistantPageState extends State<AssistantPage> {
                   itemCount: _messages.length + (_loading ? 1 : 0),
                   itemBuilder: (_, i) {
                     if (i >= _messages.length) {
-                      return const Align(
-                        alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: EdgeInsets.all(8),
-                          child: SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
+                      return const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: Row(
+                          children: [
+                            Mascot(pose: MascotPose.guide, size: 44),
+                            SizedBox(width: 10),
+                            Text(
+                              'မောင်ဝါ စဉ်းစားနေပါတယ်...',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppColors.slate500,
+                              ),
+                            ),
+                          ],
                         ),
                       );
                     }
@@ -887,10 +973,10 @@ class _AssistantPageState extends State<AssistantPage> {
                           key: const ValueKey('assistant-send'),
                           color: _loading
                               ? AppColors.slate300
-                              : AppColors.primary,
-                          borderRadius: BorderRadius.circular(12),
+                              : AppColors.brand,
+                          shape: BoxShape.circle,
                           child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
+                            customBorder: const CircleBorder(),
                             onTap: _loading ? null : _send,
                             child: const Icon(
                               Icons.send_rounded,
@@ -913,21 +999,19 @@ class _AssistantPageState extends State<AssistantPage> {
 
   Widget _bubble(ChatMessage m) {
     final isUser = m.role == 'user';
-    return Align(
-      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
+    final bubble = Container(
         margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(12),
         constraints: BoxConstraints(
           maxWidth: MediaQuery.of(context).size.width * 0.75,
         ),
         decoration: BoxDecoration(
-          color: isUser ? AppColors.brand : AppColors.slate100,
+          color: isUser ? AppColors.brand : AppColors.brandLight,
           borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(isUser ? 16 : 2),
-            bottomRight: Radius.circular(isUser ? 2 : 16),
+            topLeft: Radius.circular(isUser ? 20 : 6),
+            topRight: Radius.circular(isUser ? 6 : 20),
+            bottomLeft: const Radius.circular(20),
+            bottomRight: const Radius.circular(20),
           ),
         ),
         child: Column(
@@ -1112,7 +1196,21 @@ class _AssistantPageState extends State<AssistantPage> {
             ],
           ],
         ),
-      ),
+    );
+    if (isUser) {
+      return Align(alignment: Alignment.centerRight, child: bubble);
+    }
+    // Assistant messages carry မောင်ဝါ's avatar.
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 2),
+          child: Mascot(pose: MascotPose.assistant, size: 40, animated: false),
+        ),
+        const SizedBox(width: 6),
+        Flexible(child: bubble),
+      ],
     );
   }
 

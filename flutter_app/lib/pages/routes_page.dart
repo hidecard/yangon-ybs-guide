@@ -5,6 +5,7 @@ import '../models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../util/nav.dart';
+import '../widgets/mascot.dart';
 import '../widgets/route_badge.dart';
 import '../widgets/ui_states.dart';
 
@@ -76,6 +77,7 @@ class _RoutesPageState extends State<RoutesPage> {
         Expanded(
           child: filtered.isEmpty
               ? YbsEmptyView(
+                  pose: MascotPose.sleepy,
                   icon: Icons.route_outlined,
                   title: _search.trim().isEmpty
                       ? 'လမ်းကြောင်း မရှိသေးပါ'

@@ -10,6 +10,7 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../services/notify_service.dart';
 import '../services/local_store.dart';
+import '../widgets/mascot.dart';
 
 class SupportPage extends StatelessWidget {
   const SupportPage({super.key});
@@ -81,8 +82,8 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       const Color(0xFFF59E0B),
-      "What's New in V3.5.0",
-      'ဗားရှင်းသစ် အချက်အလက်များ',
+      'ဗားရှင်း 4.0.0 မှာ အသစ်ပါတာများ',
+      'မောင်ဝါနှင့်အတူ UI အသစ်',
       const _WhatsNewSection(),
     ),
     _Section(
@@ -105,23 +106,29 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('ဆက်တင်များ')),
-      body: ListView.separated(
+      body: ListView(
         padding: const EdgeInsets.all(16),
-        itemCount: _sections.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 12),
-        itemBuilder: (_, i) {
-          final s = _sections[i];
-          return _MenuRow(
-            icon: s.icon,
-            color: s.color,
-            title: s.title,
-            subtitle: s.subtitle,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => s.page),
+        children: [
+          const MascotBubble(
+            pose: MascotPose.sign,
+            mascotSize: 104,
+            text: 'ဆက်တင်တွေ ဒီမှာပါ။ အသံ၊ ဘာသာစကား၊ သတိပေးချက်တွေ စိတ်ကြိုက် ပြင်လို့ရပါတယ်။',
+          ),
+          const SizedBox(height: 16),
+          for (final s in _sections) ...[
+            _MenuRow(
+              icon: s.icon,
+              color: s.color,
+              title: s.title,
+              subtitle: s.subtitle,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => s.page),
+              ),
             ),
-          );
-        },
+            const SizedBox(height: 12),
+          ],
+        ],
       ),
     );
   }
@@ -158,14 +165,14 @@ class _MenuRow extends StatelessWidget {
       hint: 'အသေးစိတ်ဖွင့်ရန် နှိပ်ပါ',
       child: Material(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(24),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(24),
           onTap: onTap,
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(24),
               border: Border.all(color: AppColors.borderLight),
             ),
             child: Row(
@@ -1293,33 +1300,33 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               const Color(0xFFF59E0B),
-              "What's New in V3.5.0",
-              'ဗားရှင်းသစ် အချက်အလက်များ',
+              "ဗားရှင်း 4.0.0 မှာ အသစ်ပါတာများ",
+              'မောင်ဝါနှင့်အတူ UI အသစ်',
             ),
             const SizedBox(height: 16),
             _feature(
-              'UI/UX သန့်ရှင်း',
-              'Screen အားလုံးမှာ card၊ စာလုံးအရွယ်၊ အရောင် စံနှုန်း တစ်ခုတည်း ဖြစ်သွားပါပြီ။',
+              'မောင်ဝါ ကားလေး',
+              'အသက်ဝင်တဲ့ mascot လေးက ပင်မ၊ Assistant၊ ခရီးသွားနေဆဲ screen တွေမှာ လမ်းညွှန်ပေးပါမယ်။ နှိပ်ကြည့်ပါ၊ ခုန်ပြပါလိမ့်မယ်။',
             ),
             _feature(
-              'ခရီးစပါ — အကုန် Auto',
-              'ခရီးစပါ နှိပ်ရင် GPS၊ မြေပုံ location၊ သတိပေးချက် အကုန် auto ပွင့်ပြီး ရပ်ရင် အကုန် auto ရပ်ပါမယ်။',
+              'UI အသစ်',
+              'Pastel cream နောက်ခံ၊ ထောင့်ဝိုင်း card ကြီးများ၊ အောက်ဘက် nav အလယ်မှာ မောင်ဝါ မျက်နှာ ပါလာပါပြီ။',
+            ),
+            _feature(
+              'Assistant အသံ',
+              'မောင်ဝါ အဖြေတွေကို မြန်မာအသံဖြင့် ဖတ်ပြပေးပါမယ်။ Assistant ခေါင်းစဉ်မှာ အသံဖွင့်/ပိတ် ရွေးလို့ရပါတယ်။',
             ),
             _feature(
               'မြန်မာအသံ ကြေညာချက်',
               'မှတ်တိုင်ရောက်ပြီ၊ နီးပြီ၊ ဆင်းရမည့်မှတ်တိုင် ရောက်ခါနီးပြီ စသည်တို့ကို အသံဖြင့် ကြေညာပါမယ်။ Settings မှာ ပိတ်လို့ ရပါတယ်။',
             ),
             _feature(
-              'Bus + Train လမ်းကြောင်း',
+              'ကား + ရထား လမ်းကြောင်း',
               'ကား+ရထား ပေါင်းရှာလို့ ရပါတယ်။',
             ),
             _feature(
-              'Trip Mode + Floating Bar',
-              'ခရီးသွားနေတုန်း နောက်မှတ်တိုင်နဲ့ ကျန်အကွာအဝေး ပြပေးပါတယ်။',
-            ),
-            _feature(
-              'English UI',
-              'Settings မှာ မြန်မာ / English ပြောင်းလို့ ရပါတယ်။',
+              'ခရီးစပါ — အကုန် Auto',
+              'ခရီးစပါ နှိပ်ရင် GPS၊ မြေပုံ location၊ သတိပေးချက် အကုန် auto ပွင့်ပြီး ရပ်ရင် အကုန် auto ရပ်ပါမယ်။',
             ),
           ],
         ),
