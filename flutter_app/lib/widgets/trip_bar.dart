@@ -10,6 +10,7 @@ import '../util/app_log.dart' show logError;
 import '../services/background_alert_service.dart' show stopTripTracking;
 import '../services/local_store.dart';
 import '../state/app_state.dart';
+import 'mascot.dart';
 
 /// App-wide trip bar, shown above the bottom navigation whenever a trip
 /// is active. Displays the next stop, stops remaining and the distance
@@ -118,47 +119,63 @@ class _TripBarState extends State<TripBar> {
         bottom: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.navigation, color: Colors.white, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
+              // မောင်ဝါ rides along, pointing at the next stop.
+              Container(
+                width: 52,
+                height: 52,
+                decoration: const BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                ),
+                child: ClipOval(
+                  child: Image.asset(
+                    MascotPose.guide.asset,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const Icon(
+                      Icons.navigation,
+                      color: AppColors.brand,
+                      size: 24,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
                       '${s.nextStop}: ${payload['nextStop'] ?? ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
-                        fontSize: 13,
+                        fontSize: 14,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${s.stopsRemaining(payload['remaining'] as int? ?? 0)}'
-                '${distance == null ? '' : ' • ~$distance m'}',
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
+                    const SizedBox(height: 2),
+                    Text(
+                      '${s.stopsRemaining(payload['remaining'] as int? ?? 0)}'
+                      '${distance == null ? '' : ' • ~$distance m'}',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: _endTrip,
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    backgroundColor: Colors.white24,
-                  ),
-                  child: Text(s.endTrip),
+              TextButton(
+                onPressed: _endTrip,
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  backgroundColor: Colors.white24,
                 ),
+                child: Text(s.endTrip),
               ),
             ],
           ),
