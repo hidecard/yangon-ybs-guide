@@ -974,7 +974,7 @@ class _AssistantPageState extends State<AssistantPage> {
                           color: _loading
                               ? AppColors.slate300
                               : AppColors.brand,
-                          shape: BoxShape.circle,
+                          shape: const CircleBorder(),
                           child: InkWell(
                             customBorder: const CircleBorder(),
                             onTap: _loading ? null : _send,
