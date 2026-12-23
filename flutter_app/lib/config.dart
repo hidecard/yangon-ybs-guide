@@ -6,7 +6,7 @@ class AppConfig {
   // uses only bundled/local data (routes.bin, SQLite, local JSON).
 
   /// Keep the user-facing version aligned with pubspec.yaml.
-  static const String appVersion = '4.0.1';
+  static const String appVersion = '4.0.2';
 
   // Stable bottom-navigation indices for quick actions and deep links.
   // v4 nav order: Home, Routes, မောင်ဝါ Assistant (center), Find Route,
