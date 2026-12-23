@@ -7,7 +7,6 @@ import '../data/route_finder.dart';
 import '../models.dart';
 import '../services/location_service.dart';
 import '../state/app_state.dart';
-import '../widgets/mascot.dart';
 import '../widgets/osm_map.dart';
 
 /// Pick a stop by panning the map; shows stops within 1km of center.
@@ -113,16 +112,6 @@ class _MapPickerPageState extends State<MapPickerPage> {
         return Scaffold(
           appBar: AppBar(
             title: Text(widget.title, style: const TextStyle(fontSize: 16)),
-            actions: const [
-              Padding(
-                padding: EdgeInsets.only(right: 10),
-                child: Mascot(
-                  pose: MascotPose.map,
-                  size: 40,
-                  animated: false,
-                ),
-              ),
-            ],
           ),
           body: Column(
             children: [

@@ -20,7 +20,6 @@ import '../services/voice_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../util/app_log.dart' show logError;
-import '../widgets/mascot.dart';
 import '../widgets/osm_map.dart';
 import '../widgets/route_badge.dart';
 import '../widgets/trip_overlay.dart' show showTripOverlay;
@@ -510,16 +509,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     if (steps.isEmpty) {
       return Scaffold(
         appBar: AppBar(title: const Text('Route Plan Detail')),
-        body: const Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Mascot(pose: MascotPose.sleepy, size: 130),
-              SizedBox(height: 12),
-              Text('လမ်းကြောင်းအချက်အလက် မရှိပါ'),
-            ],
-          ),
-        ),
+        body: const Center(child: Text('လမ်းကြောင်းအချက်အလက် မရှိပါ')),
       );
     }
     final active = steps[_activeStep];
@@ -739,11 +729,6 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
           ],
         ),
         actions: [
-          const Mascot(
-            pose: MascotPose.arrived,
-            size: 40,
-            animated: false,
-          ),
           IconButton(
             tooltip: 'လမ်းကြောင်းအစီအစဉ် မျှဝေရန်',
             onPressed: _sharePlan,

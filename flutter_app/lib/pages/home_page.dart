@@ -11,7 +11,6 @@ import '../util/nav.dart';
 import '../pages/assistant_page.dart';
 import '../pages/find_route_page.dart';
 import '../pages/routes_page.dart';
-import '../widgets/mascot.dart';
 import '../widgets/route_badge.dart';
 
 class HomePage extends StatefulWidget {
@@ -45,37 +44,33 @@ class _HomePageState extends State<HomePage> {
         AppColors.violet,
         AppConfig.assistantTab,
       ),
-      (
-        Icons.star_rounded,
-        'အကြိုက်များ',
-        AppColors.rose,
-        AppConfig.favoritesTab,
-      ),
     ];
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
       children: [
-        Text(
-          strings.homeTitle,
-          style: const TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-            color: AppColors.text,
+        Center(
+          child: Column(
+            children: [
+              Text(
+                strings.homeTitle,
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.text,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                strings.homeSubtitle,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.slate500, fontSize: 14),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          strings.homeSubtitle,
-          style: const TextStyle(color: AppColors.slate500, fontSize: 14),
-        ),
-        const SizedBox(height: 16),
-        MascotBubble(
-          pose: MascotPose.wave,
-          mascotSize: 118,
-          text: _greeting(),
-        ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
         GridView.count(
           crossAxisCount: 2,
           shrinkWrap: true,
@@ -87,12 +82,7 @@ class _HomePageState extends State<HomePage> {
               .map((a) => _quickAction(a.$1, a.$2, a.$3, a.$4))
               .toList(),
         ),
-        Row(
-          children: [
-            Expanded(child: Text(strings.travelTips, style: UI.sectionTitle)),
-            const Mascot(pose: MascotPose.rain, size: 52),
-          ],
-        ),
+        Text(strings.travelTips, style: UI.sectionTitle),
         const SizedBox(height: 12),
         ..._travelTips.map(_tipCard),
         const SizedBox(height: 12),
@@ -101,20 +91,9 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// Time-of-day Burmese greeting from မောင်ဝါ.
-  String _greeting() {
-    final hour = DateTime.now().hour;
-    final hello = hour < 12
-        ? 'မင်္ဂလာနံနက်ခင်းပါ!'
-        : hour < 17
-        ? 'မင်္ဂလာနေ့လယ်ခင်းပါ!'
-        : 'မင်္ဂလာညနေခင်းပါ!';
-    return '$hello ကျွန်တော် မောင်ဝါပါ။ ဒီနေ့ ဘယ်သွားမလဲ?';
-  }
-
   Widget _quickAction(IconData icon, String label, Color color, int tabIndex) {
     return InkWell(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(16),
       onTap: () => _openQuickAction(context, tabIndex),
       child: Container(
         decoration: UI.card(),
@@ -122,9 +101,12 @@ class _HomePageState extends State<HomePage> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-              child: Icon(icon, color: Colors.white, size: 24),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: Colors.white, size: 22),
             ),
             const SizedBox(height: 10),
             Text(
@@ -164,7 +146,7 @@ class _HomePageState extends State<HomePage> {
       Navigator.of(context).push(
         MaterialPageRoute(
           builder: (_) => const _QuickActionPage(
-            title: 'မောင်ဝါ',
+            title: 'Assistant',
             child: AssistantPage(),
           ),
         ),
@@ -256,15 +238,7 @@ class _QuickActionPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(title),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 10),
-            child: Mascot(pose: MascotPose.cool, size: 40, animated: false),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: Text(title)),
       body: child,
     );
   }

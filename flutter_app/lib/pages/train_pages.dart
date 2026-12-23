@@ -9,7 +9,6 @@ import '../config.dart';
 import '../data/train_repository.dart';
 import '../theme.dart';
 import '../train_models.dart';
-import '../widgets/mascot.dart';
 import '../widgets/osm_map.dart';
 import '../widgets/route_badge.dart';
 import '../widgets/ui_states.dart';
@@ -66,27 +65,35 @@ class _TransportModeChooserState extends State<TransportModeChooser> {
               constraints: const BoxConstraints(maxWidth: 520),
               child: Column(
                 children: [
-                  const Mascot(pose: MascotPose.guide, size: 170),
-                  const SizedBox(height: 10),
+                  Container(
+                    width: 90,
+                    height: 90,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(28),
+                    ),
+                    child: Image.asset('assets/icons/logo.png'),
+                  ),
+                  const SizedBox(height: 18),
                   const Text(
                     'YBS AI',
                     style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 8),
                   const Text(
-                    'မင်္ဂလာပါ! ကျွန်တော် မောင်ဝါပါ။\nဘယ်လို ခရီးသွားမလဲ ရွေးချယ်ပါ',
+                    'ဘယ်လိုခရီးသွားမလဲ ရွေးချယ်ပါ',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: AppColors.textSecondary,
                       fontSize: 15,
-                      height: 1.5,
                     ),
                   ),
                   const SizedBox(height: 24),
                   _ModeCard(
                     icon: Icons.directions_bus_rounded,
                     color: AppColors.brand,
-                    title: 'ကား (Bus)',
+                    title: 'Bus',
                     subtitle: 'YBS ကားလိုင်းများနှင့် လမ်းကြောင်းရှာဖွေမှု',
                     onTap: _openBus,
                   ),
@@ -94,7 +101,7 @@ class _TransportModeChooserState extends State<TransportModeChooser> {
                   _ModeCard(
                     icon: Icons.train_rounded,
                     color: AppColors.emeraldDark,
-                    title: 'ရထား (Train)',
+                    title: 'Train',
                     subtitle: 'ရထားလမ်းကြောင်း၊ ဘူတာနှင့် အချိန်ဇယား',
                     loading: _trainLoading,
                     onTap: _openTrain,
@@ -137,22 +144,22 @@ class _ModeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(20),
       child: InkWell(
         onTap: loading ? null : onTap,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(20),
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Row(
             children: [
               Container(
-                width: 60,
-                height: 60,
+                width: 54,
+                height: 54,
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: .14),
-                  shape: BoxShape.circle,
+                  color: color.withValues(alpha: .12),
+                  borderRadius: BorderRadius.circular(16),
                 ),
-                child: Icon(icon, color: color, size: 30),
+                child: Icon(icon, color: color, size: 28),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -219,7 +226,7 @@ class _TrainShellState extends State<TrainShell> {
       appBar: AppBar(
         title: Row(
           children: [
-            const Mascot(pose: MascotPose.train, size: 40),
+            Image.asset('assets/icons/logo.png', width: 30, height: 30),
             const SizedBox(width: 9),
             const Text(
               'YBS AI · Train',
@@ -332,7 +339,7 @@ class TrainHomePage extends StatelessWidget {
           child: const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Mascot(pose: MascotPose.train, size: 84),
+              Icon(Icons.train_rounded, color: AppColors.amber, size: 32),
               SizedBox(height: 12),
               Text(
                 'ရထားခရီးစဉ်ကို လွယ်လွယ်ရှာပါ',
@@ -542,7 +549,6 @@ class _TrainRoutesPageState extends State<TrainRoutesPage> {
         Expanded(
           child: filtered.isEmpty
               ? const YbsEmptyView(
-                  pose: MascotPose.search,
                   icon: Icons.train_outlined,
                   title: 'ရထားလမ်းကြောင်း မတွေ့ပါ',
                   message: 'ရှာဖွေမှုကို ပြန်စမ်းပါ။',
@@ -728,7 +734,6 @@ class _TrainStationsPageState extends State<TrainStationsPage> {
         Expanded(
           child: filtered.isEmpty
               ? const YbsEmptyView(
-                  pose: MascotPose.map,
                   icon: Icons.location_off_outlined,
                   title: 'ဘူတာ မတွေ့ပါ',
                   message: 'ရှာဖွေမှုကို ပြန်စမ်းပါ။',
@@ -929,12 +934,6 @@ class _TrainRouteDetailPageState extends State<TrainRouteDetailPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(route.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 10),
-            child: Mascot(pose: MascotPose.train, size: 40, animated: false),
-          ),
-        ],
       ),
       body: ListView(
         children: [
@@ -1306,12 +1305,6 @@ class TrainStationDetailPage extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 10),
-            child: Mascot(pose: MascotPose.wait, size: 40, animated: false),
-          ),
-        ],
       ),
       body: ListView(
         children: [

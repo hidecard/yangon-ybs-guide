@@ -5,7 +5,6 @@ import '../models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../util/nav.dart';
-import '../widgets/mascot.dart';
 import '../widgets/route_badge.dart';
 import '../widgets/ui_states.dart';
 
@@ -57,39 +56,8 @@ class _RoutesPageState extends State<RoutesPage> {
 
     return Column(
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Row(
-            children: [
-              Mascot(pose: MascotPose.map, size: 62),
-              SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'ကားလိုင်းများ',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.text,
-                      ),
-                    ),
-                    Text(
-                      'မောင်ဝါနဲ့အတူ လိုင်းရှာကြည့်ပါ',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.slate500,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: TextField(
             onChanged: (v) => setState(() => _search = v),
             decoration: InputDecoration(
@@ -108,9 +76,6 @@ class _RoutesPageState extends State<RoutesPage> {
         Expanded(
           child: filtered.isEmpty
               ? YbsEmptyView(
-                  pose: _search.trim().isEmpty
-                      ? MascotPose.sleepy
-                      : MascotPose.search,
                   icon: Icons.route_outlined,
                   title: _search.trim().isEmpty
                       ? 'လမ်းကြောင်း မရှိသေးပါ'
