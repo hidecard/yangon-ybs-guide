@@ -219,7 +219,7 @@ class _TrainShellState extends State<TrainShell> {
       appBar: AppBar(
         title: Row(
           children: [
-            const Mascot(pose: MascotPose.wave, size: 36),
+            const Mascot(pose: MascotPose.train, size: 40),
             const SizedBox(width: 9),
             const Text(
               'YBS AI · Train',
@@ -332,7 +332,7 @@ class TrainHomePage extends StatelessWidget {
           child: const Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(Icons.train_rounded, color: AppColors.amber, size: 32),
+              Mascot(pose: MascotPose.train, size: 84),
               SizedBox(height: 12),
               Text(
                 'ရထားခရီးစဉ်ကို လွယ်လွယ်ရှာပါ',
@@ -542,7 +542,7 @@ class _TrainRoutesPageState extends State<TrainRoutesPage> {
         Expanded(
           child: filtered.isEmpty
               ? const YbsEmptyView(
-                  pose: MascotPose.sleepy,
+                  pose: MascotPose.search,
                   icon: Icons.train_outlined,
                   title: 'ရထားလမ်းကြောင်း မတွေ့ပါ',
                   message: 'ရှာဖွေမှုကို ပြန်စမ်းပါ။',
@@ -728,7 +728,7 @@ class _TrainStationsPageState extends State<TrainStationsPage> {
         Expanded(
           child: filtered.isEmpty
               ? const YbsEmptyView(
-                  pose: MascotPose.sleepy,
+                  pose: MascotPose.map,
                   icon: Icons.location_off_outlined,
                   title: 'ဘူတာ မတွေ့ပါ',
                   message: 'ရှာဖွေမှုကို ပြန်စမ်းပါ။',
@@ -929,6 +929,12 @@ class _TrainRouteDetailPageState extends State<TrainRouteDetailPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(route.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 10),
+            child: Mascot(pose: MascotPose.train, size: 40, animated: false),
+          ),
+        ],
       ),
       body: ListView(
         children: [
@@ -1300,6 +1306,12 @@ class TrainStationDetailPage extends StatelessWidget {
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 10),
+            child: Mascot(pose: MascotPose.wait, size: 40, animated: false),
+          ),
+        ],
       ),
       body: ListView(
         children: [

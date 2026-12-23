@@ -888,7 +888,7 @@ class _AssistantPageState extends State<AssistantPage> {
                         padding: EdgeInsets.all(8),
                         child: Row(
                           children: [
-                            Mascot(pose: MascotPose.guide, size: 44),
+                            Mascot(pose: MascotPose.thinking, size: 48),
                             SizedBox(width: 10),
                             Text(
                               'မောင်ဝါ စဉ်းစားနေပါတယ်...',

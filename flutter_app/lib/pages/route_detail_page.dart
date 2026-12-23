@@ -13,6 +13,7 @@ import '../services/notify_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../util/nav.dart';
+import '../widgets/mascot.dart';
 import '../widgets/osm_map.dart';
 import '../widgets/route_badge.dart';
 
@@ -266,6 +267,16 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                 ),
               ],
             ),
+            actions: const [
+              Padding(
+                padding: EdgeInsets.only(right: 10),
+                child: Mascot(
+                  pose: MascotPose.phone,
+                  size: 40,
+                  animated: false,
+                ),
+              ),
+            ],
           ),
           body: Column(
             children: [

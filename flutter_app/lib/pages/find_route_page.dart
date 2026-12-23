@@ -9,6 +9,7 @@ import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../util/nav.dart';
+import '../widgets/mascot.dart';
 import '../widgets/route_badge.dart';
 import 'map_picker_page.dart';
 
@@ -459,6 +460,12 @@ class _FindRoutePageState extends State<FindRoutePage> {
     final body = ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        const MascotBubble(
+          pose: MascotPose.search,
+          mascotSize: 92,
+          text: 'ဘယ်ကနေ ဘယ်သွားမလဲ? မောင်ဝါ လမ်းကြောင်း ရှာပေးမယ်။',
+        ),
+        const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.all(20),
           decoration: UI.card(),

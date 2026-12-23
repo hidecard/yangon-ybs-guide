@@ -82,8 +82,8 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       const Color(0xFFF59E0B),
-      'ဗားရှင်း 4.0.0 မှာ အသစ်ပါတာများ',
-      'မောင်ဝါနှင့်အတူ UI အသစ်',
+      'ဗားရှင်း 4.0.1 မှာ အသစ်ပါတာများ',
+      '3D မောင်ဝါနှင့်အတူ UI အသစ်',
       const _WhatsNewSection(),
     ),
     _Section(
@@ -110,7 +110,7 @@ class SettingsPage extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         children: [
           const MascotBubble(
-            pose: MascotPose.sign,
+            pose: MascotPose.settings,
             mascotSize: 104,
             text: 'ဆက်တင်တွေ ဒီမှာပါ။ အသံ၊ ဘာသာစကား၊ သတိပေးချက်တွေ စိတ်ကြိုက် ပြင်လို့ရပါတယ်။',
           ),
@@ -231,7 +231,15 @@ class SettingsSectionPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        title: Text(title),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 10),
+            child: Mascot(pose: MascotPose.book, size: 40, animated: false),
+          ),
+        ],
+      ),
       body: ListView(padding: const EdgeInsets.all(16), children: [child]),
     );
   }
@@ -1300,13 +1308,13 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               const Color(0xFFF59E0B),
-              "ဗားရှင်း 4.0.0 မှာ အသစ်ပါတာများ",
-              'မောင်ဝါနှင့်အတူ UI အသစ်',
+              "ဗားရှင်း 4.0.1 မှာ အသစ်ပါတာများ",
+              '3D မောင်ဝါနှင့်အတူ UI အသစ်',
             ),
             const SizedBox(height: 16),
             _feature(
               'မောင်ဝါ ကားလေး',
-              'အသက်ဝင်တဲ့ mascot လေးက ပင်မ၊ Assistant၊ ခရီးသွားနေဆဲ screen တွေမှာ လမ်းညွှန်ပေးပါမယ်။ နှိပ်ကြည့်ပါ၊ ခုန်ပြပါလိမ့်မယ်။',
+              '3D mascot လေးက ပင်မ၊ Assistant၊ ခရီးသွားနေဆဲ screen တွေမှာ လမ်းညွှန်ပေးပါမယ်။ နှိပ်ကြည့်ပါ၊ ခုန်ပြပါလိမ့်မယ်။',
             ),
             _feature(
               'UI အသစ်',

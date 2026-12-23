@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import '../services/location_service.dart';
 import '../theme.dart';
 import '../util/nav.dart';
+import '../widgets/mascot.dart';
 import '../widgets/route_badge.dart';
 
 class StopDetailPage extends StatefulWidget {
@@ -78,18 +79,7 @@ class _StopDetailPageState extends State<StopDetailPage> {
             ),
             child: Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.blue,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.location_on,
-                    color: Colors.white,
-                    size: 22,
-                  ),
-                ),
+                const Mascot(pose: MascotPose.sign, size: 58),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(

@@ -87,7 +87,12 @@ class _HomePageState extends State<HomePage> {
               .map((a) => _quickAction(a.$1, a.$2, a.$3, a.$4))
               .toList(),
         ),
-        Text(strings.travelTips, style: UI.sectionTitle),
+        Row(
+          children: [
+            Expanded(child: Text(strings.travelTips, style: UI.sectionTitle)),
+            const Mascot(pose: MascotPose.rain, size: 52),
+          ],
+        ),
         const SizedBox(height: 12),
         ..._travelTips.map(_tipCard),
         const SizedBox(height: 12),
@@ -251,7 +256,15 @@ class _QuickActionPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        title: Text(title),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 10),
+            child: Mascot(pose: MascotPose.cool, size: 40, animated: false),
+          ),
+        ],
+      ),
       body: child,
     );
   }

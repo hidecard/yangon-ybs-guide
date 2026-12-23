@@ -32,9 +32,19 @@ class _FavoritesPageState extends State<FavoritesPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          strings.favoritesTitle,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                strings.favoritesTitle,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const Mascot(pose: MascotPose.cool, size: 48),
+          ],
         ),
         const SizedBox(height: 16),
         if (!hasAny)
@@ -42,7 +52,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
             padding: const EdgeInsets.symmetric(vertical: 40),
             child: Column(
               children: [
-                const Mascot(pose: MascotPose.celebrate, size: 150),
+                const Mascot(pose: MascotPose.heart, size: 150),
                 const SizedBox(height: 12),
                 Text(
                   strings.favoritesEmpty,
