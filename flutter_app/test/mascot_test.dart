@@ -43,7 +43,7 @@ void main() {
 
     // Idle motion is visibly moving by itself: the transform offset
     // changes between frames without any tap.
-    Offset idleOffset() => tester
+    String idleOffset() => tester
         .widget<Transform>(
           find
               .descendant(
@@ -54,7 +54,7 @@ void main() {
         )
         .transform
         .getTranslation()
-        .xy;
+        .toString();
     final before = idleOffset();
     await tester.pump(const Duration(milliseconds: 450));
     expect(idleOffset(), isNot(before));
