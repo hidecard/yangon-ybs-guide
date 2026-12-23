@@ -377,7 +377,7 @@ class _MascotNavItem extends StatelessWidget {
                 child: ClipOval(
                   child: Image.asset(
                     MascotPose.wave.asset,
-                    fit: BoxFit.cover,
+                    fit: BoxFit.contain,
                     errorBuilder: (_, __, ___) => const Icon(
                       Icons.directions_bus_rounded,
                       size: 22,
