@@ -82,8 +82,8 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       const Color(0xFFF59E0B),
-      'ဗားရှင်း 4.0.1 မှာ အသစ်ပါတာများ',
-      '3D မောင်ဝါနှင့်အတူ UI အသစ်',
+      'ဗားရှင်း 4.0.2 မှာ အသစ်ပါတာများ',
+      'မောင်ဝါ အမြဲလှုပ်ရှားပြီး အသံ ထွက်ပါတယ်',
       const _WhatsNewSection(),
     ),
     _Section(
@@ -1308,13 +1308,13 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               const Color(0xFFF59E0B),
-              "ဗားရှင်း 4.0.1 မှာ အသစ်ပါတာများ",
-              '3D မောင်ဝါနှင့်အတူ UI အသစ်',
+              "ဗားရှင်း 4.0.2 မှာ အသစ်ပါတာများ",
+              'မောင်ဝါ အမြဲလှုပ်ရှားပြီး အသံ ထွက်ပါတယ်',
             ),
             const SizedBox(height: 16),
             _feature(
               'မောင်ဝါ ကားလေး',
-              '3D mascot လေးက ပင်မ၊ Assistant၊ ခရီးသွားနေဆဲ screen တွေမှာ လမ်းညွှန်ပေးပါမယ်။ နှိပ်ကြည့်ပါ၊ ခုန်ပြပါလိမ့်မယ်။',
+              '3D mascot လေးက သူ့ဘာသာ အမြဲ လှုပ်ရှားနေပြီး နှိပ်လိုက်ရင် ပုံစံ အသစ်တစ်မျိုး ပြောင်းပြပါမယ်။',
             ),
             _feature(
               'UI အသစ်',
