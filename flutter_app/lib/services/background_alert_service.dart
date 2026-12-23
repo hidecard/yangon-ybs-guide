@@ -12,7 +12,7 @@ import 'package:vibration/vibration.dart';
 
 import '../util/app_log.dart' show logError, notificationIdFor;
 import 'local_store.dart';
-import 'notify_service.dart' show setupBurmeseTts;
+import 'voice_service.dart';
 
 /// Vibration pattern used for the arrival alert (ms): vibrate, pause, repeat.
 const _vibratePattern = [0, 400, 150, 400, 150, 400, 150, 400];
@@ -188,8 +188,7 @@ void onStart(ServiceInstance service) async {
     if (useSound &&
         await LocalStore.instance.voiceAnnouncementsEnabled()) {
       try {
-        await setupBurmeseTts(tts);
-        await tts.speak(
+        await VoiceService.instance.speak(
           preAlert
               ? '$stopName မှတ်တိုင် ၂ မှတ်တိုင်အလိုမှာ ရောက်နေပါပြီ၊ ပြင်ဆင်ထားပါ'
               : '$stopName မှတ်တိုင်အနီးရောက်ပါပြီ',
@@ -253,8 +252,7 @@ void onStart(ServiceInstance service) async {
     if (useSound &&
         await LocalStore.instance.voiceAnnouncementsEnabled()) {
       try {
-        await setupBurmeseTts(tts);
-        await tts.speak(body);
+        await VoiceService.instance.speak(body);
       } catch (e, st) {
         logError('BackgroundAlert.tripSpeak', e, st);
       }
@@ -314,7 +312,7 @@ void onStart(ServiceInstance service) async {
           try {
             // Let the arrival alert's own speech start first.
             await Future.delayed(const Duration(seconds: 3));
-            await tts.speak('ခရီးစဉ် ပြီးဆုံးပါပြီ');
+            await VoiceService.instance.speak('ခရီးစဉ် ပြီးဆုံးပါပြီ');
           } catch (e, st) {
             logError('BackgroundAlert.tripCompleteSpeak', e, st);
           }

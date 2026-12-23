@@ -3,41 +3,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:vibration/vibration.dart';
 import '../util/app_log.dart' show logError, notificationIdFor;
 import 'local_store.dart';
-
-/// Picks a Burmese voice on the device TTS engine. Engines report the
-/// language under different tags ('my-MM', 'my', 'mya'), so ask the engine
-/// what it has instead of assuming one tag. Returns true when a Burmese
-/// language was selected.
-Future<bool> setupBurmeseTts(FlutterTts tts) async {
-  try {
-    final languages = await tts.getLanguages;
-    final tags = <String>[
-      for (final l in (languages as List? ?? const [])) l.toString(),
-    ];
-    final burmese = tags.where((t) {
-      final lower = t.toLowerCase();
-      return lower == 'my' ||
-          lower.startsWith('my-') ||
-          lower.startsWith('my_') ||
-          lower == 'mya' ||
-          lower.startsWith('mya-') ||
-          lower.startsWith('mya_');
-    }).toList();
-    for (final tag in [...burmese, 'my-MM', 'my']) {
-      final result = await tts.setLanguage(tag);
-      // Android returns 1 (LANG_AVAILABLE) or 2 (LANG_COUNTRY_AVAILABLE)
-      // on success, 0/-1/-2 when the language data is missing.
-      if (result == 1 || result == 2 || result == true) {
-        await tts.setSpeechRate(0.9);
-        await tts.setVolume(1.0);
-        return true;
-      }
-    }
-  } catch (e, st) {
-    logError('setupBurmeseTts', e, st);
-  }
-  return false;
-}
+import 'voice_service.dart';
 
 /// Local arrival alert: vibration + system notification + Burmese TTS.
 /// Mirrors triggerArrivalNotify() in the web app.
@@ -124,26 +90,17 @@ class NotifyService {
 
   Future<void> speak(String text) async {
     await init();
-    try {
-      await setupBurmeseTts(_tts);
-      await _tts.speak(text);
-    } catch (e, st) {
-      logError('NotifyService.speak', e, st);
-    }
+    await VoiceService.instance.speak(text);
   }
 
   /// Speaks the test sentence; returns whether a Burmese voice was found
   /// on this device so Settings can tell the user what to fix.
   Future<bool> speakTest() async {
     await init();
-    final available = await setupBurmeseTts(_tts);
-    try {
-      await _tts.speak(
-        'မြန်မာဘာသာ အသံစမ်းသပ်မှု ဖြစ်ပါတယ်။ နောက်မှတ်တိုင် ရောက်ခါနီးပါပြီ။',
-      );
-    } catch (e, st) {
-      logError('NotifyService.speakTest', e, st);
-    }
+    final available = await VoiceService.instance.deviceVoiceAvailable();
+    await VoiceService.instance.speak(
+      'မြန်မာဘာသာ အသံစမ်းသပ်မှု ဖြစ်ပါတယ်။ နောက်မှတ်တိုင် ရောက်ခါနီးပါပြီ။',
+    );
     return available;
   }
 
