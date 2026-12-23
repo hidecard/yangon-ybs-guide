@@ -2,6 +2,20 @@
 
 All notable changes to the Flutter application are documented here.
 
+## 3.5.1 — black-screen startup fix
+
+### Fixed
+
+- App could sit on a black screen forever on launch: `main()` awaited
+  notification/TTS/background-service setup before the first frame, and
+  on phones whose TTS engine never answers (no Myanmar voice) that wait
+  never ended. The UI now shows first; platform setup runs afterwards,
+  time-boxed (TTS voice check 5s, notification/background init 8s), and
+  degrades to the online cached voice instead of hanging.
+- Launch window stays light (`#F8FAFC`, matching the light-only theme)
+  even when the OS dark mode is on, so a slow first frame no longer
+  looks like a dead black screen.
+
 ## Unreleased — Removed all API-dependent features; app is fully offline
 
 ### Removed
