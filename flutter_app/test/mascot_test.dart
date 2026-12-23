@@ -41,14 +41,37 @@ void main() {
     );
     expect(find.bySemanticsLabel('မောင်ဝါ ကားလေး'), findsOneWidget);
 
+    // Idle motion is visibly moving by itself: the transform offset
+    // changes between frames without any tap.
+    Offset idleOffset() => tester
+        .widget<Transform>(
+          find
+              .descendant(
+                of: find.byType(Mascot),
+                matching: find.byType(Transform),
+              )
+              .first,
+        )
+        .transform
+        .getTranslation()
+        .xy;
+    final before = idleOffset();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(idleOffset(), isNot(before));
+
     await tester.tap(find.byType(Mascot));
     await tester.pump();
     expect(taps, 1);
+    // Tap swaps wave -> celebrate reaction pose with sparkles.
+    expect(_imageAssets(tester), ['assets/mascot/celebrate.png']);
+    expect(find.byIcon(Icons.favorite_rounded), findsWidgets);
 
-    // Fixed pumps only: the idle animation repeats forever, so
-    // pumpAndSettle would hang.
-    await tester.pump(const Duration(milliseconds: 1700));
+    // After ~1.2 s it returns to the original pose. Fixed pumps
+    // only: the idle animation repeats forever, so pumpAndSettle
+    // would hang.
+    await tester.pump(const Duration(milliseconds: 1300));
     await tester.pump(const Duration(milliseconds: 200));
+    expect(_imageAssets(tester), ['assets/mascot/wave.png']);
     expect(find.byType(Mascot), findsOneWidget);
   });
 
@@ -84,6 +107,8 @@ void main() {
     await tester.tap(find.byType(Mascot));
     await tester.pump();
     expect(taps, 1);
+    // Motion off: no reaction-pose swap.
+    expect(_imageAssets(tester), ['assets/mascot/wave.png']);
   });
 
   testWidgets('Sleepy and speaking mascots render as single images', (
