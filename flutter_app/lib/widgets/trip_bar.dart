@@ -131,8 +131,8 @@ class _TripBarState extends State<TripBar> {
                 ),
                 child: ClipOval(
                   child: Image.asset(
-                    MascotPose.guide.asset,
-                    fit: BoxFit.cover,
+                    MascotPose.wait.asset,
+                    fit: BoxFit.contain,
                     errorBuilder: (_, __, ___) => const Icon(
                       Icons.navigation,
                       color: AppColors.brand,

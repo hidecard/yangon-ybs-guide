@@ -4,54 +4,39 @@ import 'package:flutter/material.dart';
 
 import '../config.dart';
 
-/// Poses of မောင်ဝါ, the YBS AI bus mascot (v4).
+/// Poses of မောင်ဝါ, the YBS AI bus mascot.
 ///
-/// The PNGs are single-mouth character crops with a transparent
-/// background, bundled under `assets/mascot/`. [aspect] is the source
-/// image width/height, used to map eye/arm positions (given as
-/// fractions of the image box) onto the rendered rect.
+/// The PNGs are padded, transparent 3D character renders with a single
+/// mouth, bundled under `assets/mascot/`. [aspect] is the source image
+/// width/height. Rendering always uses [BoxFit.contain], so arms, signs
+/// and other pose details are never cropped by the square layout box.
 enum MascotPose {
-  wave('assets/mascot/wave.png', 490 / 530),
-  guide('assets/mascot/guide.png', 490 / 530),
-  assistant('assets/mascot/assistant.png', 490 / 530),
-  celebrate('assets/mascot/celebrate.png', 490 / 560),
-  sleepy('assets/mascot/sleepy.png', 490 / 560),
-  sign('assets/mascot/sign.png', 490 / 560);
+  wave('assets/mascot/wave.png', 549 / 523),
+  guide('assets/mascot/guide.png', 572 / 532),
+  assistant('assets/mascot/assistant.png', 549 / 553),
+  celebrate('assets/mascot/celebrate.png', 589 / 675),
+  sleepy('assets/mascot/sleepy.png', 562 / 551),
+  sign('assets/mascot/sign.png', 512 / 538),
+  thinking('assets/mascot/thinking.png', 589 / 708),
+  map('assets/mascot/map.png', 589 / 693),
+  wait('assets/mascot/wait.png', 565 / 659),
+  search('assets/mascot/search.png', 563 / 748),
+  heart('assets/mascot/heart.png', 587 / 752),
+  settings('assets/mascot/settings.png', 551 / 744),
+  arrived('assets/mascot/arrived.png', 648 / 629),
+  train('assets/mascot/train.png', 616 / 620),
+  book('assets/mascot/book.png', 567 / 562),
+  rain('assets/mascot/rain.png', 652 / 705),
+  cool('assets/mascot/cool.png', 543 / 590),
+  phone('assets/mascot/phone.png', 585 / 586);
 
   const MascotPose(this.asset, this.aspect);
   final String asset;
   final double aspect;
 }
 
-/// Eye centres as fractions (x, y) of each pose's image box, measured
-/// on the source PNGs. Poses missing here (sleepy — eyes already
-/// closed) never blink. Tweak these if a pose crop changes.
-const Map<MascotPose, List<Offset>> _eyeCentres = {
-  MascotPose.wave: [Offset(0.405, 0.42), Offset(0.63, 0.405)],
-  MascotPose.guide: [Offset(0.44, 0.425), Offset(0.66, 0.41)],
-  MascotPose.assistant: [Offset(0.32, 0.455), Offset(0.585, 0.47)],
-  MascotPose.celebrate: [Offset(0.42, 0.425), Offset(0.64, 0.41)],
-  MascotPose.sign: [Offset(0.285, 0.485), Offset(0.51, 0.50)],
-};
-
-// Layered wave pose: body with the waving arm erased, plus the arm as
-// its own layer so the arm itself can rotate around the shoulder.
-// Source image is 490x530; the arm layer was cropped from
-// (410, 205) to (490, 330) and its shoulder pivot sits at about
-// (418, 300) in source coords, i.e. (8, 95) inside the 80x125 layer.
-const String _waveBaseAsset = 'assets/mascot/wave-base.png';
-const String _waveArmAsset = 'assets/mascot/wave-arm.png';
-const double _armLeftFrac = 410 / 490;
-const double _armTopFrac = 205 / 530;
-const double _armWidthFrac = 80 / 490;
-const double _armHeightFrac = 125 / 530;
-// Pivot (8, 95) in an 80x125 layer, as Alignment coords:
-// x = 8/80*2-1 = -0.8, y = 95/125*2-1 = 0.52.
-const Alignment _armPivot = Alignment(-0.8, 0.52);
-
-/// The living mascot: the character itself moves — eyes blink, the
-/// wave pose's arm waves around its shoulder — on top of a gentle
-/// breathing bounce, and it jumps/squashes when tapped.
+/// The living 3D mascot: a gentle breathing bounce/tilt, a faster
+/// head-bob while [speaking], and a happy jump/squash when tapped.
 ///
 /// Motion respects [MediaQueryData.disableAnimations] and [animated]:
 /// with motion off the mascot is the still pose image (tap still
@@ -61,12 +46,12 @@ class Mascot extends StatefulWidget {
   final double size;
   final VoidCallback? onTap;
 
-  /// Character-part + idle motion. Turn off for tiny repeated avatars
-  /// (chat messages) so a long list does not run dozens of controllers.
+  /// Idle motion. Turn off for tiny repeated avatars (chat messages)
+  /// so a long list does not run dozens of controllers.
   final bool animated;
 
   /// While true (e.g. Burmese voice is playing) the mascot does a
-  /// faster, smaller head-bob as if talking. Blink rate is unchanged.
+  /// faster, smaller head-bob as if talking.
   final bool speaking;
 
   /// Screen-reader label; defaults to the mascot's Burmese name.
@@ -94,16 +79,6 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
   late final AnimationController _jump = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 480),
-  );
-  // One full blink cycle: eyes stay open for most of the 3 s, then
-  // close and reopen inside the last 10% (~300 ms) of the cycle.
-  late final AnimationController _blink = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 3000),
-  );
-  late final AnimationController _arm = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 800),
   );
   late final AnimationController _speak = AnimationController(
     vsync: this,
@@ -134,26 +109,18 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
     _motionEnabled = enabled;
     if (enabled) {
       if (!_idle.isAnimating) _idle.repeat(reverse: true);
-      if (!_blink.isAnimating) _blink.repeat();
-      if (widget.pose == MascotPose.wave && !_arm.isAnimating) {
-        _arm.repeat(reverse: true);
-      }
       if (widget.speaking && !_speak.isAnimating) {
         _speak.repeat(reverse: true);
       }
     } else {
-      for (final c in [_idle, _jump, _blink, _arm, _speak]) {
-        c.stop();
-        c.value = 0;
+      for (final controller in [_idle, _jump, _speak]) {
+        controller.stop();
+        controller.value = 0;
       }
     }
     if (!widget.speaking && _speak.isAnimating) {
       _speak.stop();
       _speak.value = 0;
-    }
-    if (widget.pose != MascotPose.wave && _arm.isAnimating) {
-      _arm.stop();
-      _arm.value = 0;
     }
   }
 
@@ -161,8 +128,6 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
   void dispose() {
     _idle.dispose();
     _jump.dispose();
-    _blink.dispose();
-    _arm.dispose();
     _speak.dispose();
     super.dispose();
   }
@@ -174,20 +139,14 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
     widget.onTap?.call();
   }
 
-  /// 0 = eyes open, 1 = fully closed, from the blink cycle phase.
-  double get _blinkClosedness {
-    final phase = _blink.value;
-    if (phase < 0.90) return 0;
-    final local = (phase - 0.90) / 0.10; // 0..1 across the blink
-    return math.sin(local * math.pi);
-  }
-
-  Widget _poseImage(String asset, double width, double height) {
+  Widget _poseImage() {
     return Image.asset(
-      asset,
-      width: width,
-      height: height,
-      fit: BoxFit.fill,
+      widget.pose.asset,
+      width: widget.size,
+      height: widget.size,
+      // The 3D poses are padded and must be shown whole: contain, never
+      // cover/fill, so nothing is cropped or distorted.
+      fit: BoxFit.contain,
       // A missing asset must never crash a screen: fall back to the
       // classic bus icon in the brand colour.
       errorBuilder: (_, __, ___) => Icon(
@@ -201,14 +160,6 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     final size = widget.size;
-    // Rendered image rect inside the square box: every pose is taller
-    // than wide (aspect < 1), so height fills the box and width is
-    // centred. Eye/arm fractions map onto this rect.
-    final imgH = size;
-    final imgW = size * widget.pose.aspect;
-    final offsetX = (size - imgW) / 2;
-    final imgRect = Rect.fromLTWH(offsetX, 0, imgW, imgH);
-    final eyes = _eyeCentres[widget.pose];
 
     return Semantics(
       image: true,
@@ -220,10 +171,9 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
           width: size,
           height: size,
           child: AnimatedBuilder(
-            animation: Listenable.merge([_idle, _jump, _blink, _arm, _speak]),
+            animation: Listenable.merge([_idle, _jump, _speak]),
             builder: (context, _) {
-              // Gentle breathing — deliberately subtle so the blink
-              // and arm motion are the stars.
+              // Gentle breathing bounce and tilt.
               final breathe = Curves.easeInOut.transform(_idle.value);
               var dy = -size * 0.02 * breathe;
               var tilt = math.sin(_idle.value * math.pi) * 0.012;
@@ -244,14 +194,6 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
                 tilt += math.sin(t * math.pi) * 0.05;
               }
 
-              final layeredWave =
-                  _motionEnabled && widget.pose == MascotPose.wave;
-              // Arm wave: -14°..+10° around the shoulder, eased.
-              final armAngle =
-                  (-14 + 24 * Curves.easeInOut.transform(_arm.value)) *
-                  math.pi /
-                  180;
-
               return Transform.translate(
                 offset: Offset(0, dy),
                 child: Transform.rotate(
@@ -259,45 +201,7 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
                   child: Transform.scale(
                     scaleX: scaleX,
                     scaleY: scaleY,
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned.fromRect(
-                          rect: imgRect,
-                          child: _poseImage(
-                            layeredWave ? _waveBaseAsset : widget.pose.asset,
-                            imgW,
-                            imgH,
-                          ),
-                        ),
-                        if (layeredWave)
-                          Positioned(
-                            left: offsetX + _armLeftFrac * imgW,
-                            top: _armTopFrac * imgH,
-                            width: _armWidthFrac * imgW,
-                            height: _armHeightFrac * imgH,
-                            child: Transform.rotate(
-                              angle: armAngle,
-                              alignment: _armPivot,
-                              child: _poseImage(
-                                _waveArmAsset,
-                                _armWidthFrac * imgW,
-                                _armHeightFrac * imgH,
-                              ),
-                            ),
-                          ),
-                        if (_motionEnabled && eyes != null)
-                          Positioned.fill(
-                            child: CustomPaint(
-                              painter: _BlinkPainter(
-                                eyes: eyes,
-                                imgRect: imgRect,
-                                closedness: _blinkClosedness,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
+                    child: _poseImage(),
                   ),
                 ),
               );
@@ -309,45 +213,7 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
   }
 }
 
-/// Draws dark eyelids over the eyes as they close. The windshield is
-/// dark slate, so a matching ellipse reads as the eye shutting.
-class _BlinkPainter extends CustomPainter {
-  final List<Offset> eyes;
-  final Rect imgRect;
-  final double closedness;
-
-  const _BlinkPainter({
-    required this.eyes,
-    required this.imgRect,
-    required this.closedness,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (closedness <= 0.01) return;
-    final paint = Paint()..color = const Color(0xFF141E2C);
-    final lidW = imgRect.width * 0.14;
-    final lidH = imgRect.height * 0.08 * closedness;
-    for (final eye in eyes) {
-      final centre = Offset(
-        imgRect.left + eye.dx * imgRect.width,
-        imgRect.top + eye.dy * imgRect.height,
-      );
-      canvas.drawOval(
-        Rect.fromCenter(center: centre, width: lidW, height: lidH),
-        paint,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_BlinkPainter oldDelegate) =>
-      oldDelegate.closedness != closedness ||
-      oldDelegate.imgRect != imgRect ||
-      oldDelegate.eyes != eyes;
-}
-
-/// Mascot with a speech bubble beside it — the v4 greeting pattern used
+/// Mascot with a speech bubble beside it — the greeting pattern used
 /// on Home, the chooser, Settings and empty states.
 class MascotBubble extends StatelessWidget {
   final MascotPose pose;

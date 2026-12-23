@@ -19,7 +19,7 @@ class YbsLoadingView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Mascot(pose: MascotPose.guide, size: 96),
+              const Mascot(pose: MascotPose.wait, size: 104),
               const SizedBox(height: 12),
               Text(
                 message,
