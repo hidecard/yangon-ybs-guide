@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -35,8 +36,11 @@ enum MascotPose {
   final double aspect;
 }
 
-/// The living 3D mascot: a gentle breathing bounce/tilt, a faster
-/// head-bob while [speaking], and a happy jump/squash when tapped.
+/// The living 3D mascot: clearly visible continuous idle motion
+/// (bob, sway, breathing scale) so the character is always alive by
+/// itself, a faster head-bob while [speaking], and on tap a happy
+/// jump/squash plus a temporary swap to a cute reaction pose with a
+/// sparkle burst.
 ///
 /// Motion respects [MediaQueryData.disableAnimations] and [animated]:
 /// with motion off the mascot is the still pose image (tap still
@@ -74,7 +78,7 @@ class Mascot extends StatefulWidget {
 class _MascotState extends State<Mascot> with TickerProviderStateMixin {
   late final AnimationController _idle = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1600),
+    duration: const Duration(milliseconds: 1800),
   );
   late final AnimationController _jump = AnimationController(
     vsync: this,
@@ -86,6 +90,27 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
   );
 
   bool _motionEnabled = false;
+
+  /// Temporary cute pose shown after a tap, then back to [Mascot.pose].
+  MascotPose? _reactionPose;
+  Timer? _reactionTimer;
+
+  static MascotPose _reactionFor(MascotPose pose) => switch (pose) {
+        MascotPose.celebrate => MascotPose.heart,
+        MascotPose.heart => MascotPose.cool,
+        MascotPose.cool => MascotPose.celebrate,
+        MascotPose.sleepy => MascotPose.wave,
+        MascotPose.thinking => MascotPose.celebrate,
+        _ => MascotPose.celebrate,
+      };
+
+  /// Idle amplitude as a fraction of size, per pose flavor.
+  double get _idleAmplitude => switch (widget.pose) {
+        MascotPose.sleepy => 0.035,
+        MascotPose.celebrate => 0.10,
+        MascotPose.cool => 0.05,
+        _ => 0.07,
+      };
 
   @override
   void didChangeDependencies() {
@@ -108,7 +133,7 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
         widget.animated && !MediaQuery.of(context).disableAnimations;
     _motionEnabled = enabled;
     if (enabled) {
-      if (!_idle.isAnimating) _idle.repeat(reverse: true);
+      if (!_idle.isAnimating) _idle.repeat();
       if (widget.speaking && !_speak.isAnimating) {
         _speak.repeat(reverse: true);
       }
@@ -126,6 +151,7 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _reactionTimer?.cancel();
     _idle.dispose();
     _jump.dispose();
     _speak.dispose();
@@ -135,13 +161,19 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
   void _handleTap() {
     if (_motionEnabled) {
       _jump.forward(from: 0);
+      // Change into a different cute form for a moment.
+      setState(() => _reactionPose = _reactionFor(widget.pose));
+      _reactionTimer?.cancel();
+      _reactionTimer = Timer(const Duration(milliseconds: 1200), () {
+        if (mounted) setState(() => _reactionPose = null);
+      });
     }
     widget.onTap?.call();
   }
 
   Widget _poseImage() {
     return Image.asset(
-      widget.pose.asset,
+      (_reactionPose ?? widget.pose).asset,
       width: widget.size,
       height: widget.size,
       // The 3D poses are padded and must be shown whole: contain, never
@@ -173,12 +205,16 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
           child: AnimatedBuilder(
             animation: Listenable.merge([_idle, _jump, _speak]),
             builder: (context, _) {
-              // Gentle breathing bounce and tilt.
-              final breathe = Curves.easeInOut.transform(_idle.value);
-              var dy = -size * 0.02 * breathe;
-              var tilt = math.sin(_idle.value * math.pi) * 0.012;
-              var scaleX = 1.0;
-              var scaleY = 1.0;
+              // Clearly visible continuous idle: bob + sway + breathe,
+              // driven by a full sine cycle so motion never pauses.
+              final phase = _idle.value * math.pi * 2;
+              final amp = _motionEnabled ? _idleAmplitude : 0.0;
+              var dy = -math.sin(phase) * size * amp;
+              var dx = math.cos(phase) * size * 0.015 * (amp / 0.07);
+              var tilt = math.sin(phase) * 0.06 * (amp / 0.07);
+              final breathe = 1 + math.sin(phase) * 0.03 * (amp / 0.07);
+              var scaleX = breathe;
+              var scaleY = 2 - breathe;
               // Talking: faster small head-bob.
               if (widget.speaking && _motionEnabled) {
                 dy -= math.sin(_speak.value * math.pi) * size * 0.018;
@@ -189,26 +225,85 @@ class _MascotState extends State<Mascot> with TickerProviderStateMixin {
                 final t = _jump.value;
                 dy -= math.sin(t * math.pi) * size * 0.16;
                 final squash = math.sin(t * math.pi * 2) * 0.06;
-                scaleX = 1 + squash;
-                scaleY = 1 - squash;
+                scaleX *= 1 + squash;
+                scaleY *= 1 - squash;
                 tilt += math.sin(t * math.pi) * 0.05;
               }
 
-              return Transform.translate(
-                offset: Offset(0, dy),
-                child: Transform.rotate(
-                  angle: tilt,
-                  child: Transform.scale(
-                    scaleX: scaleX,
-                    scaleY: scaleY,
-                    child: _poseImage(),
+              final jumping = _jump.isAnimating || _jump.value > 0;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Transform.translate(
+                    offset: Offset(dx, dy),
+                    child: Transform.rotate(
+                      angle: tilt,
+                      child: Transform.scale(
+                        scaleX: scaleX,
+                        scaleY: scaleY,
+                        child: _poseImage(),
+                      ),
+                    ),
                   ),
-                ),
+                  // Sparkle/heart burst while reacting to a tap.
+                  if (jumping && _reactionPose != null)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: _SparkleBurst(progress: _jump.value),
+                      ),
+                    ),
+                ],
               );
             },
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Small hearts/sparkles that pop out around the mascot on tap.
+class _SparkleBurst extends StatelessWidget {
+  final double progress;
+  const _SparkleBurst({required this.progress});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = progress.clamp(0.0, 1.0);
+    final opacity = (1 - t).clamp(0.0, 1.0);
+    const spots = [
+      Alignment(-0.9, -0.9),
+      Alignment(0.9, -0.8),
+      Alignment(-1.0, 0.1),
+      Alignment(1.0, 0.2),
+      Alignment(0.0, -1.1),
+    ];
+    const icons = [
+      Icons.favorite_rounded,
+      Icons.auto_awesome_rounded,
+      Icons.star_rounded,
+      Icons.favorite_rounded,
+      Icons.auto_awesome_rounded,
+    ];
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        for (var i = 0; i < spots.length; i++)
+          Align(
+            alignment: Alignment(
+              spots[i].x * (0.5 + t * 0.7),
+              spots[i].y * (0.5 + t * 0.7) - t * 0.3,
+            ),
+            child: Opacity(
+              opacity: opacity,
+              child: Icon(
+                icons[i],
+                size: 14 + t * 10,
+                color: i.isEven ? Colors.pinkAccent : AppColors.brand,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
