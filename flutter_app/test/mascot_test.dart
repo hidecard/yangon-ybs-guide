@@ -9,7 +9,7 @@ List<String> _imageAssets(WidgetTester tester) => tester
     .toList();
 
 void main() {
-  testWidgets('Animated wave mascot renders base + arm layers and taps', (
+  testWidgets('Animated wave mascot renders one whole 3D image and taps', (
     WidgetTester tester,
   ) async {
     var taps = 0;
@@ -29,18 +29,15 @@ void main() {
     await tester.pump();
 
     expect(find.byType(Mascot), findsOneWidget);
-    // Character-part motion: body layer + separate waving-arm layer.
-    expect(_imageAssets(tester), [
-      'assets/mascot/wave-base.png',
-      'assets/mascot/wave-arm.png',
-    ]);
-    // Blink eyelids are painted over the eyes.
+    // One padded 3D pose, shown whole: no layers, no painted overlay.
+    expect(_imageAssets(tester), ['assets/mascot/wave.png']);
+    expect(tester.widget<Image>(find.byType(Image)).fit, BoxFit.contain);
     expect(
       find.descendant(
         of: find.byType(Mascot),
         matching: find.byType(CustomPaint),
       ),
-      findsOneWidget,
+      findsNothing,
     );
     expect(find.bySemanticsLabel('မောင်ဝါ ကားလေး'), findsOneWidget);
 
@@ -48,9 +45,9 @@ void main() {
     await tester.pump();
     expect(taps, 1);
 
-    // Fixed pumps only: idle/blink/arm animations repeat forever, so
-    // pumpAndSettle would hang. Advance past one blink cycle instead.
-    await tester.pump(const Duration(milliseconds: 2900));
+    // Fixed pumps only: the idle animation repeats forever, so
+    // pumpAndSettle would hang.
+    await tester.pump(const Duration(milliseconds: 1700));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.byType(Mascot), findsOneWidget);
   });
@@ -89,7 +86,7 @@ void main() {
     expect(taps, 1);
   });
 
-  testWidgets('Sleepy pose never blinks; speaking mascot still renders', (
+  testWidgets('Sleepy and speaking mascots render as single images', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(
@@ -111,21 +108,17 @@ void main() {
       'assets/mascot/sleepy.png',
       'assets/mascot/assistant.png',
     ]);
-    // Only the assistant pose gets a blink painter.
+    // No painted overlay on any pose.
     expect(
       find.descendant(
-        of: find.byType(Mascot).last,
-        matching: find.byType(CustomPaint),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(
-        of: find.byType(Mascot).first,
+        of: find.byType(Mascot),
         matching: find.byType(CustomPaint),
       ),
       findsNothing,
     );
+    for (final image in tester.widgetList<Image>(find.byType(Image))) {
+      expect(image.fit, BoxFit.contain);
+    }
   });
 
   testWidgets('MascotBubble shows mascot and Burmese speech text', (
@@ -148,11 +141,14 @@ void main() {
   });
 
   test('Every mascot pose points at a bundled asset path', () {
+    expect(MascotPose.values.length, 18);
     for (final pose in MascotPose.values) {
       expect(pose.asset, startsWith('assets/mascot/'));
       expect(pose.asset, endsWith('.png'));
       expect(pose.aspect, greaterThan(0));
-      expect(pose.aspect, lessThan(1));
+      // Padded 3D poses are roughly square; none is a thin crop.
+      expect(pose.aspect, greaterThan(0.7));
+      expect(pose.aspect, lessThan(1.2));
     }
   });
 }
