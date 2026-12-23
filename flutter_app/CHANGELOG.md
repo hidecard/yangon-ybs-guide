@@ -2,6 +2,31 @@
 
 All notable changes to the Flutter application are documented here.
 
+## 4.0.0 — မောင်ဝါ mascot UI အသစ်
+
+### အသစ်ပါဝင်မှုများ
+
+- အသက်ဝင်တဲ့ ကားလေး mascot "မောင်ဝါ" — မျက်တောင် အမှန်တကယ် ခတ်၊
+  လက်ပြ pose မှာ လက်က ပခုံးကနေ လှုပ်ရှား၊ အသက်ရှူ bounce၊
+  နှိပ်ရင် ခုန်ပေါက် တုံ့ပြန်ပြီး ပင်မ၊ Assistant၊ ခရီးသွားနေဆဲ၊ ဆက်တင်
+  စတဲ့ screen တွေမှာ လမ်းညွှန်ပေးပါတယ်။
+- UI/UX အစဆုံး ပြန်ပြင်ထားပါတယ် — pastel cream နောက်ခံ၊ ထောင့်ဝိုင်း
+  card ကြီးများ၊ အောက်ဘက် nav အလယ်မှာ မောင်ဝါ မျက်နှာ။
+- Assistant အဖြေများကို မြန်မာအသံဖြင့် ဖတ်ပြပေးပါတယ် (အသံဖွင့်/ပိတ်
+  ရွေးလို့ရပါတယ်)။ မှတ်တိုင် ကြေညာချက်အသံလည်း ဆက်ပါဝင်ပါတယ်။
+- စာသားအသစ်အားလုံး မြန်မာဘာသာဖြင့် ရေးထားပါတယ်။
+
+### Added
+
+- Lively bus mascot "Maung War" guiding users across Home, Assistant,
+  Trip Mode, Settings and empty states, with real character-part
+  motion (blinking eyes, a waving arm rotating at the shoulder),
+  gentle breathing, and a tap reaction.
+- Full UI refresh: pastel cream background, large rounded cards, and a
+  center bottom-nav mascot button.
+- Assistant answers can be spoken aloud in Burmese (toggle in the
+  Assistant header), alongside the existing Burmese voice announcements.
+
 ## 3.5.1 — black-screen startup fix
 
 ### Fixed
