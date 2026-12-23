@@ -67,6 +67,11 @@ void main() {
   testWidgets('Home quick actions open pages without leaving the app', (
     WidgetTester tester,
   ) async {
+    // Phone-sized surface: the v4 mascot greeting header pushes the
+    // quick actions below the default 800x600 test viewport.
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ChangeNotifierProvider(
         create: (_) => AppState(),
@@ -75,6 +80,8 @@ void main() {
     );
     await tester.pump();
 
+    await tester.ensureVisible(find.text('Assistant'));
+    await tester.pump();
     await tester.tap(find.text('Assistant'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -83,6 +90,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
+    await tester.ensureVisible(find.text('ကားလိုင်းများ'));
+    await tester.pump();
     await tester.tap(find.text('ကားလိုင်းများ'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
@@ -91,6 +100,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
+    await tester.ensureVisible(find.text('လမ်းကြောင်း ရှာရန်'));
+    await tester.pump();
     await tester.tap(find.text('လမ်းကြောင်း ရှာရန်'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
