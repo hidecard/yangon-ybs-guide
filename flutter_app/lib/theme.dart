@@ -17,7 +17,7 @@ class AppTheme {
 
     return base.copyWith(
       appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.surface,
+        backgroundColor: AppColors.bg,
         foregroundColor: AppColors.text,
         elevation: 0,
         scrolledUnderElevation: 0.5,
@@ -25,13 +25,13 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primary,
+          backgroundColor: AppColors.brand,
           foregroundColor: Colors.white,
           disabledBackgroundColor: AppColors.slate200,
           disabledForegroundColor: AppColors.slate600,
-          minimumSize: const Size.fromHeight(48),
+          minimumSize: const Size.fromHeight(52),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(999),
           ),
         ),
       ),
@@ -41,7 +41,7 @@ class AppTheme {
           minimumSize: const Size.fromHeight(46),
           side: const BorderSide(color: AppColors.border),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(999),
           ),
         ),
       ),
@@ -54,15 +54,15 @@ class AppTheme {
         ),
         hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 14),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(20),
           borderSide: const BorderSide(color: AppColors.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(20),
           borderSide: const BorderSide(color: AppColors.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(20),
           borderSide: const BorderSide(color: AppColors.brand, width: 1.6),
         ),
       ),
@@ -75,10 +75,14 @@ class AppTheme {
 class UI {
   static BoxDecoration card({Color? color, Color? border}) => BoxDecoration(
     color: color ?? AppColors.surface,
-    borderRadius: BorderRadius.circular(16),
+    borderRadius: BorderRadius.circular(24),
     border: Border.all(color: border ?? AppColors.borderLight),
-    boxShadow: const [
-      BoxShadow(color: Color(0x0A0F172A), blurRadius: 3, offset: Offset(0, 1)),
+    boxShadow: [
+      BoxShadow(
+        color: AppColors.brand.withValues(alpha: 0.07),
+        blurRadius: 16,
+        offset: const Offset(0, 6),
+      ),
     ],
   );
 
@@ -95,11 +99,11 @@ class UI {
     letterSpacing: 0.2,
   );
 
-  // Corner-radius tokens: cards 16, controls (buttons/inputs) 12,
-  // small badges/chips 8, pills fully round.
-  static const double radiusCard = 16;
-  static const double radiusControl = 12;
-  static const double radiusSmall = 8;
+  // Corner-radius tokens (v4 cute): cards 24, controls (buttons/inputs)
+  // 16, small badges/chips 10, pills fully round.
+  static const double radiusCard = 24;
+  static const double radiusControl = 16;
+  static const double radiusSmall = 10;
   static const double radiusPill = 999;
 
   // Type scale (Burmese body copy stays at 12+ for readability).

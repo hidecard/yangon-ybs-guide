@@ -6,12 +6,14 @@ class AppConfig {
   // uses only bundled/local data (routes.bin, SQLite, local JSON).
 
   /// Keep the user-facing version aligned with pubspec.yaml.
-  static const String appVersion = '3.5.1';
+  static const String appVersion = '4.0.0';
 
   // Stable bottom-navigation indices for quick actions and deep links.
+  // v4 nav order: Home, Routes, မောင်ဝါ Assistant (center), Find Route,
+  // Favorites.
   static const int homeTab = 0;
-  static const int assistantTab = 1;
-  static const int routesTab = 2;
+  static const int routesTab = 1;
+  static const int assistantTab = 2;
   static const int findRouteTab = 3;
   static const int favoritesTab = 4;
 
@@ -23,13 +25,13 @@ class AppConfig {
 
 /// Color palette mirroring the web app's index.css.
 class AppColors {
-  static const Color bg = Color(0xFFF8FAFC);
+  static const Color bg = Color(0xFFFFF8EC);
   static const Color surface = Color(0xFFFFFFFF);
   static const Color text = Color(0xFF0F172A);
   static const Color textSecondary = Color(0xFF475569);
   static const Color textMuted = Color(0xFF94A3B8);
   static const Color border = Color(0xFFE2E8F0);
-  static const Color borderLight = Color(0xFFF1F5F9);
+  static const Color borderLight = Color(0xFFFBEED3);
 
   /// The web "brand" accent = amber-600 (#d97706).
   static const Color brand = Color(0xFFD97706);
