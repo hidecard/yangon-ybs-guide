@@ -2,12 +2,28 @@
 
 All notable changes to the Flutter application are documented here.
 
+## 4.0.1 — 3D မောင်ဝါ + အသံပြင်ဆင်မှု
+
+### ပြင်ဆင်မှုများ
+
+- မောင်ဝါကို 3D character အသစ်ဖြင့် အစားထိုးထားပါတယ် — pose ၁၈ မျိုး
+  page တိုင်းမှာ ပါဝင်ပြီး ပုံအားလုံး အပြည့်အစုံ မြင်ရပါတယ်။
+- Assistant နှင့် ကြေညာချက် အသံထွက်မှု ပြင်ထားပါတယ် — စာရှည်များကို
+  အပိုင်းခွဲပြီး online မြန်မာအသံကို ဦးစားပေး ဖတ်ပြပေးပါတယ်။
+
+### Fixed
+
+- Maung War is now a padded 3D character shown whole (BoxFit.contain)
+  in 18 poses across every page: no cropped arms/signs, no overlay.
+- Burmese voice now actually speaks: long text is chunked for the
+  online voice, which is tried before device TTS (some engines report
+  Myanmar support but stay silent), with device TTS as fallback.
+
 ## 4.0.0 — မောင်ဝါ mascot UI အသစ်
 
 ### အသစ်ပါဝင်မှုများ
 
-- အသက်ဝင်တဲ့ ကားလေး mascot "မောင်ဝါ" — မျက်တောင် အမှန်တကယ် ခတ်၊
-  လက်ပြ pose မှာ လက်က ပခုံးကနေ လှုပ်ရှား၊ အသက်ရှူ bounce၊
+- အသက်ဝင်တဲ့ ကားလေး mascot "မောင်ဝါ" — အသက်ရှူ bounce၊
   နှိပ်ရင် ခုန်ပေါက် တုံ့ပြန်ပြီး ပင်မ၊ Assistant၊ ခရီးသွားနေဆဲ၊ ဆက်တင်
   စတဲ့ screen တွေမှာ လမ်းညွှန်ပေးပါတယ်။
 - UI/UX အစဆုံး ပြန်ပြင်ထားပါတယ် — pastel cream နောက်ခံ၊ ထောင့်ဝိုင်း
@@ -19,9 +35,8 @@ All notable changes to the Flutter application are documented here.
 ### Added
 
 - Lively bus mascot "Maung War" guiding users across Home, Assistant,
-  Trip Mode, Settings and empty states, with real character-part
-  motion (blinking eyes, a waving arm rotating at the shoulder),
-  gentle breathing, and a tap reaction.
+  Trip Mode, Settings and empty states, with gentle breathing
+  motion and a tap reaction.
 - Full UI refresh: pastel cream background, large rounded cards, and a
   center bottom-nav mascot button.
 - Assistant answers can be spoken aloud in Burmese (toggle in the
