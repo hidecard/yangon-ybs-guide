@@ -84,6 +84,44 @@ class VoiceService {
   final FlutterTts _tts = FlutterTts();
   final AudioPlayer _player = AudioPlayer();
   bool? _deviceVoiceAvailable;
+  bool _playerConfigured = false;
+
+  /// Explicit media/speech audio routing: without this some phones
+  /// route playback to a silent/ducked stream or the earpiece.
+  Future<void> _configurePlayer() async {
+    if (_playerConfigured) return;
+    _playerConfigured = true;
+    try {
+      await _player.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: true,
+            stayAwake: true,
+            contentType: AndroidContentType.speech,
+            usageType: AndroidUsageType.media,
+            audioFocus: AndroidAudioFocus.gainTransientMayDuck,
+          ),
+          iOS: AudioContextIOS(
+            category: AVAudioSessionCategory.playback,
+            options: const {AVAudioSessionOptions.duckOthers},
+          ),
+        ),
+      );
+      await _player.setPlayerMode(PlayerMode.mediaPlayer);
+      await _player.setReleaseMode(ReleaseMode.stop);
+      await _player.setVolume(1.0);
+    } catch (e, st) {
+      logError('VoiceService.configurePlayer', e, st);
+    }
+  }
+
+  static Uri _ttsUri(String host, String text) =>
+      Uri.https(host, '/translate_tts', {
+        'ie': 'UTF-8',
+        'client': 'tw-ob',
+        'tl': 'my',
+        'q': text,
+      });
 
   // Serialize utterances so two announcements (or two chunks of one
   // Assistant reply) can never talk over each other.
@@ -182,21 +220,22 @@ class VoiceService {
         if (_looksLikeMp3(head)) return file;
         await file.delete();
       }
-      final uri = Uri.https('translate.google.com', '/translate_tts', {
-        'ie': 'UTF-8',
-        'client': 'tw-ob',
-        'tl': 'my',
-        'q': text,
-      });
-      final response = await http
-          .get(uri, headers: {'User-Agent': 'Mozilla/5.0'})
-          .timeout(const Duration(seconds: 15));
-      if (response.statusCode != 200 ||
-          !_looksLikeMp3(response.bodyBytes)) {
-        return null;
+      for (final host in ['translate.google.com', 'translate.googleapis.com']) {
+        try {
+          final response = await http
+              .get(_ttsUri(host, text),
+                  headers: {'User-Agent': 'Mozilla/5.0'})
+              .timeout(const Duration(seconds: 15));
+          if (response.statusCode == 200 &&
+              _looksLikeMp3(response.bodyBytes)) {
+            await file.writeAsBytes(response.bodyBytes, flush: true);
+            return file;
+          }
+        } catch (e, st) {
+          logError('VoiceService.ensureCached.$host', e, st);
+        }
       }
-      await file.writeAsBytes(response.bodyBytes, flush: true);
-      return file;
+      return null;
     } catch (e, st) {
       logError('VoiceService.ensureCached', e, st);
       return null;
@@ -221,30 +260,93 @@ class VoiceService {
     return Duration(seconds: seconds > 60 ? 60 : seconds);
   }
 
-  Future<bool> _speakOnline(String chunk) async {
-    final file = await ensureCached(chunk);
-    if (file == null) return false;
+  /// Plays [source] and verifies audio really started: a completion
+  /// in under 300 ms (or an immediate stop/error) means silent
+  /// failure, so the caller falls through to the next route.
+  Future<bool> _playVerified(Source source, String chunk) async {
+    await _configurePlayer();
     await _player.stop();
-    // Subscribe before play() so a short clip cannot finish before we
-    // start listening for completion.
-    final completed = _player.onPlayerComplete.first.timeout(
-      _speechTimeout(chunk),
-      onTimeout: () {},
+    await _player.setVolume(1.0);
+    final started = DateTime.now();
+    var sawPlaying = false;
+    final done = Completer<bool>();
+    late final StreamSubscription<PlayerState> stateSub;
+    late final StreamSubscription<void> completeSub;
+    void finish(bool ok) {
+      if (!done.isCompleted) done.complete(ok);
+    }
+
+    stateSub = _player.onPlayerStateChanged.listen(
+      (state) {
+        if (state == PlayerState.playing) sawPlaying = true;
+        if (state == PlayerState.stopped &&
+            DateTime.now().difference(started).inMilliseconds < 300) {
+          finish(false);
+        }
+      },
+      onError: (Object e, StackTrace st) {
+        logError('VoiceService.playerState', e, st);
+        finish(false);
+      },
     );
-    await _player.play(DeviceFileSource(file.path));
-    await completed;
-    return true;
+    completeSub = _player.onPlayerComplete.listen((_) {
+      final elapsed = DateTime.now().difference(started).inMilliseconds;
+      finish(elapsed >= 300 || sawPlaying && elapsed >= 150);
+    });
+    try {
+      await _player.play(source);
+      return await done.future.timeout(
+        _speechTimeout(chunk),
+        onTimeout: () => sawPlaying,
+      );
+    } catch (e, st) {
+      logError('VoiceService.play', e, st);
+      return false;
+    } finally {
+      await stateSub.cancel();
+      await completeSub.cancel();
+    }
+  }
+
+  Future<bool> _speakOnline(String chunk) async {
+    // 1) Cached/downloaded file.
+    final file = await ensureCached(chunk);
+    if (file != null &&
+        await _playVerified(DeviceFileSource(file.path), chunk)) {
+      return true;
+    }
+    // 2) Direct streaming from either host (bypasses a bad cache file
+    //    or a file-playback problem on this phone).
+    for (final host in ['translate.google.com', 'translate.googleapis.com']) {
+      if (await _playVerified(
+          UrlSource(_ttsUri(host, chunk).toString()), chunk)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<bool> _speakDevice(String chunk) async {
-    if (!await deviceVoiceAvailable()) return false;
-    // Time-boxed like setup: a wedged engine must not hang the caller
-    // (Settings test, arrival announcement) forever.
-    await _tts.speak(chunk).timeout(_speechTimeout(chunk));
-    return true;
+    try {
+      // Force the language even if the engine reported no Myanmar
+      // voice: some engines report wrong yet speak fine.
+      await deviceVoiceAvailable();
+      await _tts.setLanguage('my-MM').timeout(const Duration(seconds: 3),
+          onTimeout: () => null);
+      await _tts.setVolume(1.0);
+      await _tts.setSpeechRate(0.9);
+      await _tts.awaitSpeakCompletion(true);
+      final result =
+          await _tts.speak(chunk).timeout(_speechTimeout(chunk));
+      return result == 1 || result == true;
+    } catch (e, st) {
+      logError('VoiceService.speak.device', e, st);
+      return false;
+    }
   }
 
-  Future<void> _speakNow(String text) async {
+  Future<bool> _speakNow(String text) async {
+    var allSpoken = true;
     for (final chunk in chunkText(text)) {
       var spoken = false;
       try {
@@ -252,13 +354,26 @@ class VoiceService {
       } catch (e, st) {
         logError('VoiceService.speak.online', e, st);
       }
-      if (spoken) continue;
-      try {
-        await _speakDevice(chunk);
-      } catch (e, st) {
-        logError('VoiceService.speak.device', e, st);
+      if (!spoken) {
+        spoken = await _speakDevice(chunk);
       }
+      if (!spoken) allSpoken = false;
     }
+    return allSpoken;
+  }
+
+  /// Speaks a Burmese test line; returns whether audio verifiably
+  /// played, so Settings can report honestly.
+  Future<bool> testVoice() {
+    final run = _speakQueue.then(
+      (_) => _speakNow(
+        'မြန်မာဘာသာ အသံစမ်းသပ်မှု ဖြစ်ပါတယ်။ နောက်မှတ်တိုင် ရောက်ခါနီးပါပြီ။',
+      ),
+    );
+    _speakQueue = run.then((_) {}, onError: (Object e, StackTrace st) {
+      logError('VoiceService.testVoice', e, st);
+    });
+    return run;
   }
 
   Future<void> speak(String text) {

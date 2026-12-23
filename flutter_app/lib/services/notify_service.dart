@@ -117,10 +117,8 @@ class NotifyService {
   Future<bool> speakTest() async {
     await init();
     final available = await VoiceService.instance.deviceVoiceAvailable();
-    await VoiceService.instance.speak(
-      'မြန်မာဘာသာ အသံစမ်းသပ်မှု ဖြစ်ပါတယ်။ နောက်မှတ်တိုင် ရောက်ခါနီးပါပြီ။',
-    );
-    return available;
+    final spoken = await VoiceService.instance.testVoice();
+    return available || spoken;
   }
 
   Future<void> triggerArrival(String message) async {
