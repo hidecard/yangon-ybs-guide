@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../config.dart';
 import '../theme.dart';
-import 'mascot.dart';
 
 class YbsLoadingView extends StatelessWidget {
   final String message;
@@ -19,7 +18,11 @@ class YbsLoadingView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Mascot(pose: MascotPose.wait, size: 104),
+              const SizedBox(
+                width: 28,
+                height: 28,
+                child: CircularProgressIndicator(strokeWidth: 2.5),
+              ),
               const SizedBox(height: 12),
               Text(
                 message,
@@ -44,10 +47,6 @@ class YbsEmptyView extends StatelessWidget {
   final String? actionLabel;
   final VoidCallback? onAction;
 
-  /// Mascot pose shown above the text (v4). [icon] is kept for API
-  /// compatibility with existing call sites.
-  final MascotPose pose;
-
   const YbsEmptyView({
     super.key,
     required this.icon,
@@ -55,7 +54,6 @@ class YbsEmptyView extends StatelessWidget {
     required this.message,
     this.actionLabel,
     this.onAction,
-    this.pose = MascotPose.celebrate,
   });
 
   @override
@@ -66,7 +64,7 @@ class YbsEmptyView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Mascot(pose: pose, size: 130),
+            Icon(icon, size: 46, color: AppColors.slate400),
             const SizedBox(height: 14),
             Text(title, style: UI.sectionTitle, textAlign: TextAlign.center),
             const SizedBox(height: 6),
@@ -102,7 +100,6 @@ class YbsErrorView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return YbsEmptyView(
-      pose: MascotPose.sleepy,
       icon: Icons.cloud_off_outlined,
       title: 'အချက်အလက် မရရှိပါ',
       message: message,
