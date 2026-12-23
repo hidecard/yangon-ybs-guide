@@ -17,7 +17,6 @@ import 'pages/favorites_page.dart';
 import 'pages/settings_page.dart';
 import 'pages/train_pages.dart';
 import 'widgets/location_disclosure.dart';
-import 'widgets/mascot.dart';
 import 'widgets/trip_bar.dart';
 import 'widgets/trip_overlay.dart';
 
@@ -94,21 +93,18 @@ class RootShell extends StatefulWidget {
 class _RootShellState extends State<RootShell> {
   int _index = 0;
 
-  // v4 order: Home, Routes, မောင်ဝါ Assistant (center), Find Route,
-  // Favorites. Keep in sync with AppConfig tab indices.
   final _pages = const [
     HomePage(),
-    RoutesPage(),
     AssistantPage(),
+    RoutesPage(),
     FindRoutePage(),
     FavoritesPage(),
   ];
 
   static List<(IconData, IconData, String)> _navItems(AppStrings s) => [
     (Icons.home_outlined, Icons.home, s.tabHome),
+    (Icons.chat_bubble_outline, Icons.chat_bubble, s.tabAssistant),
     (Icons.directions_bus_outlined, Icons.directions_bus, s.tabRoutes),
-    // Center item renders the mascot face instead of this icon.
-    (Icons.chat_bubble_outline, Icons.chat_bubble, 'မောင်ဝါ'),
     (Icons.search, Icons.search, s.tabFindRoute),
     (Icons.star_border, Icons.star, s.tabFavorites),
   ];
@@ -130,7 +126,18 @@ class _RootShellState extends State<RootShell> {
         titleSpacing: 16,
         title: Row(
           children: [
-            const Mascot(pose: MascotPose.wave, size: 38),
+            Container(
+              padding: const EdgeInsets.all(7),
+              decoration: BoxDecoration(
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(
+                Icons.directions_bus,
+                size: 18,
+                color: Colors.white,
+              ),
+            ),
             const SizedBox(width: 10),
             const Text(
               'YBS AI',
@@ -245,22 +252,14 @@ class _YbsBottomNav extends StatelessWidget {
             final item = items[i];
             final active = i == index;
             return Expanded(
-              child: i == AppConfig.assistantTab
-                  ? _MascotNavItem(
-                      active: active,
-                      label: item.$3,
-                      onTap: () => onTap(i),
-                      activeHint: currentPageHint,
-                      inactiveHint: tapToOpenHint,
-                    )
-                  : _NavItem(
-                      active: active,
-                      icon: active ? item.$2 : item.$1,
-                      label: item.$3,
-                      onTap: () => onTap(i),
-                      activeHint: currentPageHint,
-                      inactiveHint: tapToOpenHint,
-                    ),
+              child: _NavItem(
+                active: active,
+                icon: active ? item.$2 : item.$1,
+                label: item.$3,
+                onTap: () => onTap(i),
+                activeHint: currentPageHint,
+                inactiveHint: tapToOpenHint,
+              ),
             );
           }),
         ),
@@ -328,83 +327,6 @@ class _NavItem extends StatelessWidget {
   }
 }
 
-/// Center bottom-nav item: မောင်ဝါ's face in an amber circle.
-class _MascotNavItem extends StatelessWidget {
-  final bool active;
-  final String label;
-  final VoidCallback onTap;
-  final String activeHint;
-  final String inactiveHint;
-  const _MascotNavItem({
-    required this.active,
-    required this.label,
-    required this.onTap,
-    required this.activeHint,
-    required this.inactiveHint,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      selected: active,
-      label: label,
-      hint: active ? activeHint : inactiveHint,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(28),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 54),
-          padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 4),
-          decoration: BoxDecoration(
-            color: active ? AppColors.brandLight : Colors.transparent,
-            borderRadius: BorderRadius.circular(28),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.brand,
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: active ? AppColors.brandHover : AppColors.brandLight,
-                    width: 2,
-                  ),
-                ),
-                child: ClipOval(
-                  child: Image.asset(
-                    MascotPose.wave.asset,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => const Icon(
-                      Icons.directions_bus_rounded,
-                      size: 22,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                  color: active ? AppColors.brand : AppColors.slate400,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _StartupErrorScreen extends StatelessWidget {
   final String message;
   const _StartupErrorScreen({required this.message});
@@ -419,7 +341,18 @@ class _StartupErrorScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Mascot(pose: MascotPose.sleepy, size: 150),
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: AppColors.roseLight,
+                  borderRadius: BorderRadius.circular(24),
+                ),
+                child: const Icon(
+                  Icons.cloud_off_outlined,
+                  size: 40,
+                  color: AppColors.rose,
+                ),
+              ),
               const SizedBox(height: 18),
               const Text(
                 'YBS AI',
@@ -460,7 +393,7 @@ class _SplashScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Mascot(pose: MascotPose.wave, size: 180),
+            _BouncingBus(),
             SizedBox(height: 18),
             Text(
               'YBS AI',
@@ -481,13 +414,50 @@ class _SplashScreen extends StatelessWidget {
                 ),
                 SizedBox(width: 8),
                 Text(
-                  'မောင်ဝါ ပြင်ဆင်နေပါတယ်...',
+                  'အချက်အလက်များ ရယူနေပါသည်...',
                   style: TextStyle(color: AppColors.textMuted, fontSize: 13),
                 ),
               ],
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _BouncingBus extends StatefulWidget {
+  const _BouncingBus();
+  @override
+  State<_BouncingBus> createState() => _BouncingBusState();
+}
+
+class _BouncingBusState extends State<_BouncingBus>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, child) =>
+          Transform.translate(offset: Offset(0, -10 * _c.value), child: child),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: AppColors.primary,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: const Icon(Icons.directions_bus, size: 40, color: Colors.white),
       ),
     );
   }
