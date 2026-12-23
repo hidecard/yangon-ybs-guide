@@ -2,6 +2,27 @@
 
 All notable changes to the Flutter application are documented here.
 
+## 4.0.2 — မောင်ဝါ အမြဲလှုပ်ရှား + အသံ အမှန်တကယ် ထွက်
+
+### ပြင်ဆင်မှုများ
+
+- မောင်ဝါ အခု သူ့ဘာသာ အမြဲ လှုပ်ရှားနေပါတယ် — အပေါ်အောက် ခုန်၊
+  ဘေးတိုက် ယိမ်း၊ အသက်ရှူ ပုံစံ သိသိသာသာ မြင်ရပါတယ်။
+- မောင်ဝါကို နှိပ်လိုက်ရင် ချစ်ဖို့ကောင်းတဲ့ ပုံစံ အသစ်တစ်မျိုး
+  ခဏ ပြောင်းပြီး sparkle လေးတွေနဲ့ တုံ့ပြန်ပါတယ်။
+- မြန်မာအသံ အမှန်တကယ် ထွက်အောင် ပြင်ထားပါတယ် — audio routing
+  သတ်မှတ်၊ အသံ တကယ် စတင်မှု စစ်ဆေး၊ online host နှစ်ခုနဲ့
+  streaming အစားထိုး၊ device အသံကို အတင်းဖွင့် စမ်းသပ်ပါတယ်။
+
+### Fixed
+
+- Mascot idle motion is now clearly visible and continuous
+  (bob/sway/breathe); tapping swaps to a cute reaction pose with a
+  sparkle burst for ~1.2 s.
+- Burmese voice audibility: explicit media/speech audio context,
+  verified playback start, cached-file → URL streaming on two hosts
+  → forced device TTS fallback chain.
+
 ## 4.0.1 — 3D မောင်ဝါ + အသံပြင်ဆင်မှု
 
 ### ပြင်ဆင်မှုများ
