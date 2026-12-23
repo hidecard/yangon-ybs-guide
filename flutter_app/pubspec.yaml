@@ -1,7 +1,7 @@
 name: ybs_guide
 description: "Yangon YBS AI - Bus routes, route finding, live tracking."
 publish_to: 'none'
-version: 4.0.2+28
+version: 3.5.2+29
 
 environment:
   sdk: ^3.12.0
@@ -69,7 +69,6 @@ flutter:
     # tools/build_routes_bundle.dart). Regenerate after editing routes.
     - assets/routes.bin
     - assets/icons/logo.png
-    - assets/mascot/
     - assets/adi-registration.properties
     - assets/train/route_details.json
     - assets/train/station_details.json

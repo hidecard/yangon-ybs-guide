@@ -1,67 +1,12 @@
 # Changelog
 
+## 3.5.2
+
+- Restored the stable 3.5.1 experience (pre-mascot UI and voice behavior).
+- Version/build bumped so Play Store accepts the rollback update.
+
+
 All notable changes to the Flutter application are documented here.
-
-## 4.0.2 — မောင်ဝါ အမြဲလှုပ်ရှား + အသံ အမှန်တကယ် ထွက်
-
-### ပြင်ဆင်မှုများ
-
-- မောင်ဝါ အခု သူ့ဘာသာ အမြဲ လှုပ်ရှားနေပါတယ် — အပေါ်အောက် ခုန်၊
-  ဘေးတိုက် ယိမ်း၊ အသက်ရှူ ပုံစံ သိသိသာသာ မြင်ရပါတယ်။
-- မောင်ဝါကို နှိပ်လိုက်ရင် ချစ်ဖို့ကောင်းတဲ့ ပုံစံ အသစ်တစ်မျိုး
-  ခဏ ပြောင်းပြီး sparkle လေးတွေနဲ့ တုံ့ပြန်ပါတယ်။
-- မြန်မာအသံ အမှန်တကယ် ထွက်အောင် ပြင်ထားပါတယ် — audio routing
-  သတ်မှတ်၊ အသံ တကယ် စတင်မှု စစ်ဆေး၊ online host နှစ်ခုနဲ့
-  streaming အစားထိုး၊ device အသံကို အတင်းဖွင့် စမ်းသပ်ပါတယ်။
-
-### Fixed
-
-- Mascot idle motion is now clearly visible and continuous
-  (bob/sway/breathe); tapping swaps to a cute reaction pose with a
-  sparkle burst for ~1.2 s.
-- Burmese voice audibility: explicit media/speech audio context,
-  verified playback start, cached-file → URL streaming on two hosts
-  → forced device TTS fallback chain.
-
-## 4.0.1 — 3D မောင်ဝါ + အသံပြင်ဆင်မှု
-
-### ပြင်ဆင်မှုများ
-
-- မောင်ဝါကို 3D character အသစ်ဖြင့် အစားထိုးထားပါတယ် — pose ၁၈ မျိုး
-  page တိုင်းမှာ ပါဝင်ပြီး ပုံအားလုံး အပြည့်အစုံ မြင်ရပါတယ်။
-- Assistant နှင့် ကြေညာချက် အသံထွက်မှု ပြင်ထားပါတယ် — စာရှည်များကို
-  အပိုင်းခွဲပြီး online မြန်မာအသံကို ဦးစားပေး ဖတ်ပြပေးပါတယ်။
-
-### Fixed
-
-- Maung War is now a padded 3D character shown whole (BoxFit.contain)
-  in 18 poses across every page: no cropped arms/signs, no overlay.
-- Burmese voice now actually speaks: long text is chunked for the
-  online voice, which is tried before device TTS (some engines report
-  Myanmar support but stay silent), with device TTS as fallback.
-
-## 4.0.0 — မောင်ဝါ mascot UI အသစ်
-
-### အသစ်ပါဝင်မှုများ
-
-- အသက်ဝင်တဲ့ ကားလေး mascot "မောင်ဝါ" — အသက်ရှူ bounce၊
-  နှိပ်ရင် ခုန်ပေါက် တုံ့ပြန်ပြီး ပင်မ၊ Assistant၊ ခရီးသွားနေဆဲ၊ ဆက်တင်
-  စတဲ့ screen တွေမှာ လမ်းညွှန်ပေးပါတယ်။
-- UI/UX အစဆုံး ပြန်ပြင်ထားပါတယ် — pastel cream နောက်ခံ၊ ထောင့်ဝိုင်း
-  card ကြီးများ၊ အောက်ဘက် nav အလယ်မှာ မောင်ဝါ မျက်နှာ။
-- Assistant အဖြေများကို မြန်မာအသံဖြင့် ဖတ်ပြပေးပါတယ် (အသံဖွင့်/ပိတ်
-  ရွေးလို့ရပါတယ်)။ မှတ်တိုင် ကြေညာချက်အသံလည်း ဆက်ပါဝင်ပါတယ်။
-- စာသားအသစ်အားလုံး မြန်မာဘာသာဖြင့် ရေးထားပါတယ်။
-
-### Added
-
-- Lively bus mascot "Maung War" guiding users across Home, Assistant,
-  Trip Mode, Settings and empty states, with gentle breathing
-  motion and a tap reaction.
-- Full UI refresh: pastel cream background, large rounded cards, and a
-  center bottom-nav mascot button.
-- Assistant answers can be spoken aloud in Burmese (toggle in the
-  Assistant header), alongside the existing Burmese voice announcements.
 
 ## 3.5.1 — black-screen startup fix
 
