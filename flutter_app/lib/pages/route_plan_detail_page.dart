@@ -16,6 +16,7 @@ import '../services/location_service.dart';
 import '../services/notify_service.dart';
 import '../services/background_alert_service.dart';
 import '../services/local_store.dart';
+import '../services/voice_service.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../util/app_log.dart' show logError;
@@ -188,6 +189,18 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     // One tap starts everything together: trip tracking, live map
     // position, and the arrival alert (no separate alert toggle step).
     if (mounted) setState(() => _arrivalEnabled = true);
+    // Pre-download this trip's announcements so the voice works offline
+    // even on phones without a Myanmar TTS voice.
+    final announcements = <String>[
+      for (final stop in tripStops) ...[
+        '${stop['name']} မှတ်တိုင် ရောက်ပါပြီ',
+        '${stop['name']} မှတ်တိုင် နီးပါပြီ',
+        '${stop['name']} မှတ်တိုင်အနီးရောက်ပါပြီ',
+      ],
+      'သင်ဆင်းရမည့်မှတ်တိုင် ${steps.last.toStop} ရောက်ခါနီးပါပြီ',
+      'ခရီးစဉ် ပြီးဆုံးပါပြီ',
+    ];
+    unawaited(VoiceService.instance.prefetch(announcements));
     await _startWatch();
     await _loadTripState();
     if (!mounted) return;

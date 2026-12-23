@@ -602,7 +602,7 @@ class _NotifSetupSection extends StatelessWidget {
                         content: Text(
                           available
                               ? 'မြန်မာအသံ တွေ့ပါတယ် — စမ်းသပ်အသံ ဖွင့်ပြီးပါပြီ။'
-                              : 'ဒီဖုန်းမှာ မြန်မာအသံ (Myanmar voice) မရှိသေးပါ။ ဖုန်း Settings → Text-to-speech မှာ Myanmar/Burmese voice ကို download လုပ်ပါ။',
+                              : 'ဒီဖုန်းမှာ မြန်မာအသံ မရှိလို့ online အသံ သုံးထားပါတယ် — အသံထွက်ရပါမယ်။',
                         ),
                       ),
                     );
@@ -1300,10 +1300,6 @@ class _WhatsNewSection extends StatelessWidget {
             _feature(
               'UI/UX သန့်ရှင်း',
               'Screen အားလုံးမှာ card၊ စာလုံးအရွယ်၊ အရောင် စံနှုန်း တစ်ခုတည်း ဖြစ်သွားပါပြီ။',
-            ),
-            _feature(
-              'မှတ်တိုင်နာမည် ပြင်ချက် ၁၆၄ ခု',
-              'yangonbusroute.com က နာမည်ပုံစံ အမှန်တွေနဲ့ ပြင်ထားပါတယ် (မှတ်တိုင် ၁,၉၉၆ နေရာ)။',
             ),
             _feature(
               'ခရီးစပါ — အကုန် Auto',
