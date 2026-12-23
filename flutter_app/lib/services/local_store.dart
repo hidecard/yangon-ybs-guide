@@ -131,6 +131,20 @@ class LocalStore {
     await p.setBool(_voiceEnabledKey, enabled);
   }
 
+  static const _assistantVoiceKey = 'ybs_assistant_voice_enabled';
+
+  /// Spoken Burmese answers in the မောင်ဝါ Assistant (default on, v4).
+  /// Separate from trip announcements so muting one keeps the other.
+  Future<bool> assistantVoiceEnabled() async {
+    final p = await _p;
+    return p.getBool(_assistantVoiceKey) ?? true;
+  }
+
+  Future<void> setAssistantVoiceEnabled(bool enabled) async {
+    final p = await _p;
+    await p.setBool(_assistantVoiceKey, enabled);
+  }
+
   // ---- App language ----
   static const _languageKey = 'ybs_language';
   static const languageBurmese = 'my';
