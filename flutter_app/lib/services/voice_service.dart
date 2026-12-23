@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:audioplayers/audioplayers.dart';
@@ -12,7 +13,26 @@ import '../util/app_log.dart' show logError;
 /// language under different tags ('my-MM', 'my', 'mya'), so ask the engine
 /// what it has instead of assuming one tag. Returns true when a Burmese
 /// language was selected.
-Future<bool> setupBurmeseTts(FlutterTts tts) async {
+///
+/// Time-boxed: on phones whose TTS engine is missing, disabled, or has no
+/// Myanmar voice, the platform calls below can simply never return. That
+/// must degrade to "no device voice" (the online cached voice takes
+/// over), never hang startup or an announcement.
+Future<bool> setupBurmeseTts(FlutterTts tts) {
+  return _setupBurmeseTts(tts).timeout(
+    const Duration(seconds: 5),
+    onTimeout: () {
+      logError(
+        'setupBurmeseTts.timeout',
+        TimeoutException('TTS engine did not answer within 5s'),
+        StackTrace.current,
+      );
+      return false;
+    },
+  );
+}
+
+Future<bool> _setupBurmeseTts(FlutterTts tts) async {
   try {
     final languages = await tts.getLanguages;
     final tags = <String>[
@@ -105,7 +125,9 @@ class VoiceService {
   Future<void> speak(String text) async {
     try {
       if (await deviceVoiceAvailable()) {
-        await _tts.speak(text);
+        // Time-boxed like setup: a wedged engine must not hang the
+        // caller (Settings test, arrival announcement) forever.
+        await _tts.speak(text).timeout(const Duration(seconds: 20));
         return;
       }
       final file = await ensureCached(text);

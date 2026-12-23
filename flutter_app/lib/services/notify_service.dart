@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:vibration/vibration.dart';
@@ -15,10 +17,26 @@ class NotifyService {
       FlutterLocalNotificationsPlugin();
   final FlutterTts _tts = FlutterTts();
   bool _inited = false;
+  Future<void>? _initFuture;
 
+  /// Best-effort and time-boxed: a platform call that never returns
+  /// (seen with TTS engines that have no Myanmar voice) must not hang
+  /// startup or an announcement. The underlying setup keeps running in
+  /// the background; a later call reuses it instead of starting over.
   Future<void> init() async {
     if (_inited) return;
-    _inited = true;
+    _initFuture ??= _doInit();
+    try {
+      await _initFuture!.timeout(const Duration(seconds: 8));
+    } catch (e, st) {
+      logError('NotifyService.init', e, st);
+      // A real failure may succeed on a later attempt; a timeout means
+      // setup is still running, so keep sharing that future.
+      if (e is! TimeoutException) _initFuture = null;
+    }
+  }
+
+  Future<void> _doInit() async {
     const android = AndroidInitializationSettings('@mipmap/ic_launcher');
     const ios = DarwinInitializationSettings();
     await _plugin.initialize(
@@ -68,6 +86,7 @@ class NotifyService {
       logError('NotifyService.deleteLegacyChannel', e, st);
     }
     await setupBurmeseTts(_tts);
+    _inited = true;
   }
 
   Future<void> requestPermission() async {
@@ -148,5 +167,4 @@ class NotifyService {
       speak(message);
     }
   }
-
 }
