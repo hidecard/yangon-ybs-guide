@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'config.dart';
@@ -20,13 +22,18 @@ import 'widgets/trip_overlay.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await _initializePlatformServices();
+  // Show the UI first. Platform-service setup (notifications, TTS,
+  // background service) is best-effort and must never gate the first
+  // frame: on some phones the TTS engine never answers, and awaiting it
+  // here left the app on a black launch screen forever (the try/catch
+  // below only handles errors, not a call that never returns).
   runApp(
     ChangeNotifierProvider(
       create: (_) => AppState()..init(),
       child: const YbsApp(),
     ),
   );
+  unawaited(_initializePlatformServices());
 }
 
 /// Floating trip overlay entry point (flutter_overlay_window). Runs in
@@ -48,12 +55,12 @@ Future<void> _initializePlatformServices() async {
   // Service initialization is best-effort: notifications/background execution
   // can be unavailable on web or denied by the user, but must not block startup.
   try {
-    await NotifyService.instance.init();
+    await NotifyService.instance.init().timeout(const Duration(seconds: 8));
   } catch (e, st) {
     logError('main.initNotifyService', e, st);
   }
   try {
-    await initBackgroundAlertService();
+    await initBackgroundAlertService().timeout(const Duration(seconds: 8));
   } catch (e, st) {
     logError('main.initBackgroundAlertService', e, st);
   }
