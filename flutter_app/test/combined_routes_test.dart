@@ -101,8 +101,10 @@ void main() {
     });
 
     test('bundled data has exactly 23 all-Yangon routes', () {
-      final file = File('assets/train/route_details.json');
-      final raw = json.decode(file.readAsStringSync()) as List;
+      final file = File('assets/train/route_details.json.gz');
+      final raw =
+          json.decode(utf8.decode(gzip.decode(file.readAsBytesSync())))
+              as List;
       final routes = raw
           .whereType<Map>()
           .map((m) => TrainRoute.fromJson(Map<String, dynamic>.from(m)))
