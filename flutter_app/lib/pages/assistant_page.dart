@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
 import '../data/combined_routes.dart';
+import '../data/frequent_places.dart';
 import '../data/landmarks.dart';
 import '../data/route_finder.dart';
 import '../models.dart';
@@ -89,12 +90,53 @@ class _AssistantPageState extends State<AssistantPage> {
   void initState() {
     super.initState();
     _loadSuggestions();
+    _loadFrequent();
+  }
+
+  /// Always-available Burmese starter questions (feature 31). These
+  /// use phrasing the Assistant parser already understands (near-me,
+  /// landmark and from→to forms).
+  static const List<String> _starterChips = [
+    'အနီးဆုံး မှတ်တိုင် ကနေ ဆူးလေကို',
+    'မြေနီကုန်းကနေ ဆူးလေကို',
+    'ဆူးလေကနေ ရွှေတိဂုံကို',
+    'လှည်းတန်းကနေ မြန်မာပလာဇာကို တိုက်ရိုက်',
+  ];
+
+  List<FrequentPair> _frequent = const [];
+
+  Future<void> _loadFrequent() async {
+    try {
+      final history = await LocalStore.instance.tripHistory();
+      final pairs = rankFrequentPairs([
+        for (final h in history)
+          (
+            type: h.type,
+            label: h.label,
+            subtitle: h.subtitle,
+            timestamp: h.timestamp,
+          ),
+      ]);
+      if (mounted && pairs.isNotEmpty) {
+        setState(() => _frequent = pairs);
+        _loadSuggestions();
+      }
+    } catch (_) {
+      // Memory is a nicety; never break the Assistant for it.
+    }
   }
 
   void _loadSuggestions() {
     final state = context.read<AppState>();
     final seen = <String>{};
     final suggestions = <String>[];
+    // Feature 53: frequent pairs first, labeled အမြဲသွားနေကျ.
+    for (final pair in _frequent) {
+      if (seen.add(pair.promptMm)) suggestions.add(pair.labelMm);
+    }
+    for (final chip in _starterChips) {
+      if (seen.add(chip)) suggestions.add(chip);
+    }
     for (final route in state.routes) {
       if (route.stops.length < 2) continue;
       final a = route.stops.first.trim();
@@ -102,10 +144,20 @@ class _AssistantPageState extends State<AssistantPage> {
       if (a.isEmpty || b.isEmpty || a == b) continue;
       final prompt = '$a ကနေ $b ကို';
       if (seen.add(prompt)) suggestions.add(prompt);
-      if (suggestions.length >= 4) break;
+      if (suggestions.length >= 8) break;
     }
-    if (suggestions.isNotEmpty && mounted) {
+    if (mounted) {
       setState(() => _suggestions = suggestions);
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Route data may finish loading after this page first builds
+    // (lazy tabs); refresh chips so dynamic route prompts appear.
+    if (_suggestions.length <= _starterChips.length) {
+      _loadSuggestions();
     }
   }
 
@@ -843,7 +895,15 @@ class _AssistantPageState extends State<AssistantPage> {
                         ),
                         onPressed: _loading
                             ? null
-                            : () => _send(_suggestions[i]),
+                            : () {
+                                // Frequent chips show a label; send
+                                // the actual from→to prompt.
+                                final label = _suggestions[i];
+                                final pair = _frequent
+                                    .where((p) => p.labelMm == label)
+                                    .firstOrNull;
+                                _send(pair?.promptMm ?? label);
+                              },
                       ),
                     ),
                   ),

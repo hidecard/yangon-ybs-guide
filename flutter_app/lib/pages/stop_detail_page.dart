@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../config.dart';
+import '../data/nearby_places.dart';
 import '../models.dart';
 import '../state/app_state.dart';
 import '../services/location_service.dart';
@@ -148,6 +149,26 @@ class _StopDetailPageState extends State<StopDetailPage> {
                   ),
                 ),
                 const SizedBox(height: 20),
+                const Text('မှတ်တိုင်အနီး နေရာများ', style: UI.sectionTitle),
+                const SizedBox(height: 4),
+                const Text(
+                  'နှိပ်ရင် မြေပုံ app မှာ ဒီမှတ်တိုင်အနီးက နေရာတွေ ရှာပြပေးပါမယ်',
+                  style: TextStyle(fontSize: 12, color: AppColors.slate500),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final cat in kNearbyPlaceCategories)
+                      ActionChip(
+                        avatar: Icon(_nearbyIcon(cat.query), size: 16),
+                        label: Text(cat.labelMm),
+                        onPressed: () => _openNearby(cat, stop),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 20),
                 Row(
                   children: [
                     const Text(
@@ -202,6 +223,26 @@ class _StopDetailPageState extends State<StopDetailPage> {
         ],
       ),
     );
+  }
+
+
+  IconData _nearbyIcon(String query) {
+    if (query.contains('market')) return Icons.storefront;
+    if (query.contains('hospital')) return Icons.local_hospital;
+    if (query.contains('school')) return Icons.school;
+    if (query.contains('bank')) return Icons.account_balance;
+    if (query.contains('restaurant')) return Icons.restaurant;
+    return Icons.local_pharmacy;
+  }
+
+  Future<void> _openNearby(NearbyPlaceCategory cat, BusStop stop) async {
+    final uri = nearbyPlacesSearchUri(cat, stop.lat, stop.lng);
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('မြေပုံ app ဖွင့်မရပါ')));
+    }
   }
 
   Future<void> _openMap(BusStop stop) async {

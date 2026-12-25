@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
 import '../data/combined_routes.dart';
+import '../data/route_compare.dart';
 import '../data/route_finder.dart';
 import '../models.dart';
 import '../services/local_store.dart';
@@ -655,6 +656,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
           ),
         ],
         const SizedBox(height: 16),
+        if (_results.length >= 2) _compareStrip(context),
         ..._results.asMap().entries.map(
           (entry) => _resultCard(
             context,
@@ -725,6 +727,94 @@ class _FindRoutePageState extends State<FindRoutePage> {
       ).options.where((o) => o.id == selected.id).firstOrNull;
       _setStop(isStart, opt);
     }
+  }
+
+  /// Feature 43: side-by-side comparison of the alternative plans.
+  Widget _compareStrip(BuildContext context) {
+    final compared = comparePlans(_results);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'လမ်းကြောင်း နှိုင်းယှဉ်ချက်',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 132,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: compared.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (_, i) {
+                final c = compared[i];
+                final lines = c.result.steps
+                    .map((s) => s.isTrain ? 'ရထား' : 'YBS ${s.route.id}')
+                    .join(' → ');
+                return InkWell(
+                  onTap: () => Nav.openRoutePlan(context, c.result.steps),
+                  child: Container(
+                    width: 168,
+                    padding: const EdgeInsets.all(12),
+                    decoration: UI.card(
+                      border: i == 0 ? AppColors.brand : null,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          lines,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '⏱ ${c.minutes} မိနစ် · ပြောင်း ${c.transfers} ကြိမ်',
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        Text(
+                          'မှတ်တိုင် ${c.stops} ခု · လမ်းလျှောက် ${c.walkMinutes} မိနစ်',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.slate500,
+                          ),
+                        ),
+                        const Spacer(),
+                        Wrap(
+                          spacing: 4,
+                          runSpacing: 4,
+                          children: [
+                            if (i == 0)
+                              const Pill(
+                                'အကောင်းဆုံး',
+                                bg: AppColors.brandLight,
+                                fg: AppColors.brandHover,
+                                icon: Icons.star,
+                              ),
+                            for (final b in c.badgesMm)
+                              Pill(
+                                b,
+                                bg: AppColors.emeraldLight,
+                                fg: AppColors.emeraldDark,
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _resultCard(

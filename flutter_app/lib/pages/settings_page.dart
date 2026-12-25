@@ -8,7 +8,13 @@ import 'package:url_launcher/url_launcher.dart';
 import '../config.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
+import '../services/data_update_service.dart';
 import '../services/notify_service.dart';
+import '../services/voice_service.dart';
+import '../data/daily_tips.dart';
+import '../data/emergency_numbers.dart';
+import '../data/holidays.dart';
+import '../services/app_icon_service.dart';
 import '../services/local_store.dart';
 
 class SupportPage extends StatelessWidget {
@@ -47,8 +53,43 @@ class SettingsPage extends StatelessWidget {
       Icons.vibration,
       AppColors.brand,
       'အသံနှင့် Vibration',
-      'မှတ်တိုင်ရောက်ခါနီး vibration ကို ဖွင့်/ပိတ်ရန်',
+      'အသံ စမ်းရန်၊ Offline အသံ pack ဒေါင်းရန်၊ vibration ဖွင့်/ပိတ်ရန်',
       const _VibrationSection(),
+    ),
+    _Section(
+      Icons.emergency,
+      AppColors.rose,
+      'အရေးပေါ် နံပါတ်များ',
+      'ရဲ 199 · မီးသတ် 191 · လူနာတင် 192 — တစ်ချက်နှိပ် ခေါ်ရန်',
+      const _EmergencySection(),
+    ),
+    _Section(
+      Icons.lightbulb_outline,
+      AppColors.amber,
+      'နေ့စဉ် အကြံလေး',
+      'မနက်တိုင်း YBS အကြံလေး notification (ပိတ်ထားသည်)',
+      const _DailyTipSection(),
+    ),
+    _Section(
+      Icons.apps,
+      AppColors.blue,
+      'App Icon ရွေးချယ်မှု',
+      'အဝါ / အစိမ်း / အပြာ icon ပြောင်းရန်',
+      const _AppIconSection(),
+    ),
+    _Section(
+      Icons.event_available,
+      AppColors.amber,
+      'ရုံးပိတ်ရက်များ ၂၀၂၆',
+      'ပွဲတော်/ရုံးပိတ်ရက် အချိန်ဇယား သတိပေးချက်',
+      const _HolidaySection(),
+    ),
+    _Section(
+      Icons.psychology_outlined,
+      AppColors.violet,
+      'Assistant မှတ်ဉာဏ်',
+      'အမြဲသွားနေကျ နေရာများ (ဖုန်းထဲမှာပဲ သိမ်းသည်)',
+      const _AssistantMemorySection(),
     ),
     _Section(
       Icons.language,
@@ -81,7 +122,7 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       const Color(0xFFF59E0B),
-      "What's New in V3.5.0",
+      "What's New in V3.6.0",
       'ဗားရှင်းသစ် အချက်အလက်များ',
       const _WhatsNewSection(),
     ),
@@ -410,6 +451,10 @@ class _DataSectionState extends State<_DataSection> {
   String _syncStatus = 'idle';
   String? _cacheSize;
   String? _syncError;
+  bool _checking = false;
+  bool _applying = false;
+  DataUpdateCheck? _updateCheck;
+  String? _updateResult;
 
   @override
   void initState() {
@@ -420,6 +465,39 @@ class _DataSectionState extends State<_DataSection> {
   Future<void> _init() async {
     _cacheSize = await context.read<AppState>().repo.cacheInfo();
     if (mounted) setState(() {});
+  }
+
+  Future<void> _checkUpdate() async {
+    setState(() {
+      _checking = true;
+      _updateResult = null;
+    });
+    final check = await DataUpdateService.instance.check();
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _updateCheck = check;
+    });
+  }
+
+  Future<void> _applyUpdate() async {
+    final manifest = _updateCheck?.manifest;
+    if (manifest == null) return;
+    setState(() => _applying = true);
+    final (ok, message) =
+        await DataUpdateService.instance.downloadAndApply(manifest);
+    if (!mounted) return;
+    if (ok) {
+      // Refresh app-wide state so every page sees the new data.
+      await context.read<AppState>().reloadData();
+      if (!mounted) return;
+    }
+    setState(() {
+      _applying = false;
+      _updateResult = message;
+      if (ok) _updateCheck = null;
+    });
+    _init();
   }
 
   Future<void> _sync() async {
@@ -518,6 +596,94 @@ class _DataSectionState extends State<_DataSection> {
                 ],
               ),
             ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.bg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Data အသစ် စစ်ရန်',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'လက်ရှိ data ဗားရှင်း: '
+                    '${context.watch<AppState>().repo.activeDataVersion}'
+                    '${context.watch<AppState>().repo.usingOverrideData ? ' (download လုပ်ထားသော data)' : ' (app ထဲက data)'}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.slate400,
+                    ),
+                  ),
+                  if (_updateCheck != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        _updateCheck!.messageMm,
+                        style: const TextStyle(fontSize: 13, height: 1.4),
+                      ),
+                    ),
+                  if (_updateResult != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        _updateResult!,
+                        style: const TextStyle(fontSize: 13, height: 1.4),
+                      ),
+                    ),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: _checking || _applying ? null : _checkUpdate,
+                      icon: _checking
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.cloud_download_outlined),
+                      label: Text(
+                        _checking ? 'စစ်နေပါတယ်...' : 'Data အသစ် ရှိမရှိ စစ်ရန်',
+                      ),
+                    ),
+                  ),
+                  if (_updateCheck?.status ==
+                      DataUpdateStatus.updateAvailable) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.emerald,
+                        ),
+                        onPressed: _applying ? null : _applyUpdate,
+                        icon: _applying
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.download_done),
+                        label: Text(
+                          _applying
+                              ? 'Download လုပ်နေပါတယ်...'
+                              : 'Data အသစ် Download လုပ်ပြီး သုံးရန်',
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -594,22 +760,15 @@ class _NotifSetupSection extends StatelessWidget {
               child: OutlinedButton.icon(
                 onPressed: () async {
                   await NotifyService.instance.requestPermission();
-                  final available =
-                      await NotifyService.instance.speakTest();
+                  final result = await NotifyService.instance.speakTest();
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          available
-                              ? 'မြန်မာအသံ တွေ့ပါတယ် — စမ်းသပ်အသံ ဖွင့်ပြီးပါပြီ။'
-                              : 'ဒီဖုန်းမှာ မြန်မာအသံ မရှိလို့ online အသံ သုံးထားပါတယ် — အသံထွက်ရပါမယ်။',
-                        ),
-                      ),
+                      SnackBar(content: Text(result.messageMm)),
                     );
                   }
                 },
                 icon: const Icon(Icons.record_voice_over, size: 18),
-                label: const Text('မြန်မာအသံ (TTS) စမ်းသပ်မည်'),
+                label: const Text('အသံ စမ်းရန်'),
               ),
             ),
             const SizedBox(height: 10),
@@ -962,6 +1121,389 @@ class _VibrationSectionState extends State<_VibrationSection> {
                 label: const Text('Vibration စမ်းသပ်မည်'),
               ),
             ),
+            const SizedBox(height: 20),
+            const _VoiceTestAndPack(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+// ---------------- Voice test + offline pack ----------------
+class _VoiceTestAndPack extends StatefulWidget {
+  const _VoiceTestAndPack();
+  @override
+  State<_VoiceTestAndPack> createState() => _VoiceTestAndPackState();
+}
+
+class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
+  bool _testing = false;
+  String? _testResult;
+  bool _testOk = false;
+
+  bool _downloading = false;
+  bool _cancelled = false;
+  VoicePackProgress? _progress;
+  int _cacheCount = 0;
+  int _cacheBytes = 0;
+  String? _packResult;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshCache();
+  }
+
+  Future<void> _refreshCache() async {
+    final stats = await VoiceService.instance.cacheStats();
+    if (mounted) {
+      setState(() {
+        _cacheCount = stats.$1;
+        _cacheBytes = stats.$2;
+      });
+    }
+  }
+
+  String get _cacheLabel {
+    final mb = _cacheBytes / (1024 * 1024);
+    final size = mb >= 1
+        ? '${mb.toStringAsFixed(1)} MB'
+        : '${(_cacheBytes / 1024).toStringAsFixed(0)} KB';
+    return 'ဒေါင်းပြီး အသံ $_cacheCount ခု ($size)';
+  }
+
+  Future<void> _runTest() async {
+    setState(() {
+      _testing = true;
+      _testResult = null;
+    });
+    final result = await VoiceService.instance.testVoice();
+    if (!mounted) return;
+    setState(() {
+      _testing = false;
+      _testOk = result.ok;
+      _testResult = result.messageMm;
+    });
+    _refreshCache();
+  }
+
+  Future<void> _downloadPack() async {
+    final state = context.read<AppState>();
+    final stopNames = state.stops.map((s) => s.nameMm).toSet();
+    final phrases = <String>[
+      for (final name in stopNames)
+        ...VoiceService.announcementPhrasesForStop(name),
+      ...VoiceService.packExtraPhrases,
+    ];
+    setState(() {
+      _downloading = true;
+      _cancelled = false;
+      _packResult = null;
+      _progress = VoicePackProgress(0, phrases.toSet().length, 0, 0);
+    });
+    final result = await VoiceService.instance.downloadPack(
+      phrases,
+      onProgress: (p) {
+        if (mounted) setState(() => _progress = p);
+      },
+      cancelled: () => _cancelled,
+    );
+    if (!mounted) return;
+    setState(() {
+      _downloading = false;
+      _packResult = _cancelled
+          ? 'ရပ်လိုက်ပါပြီ — ဒေါင်းပြီး ${result.done}/${result.total} ခု '
+                'သိမ်းထားပြီး နောက်မှ ဆက်ဒေါင်းနိုင်ပါတယ်။'
+          : result.failed == 0
+          ? 'Offline အသံ pack အဆင်သင့် ဖြစ်ပါပြီ — '
+                'internet မရှိလည်း ကြေညာချက် အသံ ထွက်ပါမယ်။'
+          : 'ဒေါင်းပြီး ${result.done - result.failed}/${result.total} ခု။ '
+                '${result.failed} ခု မအောင်မြင်ပါ — internet စစ်ပြီး '
+                'ထပ်ဒေါင်းပါ။';
+    });
+    _refreshCache();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = _progress;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Divider(),
+        const SizedBox(height: 8),
+        const Text(
+          'မြန်မာအသံ',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        const Text(
+          'အသံ တကယ် ထွက်/မထွက် စမ်းနိုင်ပါတယ်။ Offline အသံ pack ကို '
+          'ကြိုဒေါင်းထားရင် internet မရှိချိန်မှာပါ မှတ်တိုင် ကြေညာချက် '
+          'အသံ ထွက်ပါမယ်။',
+          style: TextStyle(fontSize: 12, color: AppColors.slate500),
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.brand,
+            ),
+            onPressed: _testing ? null : _runTest,
+            icon: _testing
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Icon(Icons.record_voice_over),
+            label: Text(_testing ? 'အသံ ဖွင့်နေပါတယ်...' : 'အသံ စမ်းရန်'),
+          ),
+        ),
+        if (_testResult != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _testOk ? AppColors.emeraldLight : AppColors.amberLight,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                _testResult!,
+                style: const TextStyle(fontSize: 13, height: 1.4),
+              ),
+            ),
+          ),
+        const SizedBox(height: 16),
+        Text(
+          _cacheLabel,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        if (_downloading && progress != null) ...[
+          const SizedBox(height: 10),
+          LinearProgressIndicator(value: progress.fraction),
+          const SizedBox(height: 6),
+          Text(
+            'ဒေါင်းနေပါတယ် ${progress.done}/${progress.total} '
+            '(${(progress.fraction * 100).toStringAsFixed(0)}%)',
+            style: const TextStyle(fontSize: 12, color: AppColors.slate500),
+          ),
+        ],
+        if (_packResult != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(
+              _packResult!,
+              style: const TextStyle(fontSize: 13, height: 1.4),
+            ),
+          ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _downloading ? null : _downloadPack,
+                icon: const Icon(Icons.download_for_offline_outlined),
+                label: const Text('Offline အသံ pack ဒေါင်းရန်'),
+              ),
+            ),
+            if (_downloading) ...[
+              const SizedBox(width: 10),
+              OutlinedButton(
+                onPressed: () => setState(() => _cancelled = true),
+                child: const Text('ရပ်ရန်'),
+              ),
+            ],
+          ],
+        ),
+        if (!_downloading && _cacheCount > 0)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () async {
+                await VoiceService.instance.clearCache();
+                if (mounted) setState(() => _packResult = 'အသံ cache ရှင်းပြီးပါပြီ။');
+                _refreshCache();
+              },
+              icon: const Icon(Icons.delete_outline, size: 16),
+              label: const Text('အသံ cache ရှင်းရန်'),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+
+// ---------------- Emergency numbers (36) ----------------
+class _EmergencySection extends StatelessWidget {
+  const _EmergencySection();
+
+  Future<void> _dial(BuildContext context, EmergencyNumber e) async {
+    final opened = await launchUrl(e.dialUri);
+    if (!opened && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ဖုန်းခေါ် app ဖွင့်မရပါ')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsSectionPage(
+      title: 'အရေးပေါ် နံပါတ်များ',
+      child: _card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _cardHeader(
+              Icons.emergency,
+              AppColors.rose,
+              'အရေးပေါ် ဖုန်းနံပါတ်များ',
+              'နှိပ်ရင် ဖုန်းခေါ်တဲ့ app ပွင့်လာပါမယ်၊ ခေါ်မခေါ် ကိုယ်တိုင် အတည်ပြုရပါမယ်',
+            ),
+            const SizedBox(height: 14),
+            for (final e in kEmergencyNumbers) ...[
+              Container(
+                decoration: BoxDecoration(
+                  color: AppColors.bg,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: ListTile(
+                  leading: const Icon(Icons.call, color: AppColors.rose),
+                  title: Text(
+                    e.labelMm,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(e.number),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _dial(context, e),
+                ),
+              ),
+              const SizedBox(height: 10),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------- Daily tip notification (37) ----------------
+class _DailyTipSection extends StatefulWidget {
+  const _DailyTipSection();
+  @override
+  State<_DailyTipSection> createState() => _DailyTipSectionState();
+}
+
+class _DailyTipSectionState extends State<_DailyTipSection> {
+  bool _enabled = false;
+  bool _loading = true;
+  String? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final value = await LocalStore.instance.dailyTipEnabled();
+    if (mounted) {
+      setState(() {
+        _enabled = value;
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _setEnabled(bool value) async {
+    setState(() {
+      _enabled = value;
+      _status = null;
+    });
+    if (value) {
+      await NotifyService.instance.requestPermission();
+      final ok = await NotifyService.instance.scheduleDailyTips();
+      await LocalStore.instance.setDailyTipEnabled(ok);
+      if (!mounted) return;
+      setState(() {
+        _enabled = ok;
+        _status = ok
+            ? 'ဖွင့်ပြီးပါပြီ — မနက် ၈ နာရီတိုင်း အကြံလေး ရောက်ပါမယ်'
+            : 'Notification permission မရလို့ မဖွင့်နိုင်ပါ။ ဖုန်း Settings မှာ YBS AI notification ခွင့်ပြုပေးပါ';
+      });
+    } else {
+      await LocalStore.instance.setDailyTipEnabled(false);
+      await NotifyService.instance.cancelDailyTips();
+      if (mounted) setState(() => _status = 'ပိတ်ပြီးပါပြီ');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsSectionPage(
+      title: 'နေ့စဉ် အကြံလေး',
+      child: _card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _cardHeader(
+              Icons.lightbulb_outline,
+              AppColors.amber,
+              'နေ့စဉ် YBS အကြံလေး',
+              'မနက် ၈ နာရီတိုင်း အသုံးဝင် အကြံလေး တစ်ခု ပို့ပေးပါမယ်',
+            ),
+            const SizedBox(height: 14),
+            Container(
+              decoration: BoxDecoration(
+                color: AppColors.bg,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: SwitchListTile.adaptive(
+                value: _enabled,
+                onChanged: _loading ? null : _setEnabled,
+                secondary: Icon(
+                  _enabled
+                      ? Icons.notifications_active
+                      : Icons.notifications_off_outlined,
+                  color: _enabled ? AppColors.amber : AppColors.slate400,
+                ),
+                title: const Text(
+                  'နေ့စဉ် အကြံလေး notification',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  _enabled ? 'ဖွင့်ထားသည်' : 'ပိတ်ထားသည် (မူလ)',
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+            if (_status != null) ...[
+              const SizedBox(height: 12),
+              Text(_status!, style: const TextStyle(fontSize: 12)),
+            ],
+            const SizedBox(height: 16),
+            const Text(
+              'ဒီနေ့ အကြံလေး',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              dailyTipForDate(DateTime.now()),
+              style: const TextStyle(fontSize: 13, color: AppColors.slate600),
+            ),
           ],
         ),
       ),
@@ -1293,33 +1835,331 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               const Color(0xFFF59E0B),
-              "What's New in V3.5.0",
+              "What's New in V3.6.0",
               'ဗားရှင်းသစ် အချက်အလက်များ',
             ),
             const SizedBox(height: 16),
             _feature(
-              'UI/UX သန့်ရှင်း',
-              'Screen အားလုံးမှာ card၊ စာလုံးအရွယ်၊ အရောင် စံနှုန်း တစ်ခုတည်း ဖြစ်သွားပါပြီ။',
+              'အသံ စမ်းရန်',
+              'Settings → အသံနှင့် Vibration မှာ အသံ တကယ် ထွက်/မထွက် '
+                  'စမ်းပြီး ရလဒ် ပြပေးပါတယ်။',
             ),
             _feature(
-              'ခရီးစပါ — အကုန် Auto',
-              'ခရီးစပါ နှိပ်ရင် GPS၊ မြေပုံ location၊ သတိပေးချက် အကုန် auto ပွင့်ပြီး ရပ်ရင် အကုန် auto ရပ်ပါမယ်။',
+              'Offline အသံ pack',
+              'မှတ်တိုင် ကြေညာချက် အသံတွေ ကြိုဒေါင်းထားရင် internet '
+                  'မရှိလည်း အသံ ထွက်ပါမယ်။',
             ),
             _feature(
-              'မြန်မာအသံ ကြေညာချက်',
-              'မှတ်တိုင်ရောက်ပြီ၊ နီးပြီ၊ ဆင်းရမည့်မှတ်တိုင် ရောက်ခါနီးပြီ စသည်တို့ကို အသံဖြင့် ကြေညာပါမယ်။ Settings မှာ ပိတ်လို့ ရပါတယ်။',
+              'Data အသစ် စစ်ရန်',
+              'Settings → Application Data မှာ လမ်းကြောင်း data အသစ် '
+                  'ရှိမရှိ စစ်ပြီး download လုပ်နိုင်ပါတယ်။',
             ),
             _feature(
-              'Bus + Train လမ်းကြောင်း',
-              'ကား+ရထား ပေါင်းရှာလို့ ရပါတယ်။',
+              'အနီးဆုံး မှတ်တိုင်',
+              'Home မှာ သင့်အနီးဆုံး မှတ်တိုင် ၅ ခုနဲ့ လမ်းလျှောက် '
+                  'အချိန် ပြပေးပါတယ်။',
             ),
             _feature(
-              'Trip Mode + Floating Bar',
-              'ခရီးသွားနေတုန်း နောက်မှတ်တိုင်နဲ့ ကျန်အကွာအဝေး ပြပေးပါတယ်။',
+              'Trip Mode မြေပုံ animation',
+              'ခရီးသွားနေတုန်း မြေပုံပေါ်က နေရာအမှတ်က ချောချောမွေ့မွေ့ '
+                  'ရွေ့ပါမယ်။',
             ),
             _feature(
-              'English UI',
-              'Settings မှာ မြန်မာ / English ပြောင်းလို့ ရပါတယ်။',
+              'မှတ်တိုင်အနီး နေရာများ',
+              'မှတ်တိုင် အသေးစိတ်မှာ ဈေး၊ ဆေးရုံ၊ ကျောင်း၊ ဘဏ် '
+                  'အနီးအနား ရှာလို့ရပါတယ်။',
+            ),
+            _feature(
+              'Assistant မေးခွန်း chip များ',
+              'တစ်ချက်နှိပ်ရုံနဲ့ မေးခွန်း မေးနိုင်ပါတယ်။',
+            ),
+            _feature(
+              'အရေးပေါ် နံပါတ်များ',
+              'Settings မှာ ရဲ 199၊ မီးသတ် 191၊ လူနာတင် 192 '
+                  'တစ်ချက်နှိပ် ခေါ်လို့ရပါတယ်။',
+            ),
+            _feature(
+              'နေ့စဉ် အကြံလေး',
+              'ဖွင့်ထားရင် မနက်တိုင်း YBS အကြံလေး notification '
+                  'ရောက်ပါမယ် (မူလ ပိတ်ထားသည်)။',
+            ),
+            _feature(
+              'Wear OS နာရီ',
+              'နာရီမှာ နောက်မှတ်တိုင် ပြပေးမယ့် companion ပါလာပါတယ်။',
+            ),
+            _feature(
+              'လမ်းကြောင်း နှိုင်းယှဉ်ချက်',
+              'လမ်းကြောင်း ရွေးချယ်စရာတွေကို အချိန်၊ ပြောင်းစီး၊ '
+                  'မှတ်တိုင်၊ လမ်းလျှောက် နှိုင်းယှဉ် ပြပေးပါတယ်။',
+            ),
+            _feature(
+              'မိသားစုဆီ ပို့ရန်',
+              'Trip Mode မှာ လက်ရှိ မှတ်တိုင်နဲ့ ကျန်မှတ်တိုင်ကို '
+                  'မိသားစုဆီ message ပို့နိုင်ပါတယ် (server မလို)။',
+            ),
+            _feature(
+              'App Icon ရွေးချယ်မှု',
+              'Settings မှာ icon အရောင် အဝါ/အစိမ်း/အပြာ ပြောင်းနိုင်ပါတယ်။',
+            ),
+            _feature(
+              'ရုံးပိတ်ရက် သတိပေးချက်',
+              'သင်္ကြန် စတဲ့ ရုံးပိတ်ရက် နီးရင် အချိန်ဇယား ကွာနိုင်ကြောင်း '
+                  'Home မှာ သတိပေးပါမယ်။',
+            ),
+            _feature(
+              'Assistant မှတ်ဉာဏ်',
+              'အမြဲသွားနေကျ လမ်းကြောင်းကို မှတ်ထားပြီး အကြံပြု '
+                  'ပေးပါမယ်။ ဖုန်းထဲမှာပဲ သိမ်းပြီး ရှင်းလို့ရပါတယ်။',
+            ),
+            _feature(
+              'App ပိုသေး၊ ပိုမြန်',
+              'App size လျှော့ချပြီး ဖွင့်တာ ပိုမြန်အောင် လုပ်ထားပါတယ်။',
+            ),
+            const Divider(),
+            const SizedBox(height: 8),
+            const Text(
+              "What's new (English): voice test with honest result, "
+              'offline voice pack, route-data update check, nearest '
+              'stops on Home, smooth Trip Mode map marker, smaller '
+              'and faster app, nearby places at stops, Assistant '
+              'question chips, emergency numbers, opt-in daily tip '
+              'notification, Wear OS companion, route comparison, '
+              'family trip share, app icon choices, holiday schedule '
+              'notices, Assistant frequent-route memory.',
+              style: TextStyle(fontSize: 12, color: AppColors.slate500),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+// ---------------- App icon choices (48) ----------------
+class _AppIconSection extends StatefulWidget {
+  const _AppIconSection();
+  @override
+  State<_AppIconSection> createState() => _AppIconSectionState();
+}
+
+class _AppIconSectionState extends State<_AppIconSection> {
+  AppIconChoice? _current;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    AppIconService.instance.current().then((c) {
+      if (mounted) setState(() => _current = c);
+    });
+  }
+
+  Future<void> _pick(AppIconChoice choice) async {
+    if (_busy || choice == _current) return;
+    setState(() => _busy = true);
+    final ok = await AppIconService.instance.setIcon(choice);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      if (ok) _current = choice;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Icon ပြောင်းပြီးပါပြီ။ Home screen မှာ စစ်ကြည့်ပါ။'
+              : 'Icon ပြောင်းလို့ မရပါ။ မူလ icon အတိုင်း ထားထားပါတယ်။',
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = {
+      AppIconChoice.amber: AppColors.amber,
+      AppIconChoice.green: AppColors.emerald,
+      AppIconChoice.blue: AppColors.blue,
+    };
+    return SettingsSectionPage(
+      title: 'App Icon ရွေးချယ်မှု',
+      child: _card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _cardHeader(
+              Icons.apps,
+              AppColors.blue,
+              'App Icon အရောင်',
+              'နှိပ်ပြီး ရွေးပါ။ Launcher မှာ ခဏကြာမှ ပြောင်းနိုင်ပါတယ်။',
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                for (final choice in AppIconChoice.values) ...[
+                  Expanded(
+                    child: InkWell(
+                      onTap: _busy ? null : () => _pick(choice),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          color: colors[choice]!.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: _current == choice
+                                ? colors[choice]!
+                                : AppColors.borderLight,
+                            width: _current == choice ? 2 : 1,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Icon(
+                              Icons.directions_bus,
+                              color: colors[choice],
+                              size: 34,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              choice.labelMm,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (_current == choice)
+                              const Icon(
+                                Icons.check_circle,
+                                size: 16,
+                                color: AppColors.emeraldDark,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (choice != AppIconChoice.values.last)
+                    const SizedBox(width: 10),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------- Holidays (52) ----------------
+class _HolidaySection extends StatelessWidget {
+  const _HolidaySection();
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final upcoming = upcomingHoliday(now, withinDays: 60);
+    return SettingsSectionPage(
+      title: 'ရုံးပိတ်ရက်များ ၂၀၂၆',
+      child: _card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _cardHeader(
+              Icons.event_available,
+              AppColors.amber,
+              'ရုံးပိတ်ရက် အချိန်ဇယား',
+              'ရက်စွဲများ အနီးစပ်ဆုံးသာ ဖြစ်ပြီး တရားဝင် ကြေညာချက်အရ '
+                  'ကွာနိုင်ပါတယ်။ ကား/ရထား အချိန်ဇယား ကွာနိုင်ပါတယ်။',
+            ),
+            if (upcoming != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.amberLight,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  holidayBannerMm(upcoming, now),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.brandHover,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            for (final h in myanmarHolidays2026)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        h.nameMm,
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    Text(
+                      '${h.start.month}/${h.start.day}'
+                      '${h.end != h.start ? '–${h.end.month}/${h.end.day}' : ''}'
+                      '${h.approximate ? ' (အနီးစပ်ဆုံး)' : ''}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.slate500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------- Assistant memory (53) ----------------
+class _AssistantMemorySection extends StatefulWidget {
+  const _AssistantMemorySection();
+  @override
+  State<_AssistantMemorySection> createState() =>
+      _AssistantMemorySectionState();
+}
+
+class _AssistantMemorySectionState extends State<_AssistantMemorySection> {
+  bool _cleared = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return SettingsSectionPage(
+      title: 'Assistant မှတ်ဉာဏ်',
+      child: _card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _cardHeader(
+              Icons.psychology_outlined,
+              AppColors.violet,
+              'အမြဲသွားနေကျ နေရာများ',
+              'Assistant က သင် အမြဲရှာတဲ့ လမ်းကြောင်းတွေကို မှတ်ထားပြီး '
+                  'အကြံပြု chip ပြပေးပါတယ်။ ဒီအချက်အလက်က ဒီဖုန်းထဲမှာပဲ '
+                  'ရှိပြီး ဘယ်ကိုမှ မပို့ပါ။',
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.delete_outline),
+                label: Text(_cleared ? 'ရှင်းပြီးပါပြီ' : 'မှတ်ဉာဏ် ရှင်းရန်'),
+                onPressed: _cleared
+                    ? null
+                    : () async {
+                        await LocalStore.instance.clearAssistantMemory();
+                        if (mounted) setState(() => _cleared = true);
+                      },
+              ),
             ),
           ],
         ),

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
+import '../data/holidays.dart';
+import '../data/nearest_stops.dart';
 import '../data/route_finder.dart';
 import '../models.dart';
 import '../services/local_store.dart';
@@ -71,6 +73,40 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         const SizedBox(height: 24),
+        if (upcomingHoliday(DateTime.now()) != null) ...[
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: AppColors.amberLight,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.event_available,
+                  color: AppColors.brandHover,
+                  size: 20,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    holidayBannerMm(
+                      upcomingHoliday(DateTime.now())!,
+                      DateTime.now(),
+                    ),
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.brandHover,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         GridView.count(
           crossAxisCount: 2,
           shrinkWrap: true,
@@ -82,6 +118,9 @@ class _HomePageState extends State<HomePage> {
               .map((a) => _quickAction(a.$1, a.$2, a.$3, a.$4))
               .toList(),
         ),
+        const SizedBox(height: 16),
+        _NearestStopsCard(state: state),
+        const SizedBox(height: 16),
         Text(strings.travelTips, style: UI.sectionTitle),
         const SizedBox(height: 12),
         ..._travelTips.map(_tipCard),
@@ -291,15 +330,8 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
   Widget build(BuildContext context) {
     final state = widget.state;
     final nearest = _pos == null
-        ? <(BusStop, double)>[]
-        : (state.stops
-                  .map(
-                    (s) => (s, getDistance(_pos!.lat, _pos!.lng, s.lat, s.lng)),
-                  )
-                  .toList()
-                ..sort((a, b) => a.$2.compareTo(b.$2)))
-              .take(5)
-              .toList();
+        ? const <NearestStop>[]
+        : nearestStops(state.stops, _pos!.lat, _pos!.lng, limit: 5);
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -421,18 +453,14 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
               _error!,
               style: const TextStyle(fontSize: 12, color: AppColors.rose),
             ),
-          ...nearest.map((e) => _stopRow(context, state, e.$1, e.$2)),
+          ...nearest.map((e) => _stopRow(context, state, e)),
         ],
       ),
     );
   }
 
-  Widget _stopRow(
-    BuildContext context,
-    AppState state,
-    BusStop stop,
-    double distance,
-  ) {
+  Widget _stopRow(BuildContext context, AppState state, NearestStop entry) {
+    final stop = entry.stop;
     final passing = state.routesForStop(stop.nameMm, limit: 3);
     return Padding(
       padding: const EdgeInsets.only(top: 8),
@@ -495,7 +523,7 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
                 ),
               ),
               Pill(
-                '${(distance * 1000).toStringAsFixed(0)}m',
+                '${entry.distanceLabel} · လမ်းလျှောက် ${entry.walkMinutes} မိနစ်',
                 bg: AppColors.rose.withValues(alpha: 0.12),
                 fg: AppColors.rose,
               ),

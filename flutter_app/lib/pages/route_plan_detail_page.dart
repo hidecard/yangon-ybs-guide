@@ -36,10 +36,57 @@ class RoutePlanDetailPage extends StatefulWidget {
   State<RoutePlanDetailPage> createState() => _RoutePlanDetailPageState();
 }
 
-class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
+class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
+    with SingleTickerProviderStateMixin {
   final _mapController = MapController();
   StreamSubscription<Position>? _posSub;
   ({double lat, double lng})? _livePos;
+
+  /// Display position of the live marker, animated smoothly between GPS
+  /// fixes so the bus/user marker glides instead of jumping.
+  ({double lat, double lng})? _displayPos;
+  ({double lat, double lng})? _animFrom;
+  ({double lat, double lng})? _animTo;
+  late final AnimationController _markerAnim = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..addListener(_onMarkerAnimTick);
+
+  void _onMarkerAnimTick() {
+    final from = _animFrom;
+    final to = _animTo;
+    if (from == null || to == null || !mounted) return;
+    final t = Curves.easeInOut.transform(_markerAnim.value);
+    setState(() {
+      _displayPos = (
+        lat: from.lat + (to.lat - from.lat) * t,
+        lng: from.lng + (to.lng - from.lng) * t,
+      );
+    });
+  }
+
+  void _animateMarkerTo(({double lat, double lng}) target) {
+    final current = _displayPos;
+    if (current == null) {
+      _displayPos = target;
+      return;
+    }
+    // Ignore GPS jitter / huge teleports: snap instead of gliding.
+    final jumpKm = getDistance(
+      current.lat,
+      current.lng,
+      target.lat,
+      target.lng,
+    );
+    if (jumpKm < 0.005 || jumpKm > 2) {
+      _markerAnim.stop();
+      _displayPos = target;
+      return;
+    }
+    _animFrom = current;
+    _animTo = target;
+    _markerAnim.forward(from: 0);
+  }
   int _activeStep = 0;
   bool _arrivalEnabled = false;
   int _arrivalDistanceMeters = 200;
@@ -185,7 +232,13 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
       }
       return;
     }
-    await startTripTracking(tripStops, destinationName: steps.last.toStop);
+    await startTripTracking(
+      tripStops,
+      destinationName: steps.last.toStop,
+      routeLabel: steps
+          .map((s) => s.isTrain ? 'ရထား' : 'YBS ${s.route.id}')
+          .join(' → '),
+    );
     // One tap starts everything together: trip tracking, live map
     // position, and the arrival alert (no separate alert toggle step).
     if (mounted) setState(() => _arrivalEnabled = true);
@@ -352,6 +405,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
   void dispose() {
     _posSub?.cancel();
     _tripTimer?.cancel();
+    _markerAnim.dispose();
     super.dispose();
   }
 
@@ -368,7 +422,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     if (!mounted) return;
     _posSub = LocationService.instance.watchPosition().listen((p) {
       if (!mounted) return;
-      setState(() => _livePos = (lat: p.latitude, lng: p.longitude));
+      final pos = (lat: p.latitude, lng: p.longitude);
+      setState(() => _livePos = pos);
+      _animateMarkerTo(pos);
       _recomputeActive();
       _checkArrival();
     });
@@ -380,8 +436,10 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     await stopBackgroundAlert();
     _backgroundAlertKey = '';
     if (mounted) {
+      _markerAnim.stop();
       setState(() {
         _livePos = null;
+        _displayPos = null;
       });
     }
   }
@@ -644,10 +702,11 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage> {
     }
     _scheduleMapFit(allMapPoints);
 
-    if (_livePos != null) {
+    final markerPos = _displayPos ?? _livePos;
+    if (markerPos != null) {
       markers.add(
         Marker(
-          point: LatLng(_livePos!.lat, _livePos!.lng),
+          point: LatLng(markerPos.lat, markerPos.lng),
           width: 120,
           height: 64,
           child: Stack(
