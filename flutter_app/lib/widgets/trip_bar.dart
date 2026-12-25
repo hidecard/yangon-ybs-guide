@@ -11,7 +11,6 @@ import '../data/trip_share.dart';
 import '../util/app_log.dart' show logError;
 import '../services/background_alert_service.dart' show stopTripTracking;
 import '../services/local_store.dart';
-import '../services/wear_sync_service.dart';
 import '../state/app_state.dart';
 
 /// App-wide trip bar, shown above the bottom navigation whenever a trip
@@ -72,8 +71,6 @@ class _TripBarState extends State<TripBar> {
     final active = payload['tripActive'] == true;
     if (!mounted) return;
     setState(() => _payload = active ? payload : null);
-    // Mirror trip state to the Wear OS companion (best-effort).
-    unawaited(WearSyncService.instance.syncTrip(payload));
     if (active) {
       // Re-share to the floating overlay when progress actually changes,
       // so the overlay follows even if a service-side push was missed.
