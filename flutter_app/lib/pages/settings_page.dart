@@ -16,7 +16,6 @@ import '../data/emergency_numbers.dart';
 import '../data/holidays.dart';
 import '../services/app_icon_service.dart';
 import '../services/local_store.dart';
-import '../services/wear_sync_service.dart';
 
 class SupportPage extends StatelessWidget {
   const SupportPage({super.key});
@@ -72,13 +71,6 @@ class SettingsPage extends StatelessWidget {
       const _DailyTipSection(),
     ),
     _Section(
-      Icons.watch_outlined,
-      AppColors.primary,
-      'Wear OS နာရီ',
-      'နာရီ ချိတ်ဆက်မှု စစ်ရန်၊ စမ်းပို့ရန်',
-      const _WearSection(),
-    ),
-    _Section(
       Icons.apps,
       AppColors.blue,
       'App Icon ရွေးချယ်မှု',
@@ -130,7 +122,7 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       const Color(0xFFF59E0B),
-      "What's New in V3.6.1",
+      "What's New in V3.6.2",
       'ဗားရှင်းသစ် အချက်အလက်များ',
       const _WhatsNewSection(),
     ),
@@ -1569,273 +1561,6 @@ class _DailyTipSectionState extends State<_DailyTipSection>
 }
 
 
-// ---------------- Wear OS watch ----------------
-class _WearSection extends StatefulWidget {
-  const _WearSection();
-  @override
-  State<_WearSection> createState() => _WearSectionState();
-}
-
-class _WearSectionState extends State<_WearSection> {
-  List<String>? _watches;
-  bool _checking = false;
-  String? _status;
-
-  Future<void> _check() async {
-    setState(() {
-      _checking = true;
-      _status = null;
-    });
-    final watches = await WearSyncService.instance.connectedWatches();
-    if (!mounted) return;
-    setState(() {
-      _watches = watches;
-      _checking = false;
-    });
-  }
-
-  Future<void> _sendTest() async {
-    final ok = await WearSyncService.instance.sendTest();
-    if (!mounted) return;
-    setState(() => _status = ok
-        ? 'စမ်းပို့ပြီးပါပြီ — နာရီမှာ YBS AI app ဖွင့်ကြည့်ပါ'
-        : 'ပို့လို့ မရပါ။ နာရီ ချိတ်ထားလား စစ်ပါ');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final watches = _watches;
-    return SettingsSectionPage(
-      title: 'Wear OS နာရီ',
-      child: _card(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _cardHeader(
-              Icons.watch_outlined,
-              AppColors.primary,
-              'Wear OS နာရီ ချိတ်ဆက်မှု',
-              'ခရီးသွားနေတုန်း နောက်မှတ်တိုင်ကို နာရီမှာ ပြပေးပါမယ်',
-            ),
-            const SizedBox(height: 14),
-            Text(
-              watches == null
-                  ? 'ချိတ်ထားတဲ့ နာရီ ရှိမရှိ စစ်ကြည့်ပါ'
-                  : watches.isEmpty
-                      ? 'ချိတ်ထားတဲ့ နာရီ မတွေ့ပါ။ နာရီကို ဖုန်းနဲ့ pair '
-                          'လုပ်ထားပြီး Bluetooth ဖွင့်ထားလား စစ်ပါ'
-                      : 'ချိတ်ထားသည်: ${watches.join(', ')}',
-              style: const TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                FilledButton.icon(
-                  onPressed: _checking ? null : _check,
-                  icon: const Icon(Icons.search),
-                  label: Text(_checking ? 'စစ်နေသည်…' : 'နာရီ စစ်ရန်'),
-                ),
-                const SizedBox(width: 10),
-                OutlinedButton.icon(
-                  onPressed: _sendTest,
-                  icon: const Icon(Icons.send_outlined),
-                  label: const Text('စမ်းပို့ရန်'),
-                ),
-              ],
-            ),
-            if (_status != null) ...[
-              const SizedBox(height: 12),
-              Text(_status!, style: const TextStyle(fontSize: 12)),
-            ],
-            const SizedBox(height: 16),
-            const Text(
-              'နာရီမှာ app တင်ပုံ',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              '၁။ နာရီကို ဖုန်းနဲ့ pair လုပ်ပြီး Google အကောင့် '
-              'တစ်ခုတည်း သုံးပါ\n'
-              '၂။ နာရီပေါ်က Play Store မှာ YBS AI ရှာပြီး '
-              'Install လုပ်ပါ (ဖုန်းကနေ တင်ရင်လည်း ရပါတယ်)\n'
-              '၃။ ခရီး စလိုက်ရင် နောက်မှတ်တိုင် နာရီမှာ '
-              'အလိုအလျောက် ပေါ်လာပါမယ်',
-              style: TextStyle(fontSize: 13, color: AppColors.slate600),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------- Language ----------------
-class _LanguageSection extends StatelessWidget {
-  const _LanguageSection();
-
-  @override
-  Widget build(BuildContext context) {
-    final state = context.watch<AppState>();
-    final strings = state.strings;
-    return SettingsSectionPage(
-      title: strings.languageTitle,
-      child: _card(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _cardHeader(
-              Icons.language,
-              AppColors.blue,
-              strings.languageTitle,
-              strings.languageSubtitle,
-            ),
-            const SizedBox(height: 14),
-            // RadioGroup (not RadioListTile.groupValue, which is
-            // deprecated in current Flutter) owns the selection state.
-            RadioGroup<String>(
-              groupValue: state.language,
-              onChanged: (v) {
-                if (v != null) state.setLanguage(v);
-              },
-              child: Column(
-                children: [
-                  RadioListTile<String>(
-                    value: LocalStore.languageBurmese,
-                    secondary: const Icon(
-                      Icons.translate,
-                      color: AppColors.slate500,
-                    ),
-                    title: Text(strings.languageBurmese),
-                    subtitle: const Text(
-                      'မူရင်း ဘာသာစကား',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                  RadioListTile<String>(
-                    value: LocalStore.languageEnglish,
-                    secondary: const Icon(
-                      Icons.language,
-                      color: AppColors.slate500,
-                    ),
-                    title: Text(strings.languageEnglish),
-                    subtitle: const Text(
-                      'Main menus and labels in English (stop and route data stays Burmese)',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'မှတ်ချက် — ဘာသာစကားပြောင်းလဲမှုသည် ပင်မ menu နှင့် အဓိက စာမျက်နှာများတွင် ချက်ချင်း သက်ရောက်ပါမည်။ မှတ်တိုင်/လိုင်း အချက်အလက်များမှာ မူရင်း မြန်မာလိုပင် ဖြစ်ပါသည်။',
-              style: TextStyle(fontSize: 12, color: AppColors.slate500),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------- Team & Conditions ----------------
-class _TeamConditionsSection extends StatelessWidget {
-  const _TeamConditionsSection();
-  @override
-  Widget build(BuildContext context) {
-    return SettingsSectionPage(
-      title: 'အဖွဲ့အစည်း နှင့် စည်းကမ်းချက်များ',
-      child: Column(
-        children: [
-          _card(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _cardHeader(
-                  Icons.groups,
-                  AppColors.violet,
-                  'အဖွဲ့အစည်း',
-                  'YBS AI ကို ဖန်တီးသူများ',
-                ),
-                const SizedBox(height: 16),
-                _kv('Founder & Developer', 'Arkar Yan'),
-                _kv('Design', 'YBS AI Team'),
-                _kv('Contact', 'info@arkaryan.net'),
-                _link('Website', 'https://www.arkaryan.net/'),
-                _link('TikTok', 'https://www.tiktok.com/@ybs.ai.mm'),
-                const SizedBox(height: 14),
-                const Divider(),
-                const SizedBox(height: 14),
-                const Text(
-                  'YBS AI Team သည် ရန်ကုန်မြို့တော် အများပြည်သူ၏ ကားလိုင်းသုံးစွဲအတွက် '
-                  'လွယ်ကူပြီး အဆင်ပြေသော ဝန်ဆောင်မှုတစ်ခုကို ပံ့ပိုးပေးရန် ရည်မှန်းထားပါသည်။',
-                  style: TextStyle(fontSize: 13, color: AppColors.slate600),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          _card(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _cardHeader(
-                  Icons.description,
-                  AppColors.violet,
-                  'စည်းကမ်းချက်များ',
-                  'ဝန်ဆောင်မှုကို အသုံးပြုရာတွင်',
-                ),
-                const SizedBox(height: 14),
-                _condition(
-                  '၁။ ဤ app သည် ရန်ကုန်မြို့တော် အများပြည်သူ ကားလိုင်း (YBS) အချက်အလက်များကို လွယ်ကူစွာ ရှာဖွေနိုင်ရန် ရည်ရွယ်ပါသည်။',
-                ),
-                _condition(
-                  '၂။ လမ်းကြောင်း၊ အချိန်၊ ကားလိုင်းအချက်အလက်များသည် ခန့်မှန်းချက်သာ ဖြစ်ပြီး တကယ့်အခြေအနေနှင့် ကွဲလွဲနိုင်ပါသည်။',
-                ),
-                _condition(
-                  '၃။ အသုံးပြုသူများသည် မိမိတာဝန်ခံချက်ဖြင့် အသုံးပြုရမည့် ဝန်ဆောင်မှုဖြစ်ပါသည်။',
-                ),
-                _condition(
-                  '၄။ အချက်အလက်မှားယွင်းပါက အကြံပြုချက်ပေးပို့ရန် တိုက်တွန်းအပ်ပါသည်။',
-                ),
-                _condition(
-                  '၅။ App မှ ရရှိနိုင်သော အချက်အလက်များကို ကိုယ်တိုက်မှတ်ထားပြီး အခြားဝန်ဆောင်မှုများနှင့် မျှဝေပါ။',
-                ),
-                _condition(
-                  '၆။ သတိပေးချက် မှတ်တိုင်နှင့် အခြေအနေကို အသုံးပြုသူများအနေနဲ့ မိမိတာဝန်ခံချက် ဖြင့် အသုံးပြုပါ။',
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _condition(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(top: 6),
-          child: Icon(Icons.circle, size: 6, color: AppColors.slate400),
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(
-            text,
-            style: const TextStyle(fontSize: 13, color: AppColors.slate600),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-// ---------------- About Software ----------------
 class _AboutSection extends StatelessWidget {
   const _AboutSection();
   @override
@@ -1993,14 +1718,14 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               const Color(0xFFF59E0B),
-              "What's New in V3.6.1",
+              "What's New in V3.6.2",
               'ဗားရှင်းသစ် အချက်အလက်များ',
             ),
             const SizedBox(height: 16),
             _feature(
-              'v3.6.1 ပြင်ဆင်ချက်များ',
-              'နေ့စဉ် အကြံလေး permission၊ ခရီး ရပ်ပြီးရင် trip bar '
-                  'ပြန်မပေါ်တော့တာ၊ Wear OS နာရီ ဆက်တင် ပါလာပါတယ်။',
+              'v3.6.2 ပြင်ဆင်ချက်များ',
+              'လမ်းကြောင်းရှာ တိကျမှု ပြင်ထားပြီး (အကောင်းဆုံးက တကယ် အမြန်ဆုံး၊ အကွာအဝေး အကုန် တူ) card တွေ ပိုရှင်း ပိုလှအောင် '
+                  'ပြင်ထားပြီး မလိုတဲ့ feature တွေ ဖြုတ်ထားပါတယ်။',
             ),
             _feature(
               'အသံ စမ်းရန်',
@@ -2047,10 +1772,6 @@ class _WhatsNewSection extends StatelessWidget {
                   'ရောက်ပါမယ် (မူလ ပိတ်ထားသည်)။',
             ),
             _feature(
-              'Wear OS နာရီ',
-              'နာရီမှာ နောက်မှတ်တိုင် ပြပေးမယ့် companion ပါလာပါတယ်။',
-            ),
-            _feature(
               'လမ်းကြောင်း နှိုင်းယှဉ်ချက်',
               'လမ်းကြောင်း ရွေးချယ်စရာတွေကို အချိန်၊ ပြောင်းစီး၊ '
                   'မှတ်တိုင်၊ လမ်းလျှောက် နှိုင်းယှဉ် ပြပေးပါတယ်။',
@@ -2086,7 +1807,7 @@ class _WhatsNewSection extends StatelessWidget {
               'stops on Home, smooth Trip Mode map marker, smaller '
               'and faster app, nearby places at stops, Assistant '
               'question chips, emergency numbers, opt-in daily tip '
-              'notification, Wear OS companion, route comparison, '
+              'notification, route comparison, '
               'family trip share, app icon choices, holiday schedule '
               'notices, Assistant frequent-route memory.',
               style: TextStyle(fontSize: 12, color: AppColors.slate500),

@@ -227,12 +227,12 @@ class _AssistantPageState extends State<AssistantPage> {
     String? nearMeStart;
     var query = text;
     if (RegExp(
-      r'နောက်|ကျွန်တော်.*နေ|ကိုယ်.*နေ|မိမိနေ|လက်ရှိနေ|အနီးဆုံး',
+      r'ကျွန်တော်.*?နေ|ကိုယ်.*?နေ|မိမိနေ|လက်ရှိနေ|အနီးဆုံးမှတ်တိုင်|အနီးဆုံး',
     ).hasMatch(text)) {
       nearMeStart = await _nearestStopName(state);
       if (nearMeStart != null) {
         query = text.replaceAll(
-          RegExp(r'နောက်|ကျွန်တော်.*နေ|ကိုယ်.*နေ|မိမိနေ|လက်ရှိနေ|အနီးဆုံး'),
+          RegExp(r'ကျွန်တော်.*?နေ|ကိုယ်.*?နေ|မိမိနေ|လက်ရှိနေ|အနီးဆုံးမှတ်တိုင်|အနီးဆုံး'),
           nearMeStart,
         );
       }
@@ -497,6 +497,12 @@ class _AssistantPageState extends State<AssistantPage> {
           );
 
     if (found.isNotEmpty) {
+      // Same ranking as Find Route: recommended = best score, never the
+      // arbitrary first SQL/BFS result.
+      final ranked = dedupePlans(found)..sort(comparePlansByScore);
+      found
+        ..clear()
+        ..addAll(ranked);
       final directCount = found.where((r) => r.transferCount == 0).length;
       final transferCount = found.length - directCount;
       final best = found.first;
@@ -510,8 +516,8 @@ class _AssistantPageState extends State<AssistantPage> {
               : 'အကောင်းဆုံး: YBS ${best.steps.first.route.id} တိုက်ရိုက်စီးနိုင်ပါတယ်။'
         else
           'အကောင်းဆုံးလမ်းကြောင်းမှာ ${best.transferCount} ကြိမ် ကားပြောင်းစီးရပါမယ်။',
-        if (best.totalDistance > 0)
-          'ခန့်မှန်းအကွာအဝေး ${best.totalDistance.toStringAsFixed(1)} km ဖြစ်ပါတယ်။',
+        if (estimatePlanDistanceKm(best.steps) > 0)
+          'ခန့်မှန်းအကွာအဝေး ${estimatePlanDistanceKm(best.steps).toStringAsFixed(1)} km၊ မှတ်တိုင် ${planStopCount(best.steps)} ခု စီးရပါမယ်။',
         'ခန့်မှန်းကြာချိန် $bestMinutes မိနစ်ခန့် ဖြစ်ပါတယ်။',
         if (directCount > 0) '• တိုက်ရိုက် လိုင်း $directCount ခု',
         if (transferCount > 0)
@@ -586,7 +592,7 @@ class _AssistantPageState extends State<AssistantPage> {
           .where((r) => r.transferCount == 0)
           .toList();
       if (directs.isNotEmpty) {
-        chosen = directs.first;
+        chosen = (directs..sort(comparePlansByScore)).first;
         intentNote = 'တိုက်ရိုက် လမ်းကြောင်းကို ရွေးထားပါတယ်။';
       } else {
         // buildAlternativePlans puts the fewest-transfer plan first.

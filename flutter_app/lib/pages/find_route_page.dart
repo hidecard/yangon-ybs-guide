@@ -313,13 +313,10 @@ class _FindRoutePageState extends State<FindRoutePage> {
         // long list of near-identical BFS variants.
         found.addAll(buildAlternativePlans(bfsResults));
       }
-      found.sort((a, b) {
-        final transfers = a.transferCount.compareTo(b.transferCount);
-        if (transfers != 0) return transfers;
-        final distance = a.totalDistance.compareTo(b.totalDistance);
-        if (distance != 0) return distance;
-        return a.steps.length.compareTo(b.steps.length);
-      });
+      final ranked = dedupePlans(found)..sort(comparePlansByScore);
+      found
+        ..clear()
+        ..addAll(ranked);
       if (!mounted) return;
       setState(() {
         _results = found;
@@ -737,13 +734,23 @@ class _FindRoutePageState extends State<FindRoutePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'လမ်းကြောင်း နှိုင်းယှဉ်ချက်',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'လမ်းကြောင်း နှိုင်းယှဉ်ချက်',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ),
+              Text(
+                'ဘေးတိုက် ရွှေ့ကြည့်ပါ →',
+                style: TextStyle(fontSize: 11, color: AppColors.slate500),
+              ),
+            ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           SizedBox(
-            height: 132,
+            height: 188,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: compared.length,
@@ -756,8 +763,8 @@ class _FindRoutePageState extends State<FindRoutePage> {
                 return InkWell(
                   onTap: () => Nav.openRoutePlan(context, c.result.steps),
                   child: Container(
-                    width: 168,
-                    padding: const EdgeInsets.all(12),
+                    width: 186,
+                    padding: const EdgeInsets.all(14),
                     decoration: UI.card(
                       border: i == 0 ? AppColors.brand : null,
                     ),
@@ -769,17 +776,33 @@ class _FindRoutePageState extends State<FindRoutePage> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '⏱ ${c.minutes} မိနစ် · ပြောင်း ${c.transfers} ကြိမ်',
-                          style: const TextStyle(fontSize: 12),
+                          '⏱ ${c.minutes} မိနစ်',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
+                        const SizedBox(height: 3),
                         Text(
-                          'မှတ်တိုင် ${c.stops} ခု · လမ်းလျှောက် ${c.walkMinutes} မိနစ်',
+                          c.transfers == 0
+                              ? 'တိုက်ရိုက် · မှတ်တိုင် ${c.stops} ခု'
+                              : 'ပြောင်း ${c.transfers} ကြိမ် · မှတ်တိုင် ${c.stops} ခု',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.slate500,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          c.walkMinutes == 0
+                              ? 'လမ်းလျှောက် မလို'
+                              : 'လမ်းလျှောက် ${c.walkMinutes} မိနစ်',
                           style: const TextStyle(
                             fontSize: 12,
                             color: AppColors.slate500,
@@ -1050,9 +1073,9 @@ class _FindRoutePageState extends State<FindRoutePage> {
                               color: AppColors.slate500,
                             ),
                           ),
-                          if (from != null && to != null)
+                          if (legDistanceKm(step) > 0)
                             Text(
-                              '${getDistance(from.lat, from.lng, to.lat, to.lng).toStringAsFixed(2)} km',
+                              '${legDistanceKm(step).toStringAsFixed(2)} km',
                               style: const TextStyle(
                                 fontSize: 11,
                                 color: AppColors.slate400,
