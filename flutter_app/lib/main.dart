@@ -101,6 +101,11 @@ class _RootShellState extends State<RootShell> {
     FavoritesPage(),
   ];
 
+  /// Tabs built so far. Pages are built lazily on first visit (faster
+  /// startup — only Home builds at launch) and kept alive afterwards,
+  /// preserving the old IndexedStack state behaviour.
+  final Set<int> _visitedTabs = {0};
+
   static List<(IconData, IconData, String)> _navItems(AppStrings s) => [
     (Icons.home_outlined, Icons.home, s.tabHome),
     (Icons.chat_bubble_outline, Icons.chat_bubble, s.tabAssistant),
@@ -189,7 +194,16 @@ class _RootShellState extends State<RootShell> {
           Expanded(
             child: TabSwitcher(
               onSwitch: _selectTab,
-              child: IndexedStack(index: _index, children: _pages),
+              child: IndexedStack(
+              index: _index,
+              children: [
+                for (var i = 0; i < _pages.length; i++)
+                  if (_visitedTabs.contains(i))
+                    _pages[i]
+                  else
+                    const SizedBox.shrink(),
+              ],
+            ),
             ),
           ),
           // Live trip progress (trip mode) — renders nothing when no trip
@@ -210,7 +224,10 @@ class _RootShellState extends State<RootShell> {
   void _selectTab(int index) {
     if (!mounted || index < 0 || index >= _pages.length) return;
     if (_index == index) return;
-    setState(() => _index = index);
+    setState(() {
+      _index = index;
+      _visitedTabs.add(index);
+    });
   }
 }
 

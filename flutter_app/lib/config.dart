@@ -6,7 +6,7 @@ class AppConfig {
   // uses only bundled/local data (routes.bin, SQLite, local JSON).
 
   /// Keep the user-facing version aligned with pubspec.yaml.
-  static const String appVersion = '3.5.2';
+  static const String appVersion = '3.6.0';
 
   // Stable bottom-navigation indices for quick actions and deep links.
   static const int homeTab = 0;
@@ -14,6 +14,18 @@ class AppConfig {
   static const int routesTab = 2;
   static const int findRouteTab = 3;
   static const int favoritesTab = 4;
+
+  /// Version of the route data bundled in assets/routes.bin. The data
+  /// update check compares this (or a newer downloaded override) against
+  /// the remote manifest; bump when shipping a new routes.bin.
+  static const int bundledDataVersion = 1;
+
+  /// Static manifest describing the newest downloadable route data.
+  /// Hosted in this repo so publishing data is just a commit; a 404 or
+  /// unreachable host is treated as "no update".
+  static const String dataManifestUrl =
+      'https://raw.githubusercontent.com/hidecard/yangon-ybs-guide/main/'
+      'flutter_app/assets/data/manifest.json';
 
   /// OSM tile URL (same as web Leaflet).
   static const String osmTileUrl =
