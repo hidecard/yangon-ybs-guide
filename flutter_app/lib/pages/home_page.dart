@@ -4,7 +4,6 @@ import '../config.dart';
 import '../data/holidays.dart';
 import '../data/nearest_stops.dart';
 import '../data/route_finder.dart';
-import '../models.dart';
 import '../services/local_store.dart';
 import '../services/location_service.dart';
 import '../state/app_state.dart';
