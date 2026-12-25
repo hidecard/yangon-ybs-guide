@@ -1561,6 +1561,172 @@ class _DailyTipSectionState extends State<_DailyTipSection>
 }
 
 
+class _LanguageSection extends StatelessWidget {
+  const _LanguageSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final strings = state.strings;
+    return SettingsSectionPage(
+      title: strings.languageTitle,
+      child: _card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _cardHeader(
+              Icons.language,
+              AppColors.blue,
+              strings.languageTitle,
+              strings.languageSubtitle,
+            ),
+            const SizedBox(height: 14),
+            // RadioGroup (not RadioListTile.groupValue, which is
+            // deprecated in current Flutter) owns the selection state.
+            RadioGroup<String>(
+              groupValue: state.language,
+              onChanged: (v) {
+                if (v != null) state.setLanguage(v);
+              },
+              child: Column(
+                children: [
+                  RadioListTile<String>(
+                    value: LocalStore.languageBurmese,
+                    secondary: const Icon(
+                      Icons.translate,
+                      color: AppColors.slate500,
+                    ),
+                    title: Text(strings.languageBurmese),
+                    subtitle: const Text(
+                      'မူရင်း ဘာသာစကား',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                  RadioListTile<String>(
+                    value: LocalStore.languageEnglish,
+                    secondary: const Icon(
+                      Icons.language,
+                      color: AppColors.slate500,
+                    ),
+                    title: Text(strings.languageEnglish),
+                    subtitle: const Text(
+                      'Main menus and labels in English (stop and route data stays Burmese)',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'မှတ်ချက် — ဘာသာစကားပြောင်းလဲမှုသည် ပင်မ menu နှင့် အဓိက စာမျက်နှာများတွင် ချက်ချင်း သက်ရောက်ပါမည်။ မှတ်တိုင်/လိုင်း အချက်အလက်များမှာ မူရင်း မြန်မာလိုပင် ဖြစ်ပါသည်။',
+              style: TextStyle(fontSize: 12, color: AppColors.slate500),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------- Team & Conditions ----------------
+class _TeamConditionsSection extends StatelessWidget {
+  const _TeamConditionsSection();
+  @override
+  Widget build(BuildContext context) {
+    return SettingsSectionPage(
+      title: 'အဖွဲ့အစည်း နှင့် စည်းကမ်းချက်များ',
+      child: Column(
+        children: [
+          _card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _cardHeader(
+                  Icons.groups,
+                  AppColors.violet,
+                  'အဖွဲ့အစည်း',
+                  'YBS AI ကို ဖန်တီးသူများ',
+                ),
+                const SizedBox(height: 16),
+                _kv('Founder & Developer', 'Arkar Yan'),
+                _kv('Design', 'YBS AI Team'),
+                _kv('Contact', 'info@arkaryan.net'),
+                _link('Website', 'https://www.arkaryan.net/'),
+                _link('TikTok', 'https://www.tiktok.com/@ybs.ai.mm'),
+                const SizedBox(height: 14),
+                const Divider(),
+                const SizedBox(height: 14),
+                const Text(
+                  'YBS AI Team သည် ရန်ကုန်မြို့တော် အများပြည်သူ၏ ကားလိုင်းသုံးစွဲအတွက် '
+                  'လွယ်ကူပြီး အဆင်ပြေသော ဝန်ဆောင်မှုတစ်ခုကို ပံ့ပိုးပေးရန် ရည်မှန်းထားပါသည်။',
+                  style: TextStyle(fontSize: 13, color: AppColors.slate600),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          _card(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _cardHeader(
+                  Icons.description,
+                  AppColors.violet,
+                  'စည်းကမ်းချက်များ',
+                  'ဝန်ဆောင်မှုကို အသုံးပြုရာတွင်',
+                ),
+                const SizedBox(height: 14),
+                _condition(
+                  '၁။ ဤ app သည် ရန်ကုန်မြို့တော် အများပြည်သူ ကားလိုင်း (YBS) အချက်အလက်များကို လွယ်ကူစွာ ရှာဖွေနိုင်ရန် ရည်ရွယ်ပါသည်။',
+                ),
+                _condition(
+                  '၂။ လမ်းကြောင်း၊ အချိန်၊ ကားလိုင်းအချက်အလက်များသည် ခန့်မှန်းချက်သာ ဖြစ်ပြီး တကယ့်အခြေအနေနှင့် ကွဲလွဲနိုင်ပါသည်။',
+                ),
+                _condition(
+                  '၃။ အသုံးပြုသူများသည် မိမိတာဝန်ခံချက်ဖြင့် အသုံးပြုရမည့် ဝန်ဆောင်မှုဖြစ်ပါသည်။',
+                ),
+                _condition(
+                  '၄။ အချက်အလက်မှားယွင်းပါက အကြံပြုချက်ပေးပို့ရန် တိုက်တွန်းအပ်ပါသည်။',
+                ),
+                _condition(
+                  '၅။ App မှ ရရှိနိုင်သော အချက်အလက်များကို ကိုယ်တိုက်မှတ်ထားပြီး အခြားဝန်ဆောင်မှုများနှင့် မျှဝေပါ။',
+                ),
+                _condition(
+                  '၆။ သတိပေးချက် မှတ်တိုင်နှင့် အခြေအနေကို အသုံးပြုသူများအနေနဲ့ မိမိတာဝန်ခံချက် ဖြင့် အသုံးပြုပါ။',
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _condition(String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 6),
+          child: Icon(Icons.circle, size: 6, color: AppColors.slate400),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(fontSize: 13, color: AppColors.slate600),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+// ---------------- About Software ----------------
 class _AboutSection extends StatelessWidget {
   const _AboutSection();
   @override
