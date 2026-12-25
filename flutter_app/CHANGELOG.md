@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.6.2
+
+- Route search accuracy (Find Route + Assistant): recommended plan is now
+  the best-scoring plan (estimated minutes incl. transfer/walk penalties,
+  then transfers/stops/walking) instead of the arbitrary first result —
+  a slower direct line no longer outranks a faster one. One travelled
+  distance definition everywhere (consecutive-stop leg sum + walking), so
+  card, leg row, detail and Assistant numbers agree. Duplicate plans
+  removed. Assistant parser uses Burmese particles (ကနေ/မှ origin,
+  ကို/သို့ destination) so destination-first phrasing no longer swaps the
+  trip; near-me detection no longer triggers on နောက်.
+
+- Route comparison cards: taller, badges fully visible, cleaner spacing,
+  zero-walk shown as no walking needed, scroll hint added.
+- Removed the Wear OS watch feature (settings section, sync service,
+  wear module and dependency).
+
 ## 3.6.1
 
 - နေ့စဉ် အကြံလေး: notification permission တောင်းပုံ ပြင်ပြီး၊ ငြင်းထားရင်
