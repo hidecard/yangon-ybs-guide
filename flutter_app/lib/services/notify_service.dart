@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:timezone/timezone.dart' as tz;
@@ -111,21 +112,51 @@ class NotifyService {
     _inited = true;
   }
 
-  Future<void> requestPermission() async {
+  /// Requests POST_NOTIFICATIONS (Android 13+) and returns whether
+  /// notifications are actually enabled afterwards. Android only shows
+  /// the system dialog once; after a denial this returns false without
+  /// a dialog, so callers must offer [openNotificationSettings].
+  Future<bool> requestPermission() async {
     await init();
     try {
-      await _plugin
-          .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin
-          >()
-          ?.requestNotificationsPermission();
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final granted = await android?.requestNotificationsPermission();
       await _plugin
           .resolvePlatformSpecificImplementation<
             IOSFlutterLocalNotificationsPlugin
           >()
           ?.requestPermissions(alert: true, badge: true, sound: true);
+      if (granted != null) return granted;
+      return await notificationsEnabled();
     } catch (e, st) {
       logError('NotifyService.requestPermission', e, st);
+      return false;
+    }
+  }
+
+  Future<bool> notificationsEnabled() async {
+    await init();
+    try {
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      return await android?.areNotificationsEnabled() ?? true;
+    } catch (e, st) {
+      logError('NotifyService.notificationsEnabled', e, st);
+      return false;
+    }
+  }
+
+  /// Opens this app's system notification settings (the only way back
+  /// after the user denied POST_NOTIFICATIONS once).
+  Future<bool> openNotificationSettings() async {
+    try {
+      await const MethodChannel('net.arkaryan.ybs_ai/app_settings')
+          .invokeMethod<void>('openNotificationSettings');
+      return true;
+    } catch (e, st) {
+      logError('NotifyService.openNotificationSettings', e, st);
+      return false;
     }
   }
 

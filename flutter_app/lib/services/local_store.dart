@@ -278,6 +278,10 @@ class LocalStore {
   /// started, ended, or corrupt — corrupt data is dropped, not thrown).
   Future<Map<String, dynamic>?> getTripState() async {
     final p = await _p;
+    // UI and background-service isolates each cache SharedPreferences;
+    // without reload a trip stopped in one isolate stays visible (and
+    // gets written back) in the other.
+    await p.reload();
     final raw = p.getString(_tripStateKey);
     if (raw == null) return null;
     try {
@@ -312,12 +316,16 @@ class LocalStore {
     double? distanceMeters,
   }) async {
     final p = await _p;
+    await p.reload();
     final raw = p.getString(_tripStateKey);
     if (raw == null) return;
     try {
       final decoded = json.decode(raw);
       if (decoded is! Map) return;
       final m = Map<String, dynamic>.from(decoded);
+      // Stopped-trip tombstone: a late background tick must never
+      // resurrect a trip the user ended.
+      if (m['active'] != true) return;
       m['index'] = index;
       m['announced'] = announced;
       m['distanceMeters'] = distanceMeters;
@@ -328,10 +336,28 @@ class LocalStore {
     }
   }
 
+  /// Ends the trip with a tombstone instead of removing the key: the
+  /// background isolate's cached copy would otherwise be written back
+  /// by its next progress update, resurrecting the stopped trip on
+  /// the next app entry.
   Future<void> clearTripState() async {
     final p = await _p;
-    await p.remove(_tripStateKey);
+    await p.setString(
+      _tripStateKey,
+      json.encode(<String, dynamic>{
+        'active': false,
+        'stoppedAt': DateTime.now().millisecondsSinceEpoch,
+      }),
+    );
   }
+
+  /// Pure check used by tests: a persisted trip map only counts as
+  /// active when explicitly active with a non-empty stop list.
+  static bool isTripActive(Map<String, dynamic>? trip) =>
+      trip != null &&
+      trip['active'] == true &&
+      trip['stops'] is List &&
+      (trip['stops'] as List).isNotEmpty;
 
   /// Compact payload shared with the floating overlay (via
   /// FlutterOverlayWindow.shareData) describing the current trip progress.
