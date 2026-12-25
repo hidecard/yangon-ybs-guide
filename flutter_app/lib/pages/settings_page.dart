@@ -16,6 +16,7 @@ import '../data/emergency_numbers.dart';
 import '../data/holidays.dart';
 import '../services/app_icon_service.dart';
 import '../services/local_store.dart';
+import '../services/wear_sync_service.dart';
 
 class SupportPage extends StatelessWidget {
   const SupportPage({super.key});
@@ -71,6 +72,13 @@ class SettingsPage extends StatelessWidget {
       const _DailyTipSection(),
     ),
     _Section(
+      Icons.watch_outlined,
+      AppColors.primary,
+      'Wear OS နာရီ',
+      'နာရီ ချိတ်ဆက်မှု စစ်ရန်၊ စမ်းပို့ရန်',
+      const _WearSection(),
+    ),
+    _Section(
       Icons.apps,
       AppColors.blue,
       'App Icon ရွေးချယ်မှု',
@@ -122,7 +130,7 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       const Color(0xFFF59E0B),
-      "What's New in V3.6.0",
+      "What's New in V3.6.1",
       'ဗားရှင်းသစ် အချက်အလက်များ',
       const _WhatsNewSection(),
     ),
@@ -1407,15 +1415,50 @@ class _DailyTipSection extends StatefulWidget {
   State<_DailyTipSection> createState() => _DailyTipSectionState();
 }
 
-class _DailyTipSectionState extends State<_DailyTipSection> {
+class _DailyTipSectionState extends State<_DailyTipSection>
+    with WidgetsBindingObserver {
   bool _enabled = false;
   bool _loading = true;
+  bool _denied = false;
+  bool _pendingEnable = false;
   String? _status;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Back from system Settings: if permission was granted there,
+  // finish enabling without making the user toggle again.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _pendingEnable) {
+      _finishEnable();
+    }
+  }
+
+  Future<void> _finishEnable() async {
+    final granted = await NotifyService.instance.notificationsEnabled();
+    if (!granted) return;
+    final ok = await NotifyService.instance.scheduleDailyTips();
+    await LocalStore.instance.setDailyTipEnabled(ok);
+    if (!mounted) return;
+    setState(() {
+      _enabled = ok;
+      _denied = !ok;
+      _pendingEnable = !ok;
+      _status = ok
+          ? 'ဖွင့်ပြီးပါပြီ — မနက် ၈ နာရီတိုင်း အကြံလေး ရောက်ပါမယ်'
+          : 'Notification permission မရသေးပါ';
+    });
   }
 
   Future<void> _load() async {
@@ -1434,17 +1477,22 @@ class _DailyTipSectionState extends State<_DailyTipSection> {
       _status = null;
     });
     if (value) {
-      await NotifyService.instance.requestPermission();
-      final ok = await NotifyService.instance.scheduleDailyTips();
+      final granted = await NotifyService.instance.requestPermission();
+      final ok = granted &&
+          await NotifyService.instance.scheduleDailyTips();
       await LocalStore.instance.setDailyTipEnabled(ok);
       if (!mounted) return;
       setState(() {
         _enabled = ok;
+        _denied = !ok;
+        _pendingEnable = !ok;
         _status = ok
             ? 'ဖွင့်ပြီးပါပြီ — မနက် ၈ နာရီတိုင်း အကြံလေး ရောက်ပါမယ်'
-            : 'Notification permission မရလို့ မဖွင့်နိုင်ပါ။ ဖုန်း Settings မှာ YBS AI notification ခွင့်ပြုပေးပါ';
+            : 'Notification permission မရလို့ မဖွင့်နိုင်ပါ။ အောက်ခလုတ်နှိပ်ပြီး ဖုန်း Settings မှာ YBS AI notification ခွင့်ပြုပေးပါ';
       });
     } else {
+      _denied = false;
+      _pendingEnable = false;
       await LocalStore.instance.setDailyTipEnabled(false);
       await NotifyService.instance.cancelDailyTips();
       if (mounted) setState(() => _status = 'ပိတ်ပြီးပါပြီ');
@@ -1494,6 +1542,15 @@ class _DailyTipSectionState extends State<_DailyTipSection> {
               const SizedBox(height: 12),
               Text(_status!, style: const TextStyle(fontSize: 12)),
             ],
+            if (_denied) ...[
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () =>
+                    NotifyService.instance.openNotificationSettings(),
+                icon: const Icon(Icons.settings_outlined),
+                label: const Text('ဖုန်း Settings ဖွင့်ရန်'),
+              ),
+            ],
             const SizedBox(height: 16),
             const Text(
               'ဒီနေ့ အကြံလေး',
@@ -1503,6 +1560,107 @@ class _DailyTipSectionState extends State<_DailyTipSection> {
             Text(
               dailyTipForDate(DateTime.now()),
               style: const TextStyle(fontSize: 13, color: AppColors.slate600),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+// ---------------- Wear OS watch ----------------
+class _WearSection extends StatefulWidget {
+  const _WearSection();
+  @override
+  State<_WearSection> createState() => _WearSectionState();
+}
+
+class _WearSectionState extends State<_WearSection> {
+  List<String>? _watches;
+  bool _checking = false;
+  String? _status;
+
+  Future<void> _check() async {
+    setState(() {
+      _checking = true;
+      _status = null;
+    });
+    final watches = await WearSyncService.instance.connectedWatches();
+    if (!mounted) return;
+    setState(() {
+      _watches = watches;
+      _checking = false;
+    });
+  }
+
+  Future<void> _sendTest() async {
+    final ok = await WearSyncService.instance.sendTest();
+    if (!mounted) return;
+    setState(() => _status = ok
+        ? 'စမ်းပို့ပြီးပါပြီ — နာရီမှာ YBS AI app ဖွင့်ကြည့်ပါ'
+        : 'ပို့လို့ မရပါ။ နာရီ ချိတ်ထားလား စစ်ပါ');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final watches = _watches;
+    return SettingsSectionPage(
+      title: 'Wear OS နာရီ',
+      child: _card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _cardHeader(
+              Icons.watch_outlined,
+              AppColors.primary,
+              'Wear OS နာရီ ချိတ်ဆက်မှု',
+              'ခရီးသွားနေတုန်း နောက်မှတ်တိုင်ကို နာရီမှာ ပြပေးပါမယ်',
+            ),
+            const SizedBox(height: 14),
+            Text(
+              watches == null
+                  ? 'ချိတ်ထားတဲ့ နာရီ ရှိမရှိ စစ်ကြည့်ပါ'
+                  : watches.isEmpty
+                      ? 'ချိတ်ထားတဲ့ နာရီ မတွေ့ပါ။ နာရီကို ဖုန်းနဲ့ pair '
+                          'လုပ်ထားပြီး Bluetooth ဖွင့်ထားလား စစ်ပါ'
+                      : 'ချိတ်ထားသည်: ${watches.join(', ')}',
+              style: const TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                FilledButton.icon(
+                  onPressed: _checking ? null : _check,
+                  icon: const Icon(Icons.search),
+                  label: Text(_checking ? 'စစ်နေသည်…' : 'နာရီ စစ်ရန်'),
+                ),
+                const SizedBox(width: 10),
+                OutlinedButton.icon(
+                  onPressed: _sendTest,
+                  icon: const Icon(Icons.send_outlined),
+                  label: const Text('စမ်းပို့ရန်'),
+                ),
+              ],
+            ),
+            if (_status != null) ...[
+              const SizedBox(height: 12),
+              Text(_status!, style: const TextStyle(fontSize: 12)),
+            ],
+            const SizedBox(height: 16),
+            const Text(
+              'နာရီမှာ app တင်ပုံ',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              '၁။ နာရီကို ဖုန်းနဲ့ pair လုပ်ပြီး Google အကောင့် '
+              'တစ်ခုတည်း သုံးပါ\n'
+              '၂။ နာရီပေါ်က Play Store မှာ YBS AI ရှာပြီး '
+              'Install လုပ်ပါ (ဖုန်းကနေ တင်ရင်လည်း ရပါတယ်)\n'
+              '၃။ ခရီး စလိုက်ရင် နောက်မှတ်တိုင် နာရီမှာ '
+              'အလိုအလျောက် ပေါ်လာပါမယ်',
+              style: TextStyle(fontSize: 13, color: AppColors.slate600),
             ),
           ],
         ),
@@ -1835,10 +1993,15 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               const Color(0xFFF59E0B),
-              "What's New in V3.6.0",
+              "What's New in V3.6.1",
               'ဗားရှင်းသစ် အချက်အလက်များ',
             ),
             const SizedBox(height: 16),
+            _feature(
+              'v3.6.1 ပြင်ဆင်ချက်များ',
+              'နေ့စဉ် အကြံလေး permission၊ ခရီး ရပ်ပြီးရင် trip bar '
+                  'ပြန်မပေါ်တော့တာ၊ Wear OS နာရီ ဆက်တင် ပါလာပါတယ်။',
+            ),
             _feature(
               'အသံ စမ်းရန်',
               'Settings → အသံနှင့် Vibration မှာ အသံ တကယ် ထွက်/မထွက် '
