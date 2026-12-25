@@ -24,6 +24,15 @@ double getDistance(double lat1, double lon1, double lat2, double lon2) {
 /// Shared by the search UI and the assistant so direct routes are not shown as
 /// zero-distance results.
 double calculatePathDistance(List<PathStep> path, List<BusStop> allStops) {
+  // ONE distance definition everywhere (Find Route card, leg row, detail
+  // page, Assistant): distance actually travelled along the route's
+  // consecutive stops, plus walking legs. Previously this returned the
+  // straight-line endpoint distance while the detail page showed the
+  // leg-sum, so the same plan showed 4.2 km on the card and 4.38 km in
+  // the leg row.
+  final travelled = estimatePlanDistanceKm(path);
+  if (travelled > 0) return travelled;
+  // Fallback for routes without detailed stop coordinates.
   final byName = <String, BusStop>{};
   for (final stop in allStops) {
     byName.putIfAbsent(stop.nameMm, () => stop);
@@ -35,7 +44,6 @@ double calculatePathDistance(List<PathStep> path, List<BusStop> allStops) {
     if (from != null && to != null) {
       total += getDistance(from.lat, from.lng, to.lat, to.lng);
     }
-    // A walking-transfer leg before this ride is real travelled distance.
     total += step.walkDistanceKm;
   }
   return total;
@@ -143,18 +151,8 @@ List<SearchResult> performBFS(
     routeStopPositions[r.id] = idxMap;
   }
 
-  double calcPathDistance(List<PathStep> path) {
-    double total = 0;
-    for (final step in path) {
-      final from = stopMap[step.fromStop];
-      final to = stopMap[step.toStop];
-      if (from != null && to != null) {
-        total += getDistance(from.lat, from.lng, to.lat, to.lng);
-      }
-      total += step.walkDistanceKm;
-    }
-    return total;
-  }
+  double calcPathDistance(List<PathStep> path) =>
+      calculatePathDistance(path, allStops);
 
   // Walking-transfer edges between distinct stop names (≤300 m apart).
   // Empty when no stop coordinates are available (e.g. unit-test
@@ -199,7 +197,7 @@ List<SearchResult> performBFS(
   var exploredNodes = 0;
 
   int costOf(List<PathStep> path) =>
-      path.length * 100000 + calcPathDistance(path).round().toInt();
+      path.length * 1000000 + (calcPathDistance(path) * 1000).round();
 
   while (queue.isNotEmpty) {
     final item = queue.removeFirst();
@@ -302,12 +300,8 @@ List<SearchResult> performBFS(
     if (finalResults.length >= 10) break;
   }
 
-  finalResults.sort((a, b) {
-    final t = a.transferCount.compareTo(b.transferCount);
-    if (t != 0) return t;
-    return a.totalDistance.compareTo(b.totalDistance);
-  });
-  return finalResults;
+  finalResults.sort(comparePlansByScore);
+  return dedupePlans(finalResults);
 }
 
 /// Top-level entry point for [performBFSAsync] (`compute` requires a
@@ -456,7 +450,7 @@ Map<String, String?>? extractStopsFromText(
             (index + name.length > s.index &&
                 index + name.length <= s.index + s.name.length),
       );
-      if (!overlapping) {
+      if (!overlapping && !found.any((s) => s.name == name)) {
         found.add(_FoundStop(name, index));
       }
     }
@@ -470,8 +464,33 @@ Map<String, String?>? extractStopsFromText(
   const toKeywords = ['ကို', 'သို့', 'သွားချင်တာ'];
 
   if (found.length >= 2) {
-    start = found[0].name;
-    end = found[1].name;
+    // Burmese particles decide roles, not word order: "Y ကို X ကနေ"
+    // (destination first) must not swap the trip. A stop followed by
+    // ကနေ/မှ is the origin; followed by ကို/သို့ is the destination.
+    String afterOf(_FoundStop f) =>
+        normalized.substring(f.index + f.name.length);
+    bool isOrigin(_FoundStop f) =>
+        afterOf(f).trimLeft().startsWith('ကနေ') ||
+        afterOf(f).trimLeft().startsWith('မှ');
+    bool isDest(_FoundStop f) =>
+        afterOf(f).trimLeft().startsWith('ကို') ||
+        afterOf(f).trimLeft().startsWith('သို့');
+    final origins = found.where(isOrigin).toList();
+    final dests = found.where(isDest).toList();
+    if (origins.isNotEmpty && dests.isNotEmpty &&
+        origins.first.name != dests.first.name) {
+      start = origins.first.name;
+      end = dests.first.name;
+    } else if (origins.isNotEmpty) {
+      start = origins.first.name;
+      end = found.firstWhere((f) => f.name != start).name;
+    } else if (dests.isNotEmpty) {
+      end = dests.first.name;
+      start = found.firstWhere((f) => f.name != end).name;
+    } else {
+      start = found[0].name;
+      end = found[1].name;
+    }
   } else {
     final after = normalized.substring(found[0].index + found[0].name.length);
     final isDest = toKeywords.any((k) => after.contains(k));
@@ -816,10 +835,13 @@ double _legDistanceKm(PathStep step) {
 double estimatePlanDistanceKm(List<PathStep> steps) {
   var total = 0.0;
   for (final step in steps) {
-    total += _legDistanceKm(step);
+    total += _legDistanceKm(step) + step.walkDistanceKm;
   }
   return total;
 }
+
+/// Travelled distance of one leg (consecutive-stop sum), for leg rows.
+double legDistanceKm(PathStep step) => _legDistanceKm(step);
 
 /// Number of stops ridden along a plan (sum of per-leg stop spans).
 int planStopCount(List<PathStep> steps) {
@@ -871,6 +893,29 @@ int? _trainLegMinutesForStep(PathStep step) {
   return trainLegMinutes(route, step.fromStop, step.toStop);
 }
 
+/// Recommended-plan ordering: lowest estimated door-to-door minutes
+/// (which already include transfer + walking penalties), then fewest
+/// transfers, fewest stops, least walking, shortest distance.
+/// Previously the first BFS/SQL result was labelled recommended, so a
+/// slower direct line could outrank a faster one.
+int comparePlansByScore(SearchResult a, SearchResult b) {
+  var c = estimateTravelMinutes(a).compareTo(estimateTravelMinutes(b));
+  if (c != 0) return c;
+  c = a.transferCount.compareTo(b.transferCount);
+  if (c != 0) return c;
+  c = planStopCount(a.steps).compareTo(planStopCount(b.steps));
+  if (c != 0) return c;
+  c = planWalkDistanceKm(a.steps).compareTo(planWalkDistanceKm(b.steps));
+  if (c != 0) return c;
+  return a.totalDistance.compareTo(b.totalDistance);
+}
+
+/// Removes duplicate plans (same routes + endpoints + direction).
+List<SearchResult> dedupePlans(List<SearchResult> results) {
+  final seen = <String>{};
+  return [for (final r in results) if (seen.add(_planSignature(r))) r];
+}
+
 String _planSignature(SearchResult r) => r.steps
     .map(
       (s) =>
@@ -890,19 +935,9 @@ List<SearchResult> buildAlternativePlans(
   List<SearchResult> results, {
   int maxPlans = 3,
 }) {
-  final seen = <String>{};
-  final unique = <SearchResult>[];
-  for (final r in results) {
-    if (seen.add(_planSignature(r))) unique.add(r);
-  }
+  final unique = dedupePlans(results);
   if (unique.length <= 1) return unique;
-
-  int byTransfersThenTime(SearchResult a, SearchResult b) {
-    final t = a.transferCount.compareTo(b.transferCount);
-    if (t != 0) return t;
-    return estimateTravelMinutes(a).compareTo(estimateTravelMinutes(b));
-  }
-
+  final byScore = [...unique]..sort(comparePlansByScore);
   final picks = <SearchResult>[];
   void pick(SearchResult? candidate) {
     if (candidate == null || picks.length >= maxPlans) return;
@@ -912,27 +947,22 @@ List<SearchResult> buildAlternativePlans(
     picks.add(candidate);
   }
 
-  final byTransfers = [...unique]..sort(byTransfersThenTime);
+  // Recommended = best score (fastest effective time).
+  pick(byScore.first);
+  // Then genuinely different trade-offs: fewest transfers, fewest stops.
+  final byTransfers = [...unique]
+    ..sort((a, b) {
+      final t = a.transferCount.compareTo(b.transferCount);
+      return t != 0 ? t : comparePlansByScore(a, b);
+    });
   pick(byTransfers.first);
-
   final byStops = [...unique]
     ..sort((a, b) {
-      final s = planStopCount(a.steps).compareTo(planStopCount(b.steps));
-      if (s != 0) return s;
-      return byTransfersThenTime(a, b);
+      final t = planStopCount(a.steps).compareTo(planStopCount(b.steps));
+      return t != 0 ? t : comparePlansByScore(a, b);
     });
   pick(byStops.first);
-
-  final byTime = [...unique]
-    ..sort((a, b) {
-      final t = estimateTravelMinutes(a).compareTo(estimateTravelMinutes(b));
-      if (t != 0) return t;
-      return byTransfersThenTime(a, b);
-    });
-  pick(byTime.first);
-
-  // Fill any remaining slots with the next-best by the primary ranking.
-  for (final r in byTransfers) {
+  for (final r in byScore) {
     if (picks.length >= maxPlans) break;
     pick(r);
   }
