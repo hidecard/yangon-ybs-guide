@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:timezone/timezone.dart' as tz;
 import 'package:vibration/vibration.dart';
+import '../data/daily_tips.dart';
 import '../util/app_log.dart' show logError, notificationIdFor;
 import 'local_store.dart';
 import 'voice_service.dart';
@@ -17,6 +19,7 @@ class NotifyService {
       FlutterLocalNotificationsPlugin();
   final FlutterTts _tts = FlutterTts();
   bool _inited = false;
+  bool _dailyTipsChecked = false;
   Future<void>? _initFuture;
 
   /// Best-effort and time-boxed: a platform call that never returns
@@ -33,6 +36,18 @@ class NotifyService {
       // A real failure may succeed on a later attempt; a timeout means
       // setup is still running, so keep sharing that future.
       if (e is! TimeoutException) _initFuture = null;
+    }
+    // Re-arm daily tips once per app run so the 30-day window keeps
+    // rolling for users who opted in.
+    if (_inited && !_dailyTipsChecked) {
+      _dailyTipsChecked = true;
+      try {
+        if (await LocalStore.instance.dailyTipEnabled()) {
+          await scheduleDailyTips();
+        }
+      } catch (e, st) {
+        logError('NotifyService.dailyTipRearm', e, st);
+      }
     }
   }
 
@@ -70,6 +85,13 @@ class NotifyService {
       );
       await androidPlugin?.createNotificationChannel(arrivalVib);
       await androidPlugin?.createNotificationChannel(arrivalNoVib);
+      const dailyTip = AndroidNotificationChannel(
+        dailyTipChannel,
+        'Daily YBS Tips',
+        description: 'One useful YBS tip every morning (opt-in)',
+        importance: Importance.defaultImportance,
+      );
+      await androidPlugin?.createNotificationChannel(dailyTip);
     } catch (e, st) {
       logError('NotifyService.initChannels', e, st);
     }
@@ -112,15 +134,68 @@ class NotifyService {
     await VoiceService.instance.speak(text);
   }
 
-  /// Speaks the test sentence; returns whether a Burmese voice was found
-  /// on this device so Settings can tell the user what to fix.
-  Future<bool> speakTest() async {
+  /// Speaks the test sentence and returns the verified outcome so
+  /// Settings can tell the user honestly whether audio played.
+  Future<VoiceTestResult> speakTest() async {
     await init();
-    final available = await VoiceService.instance.deviceVoiceAvailable();
-    await VoiceService.instance.speak(
-      'မြန်မာဘာသာ အသံစမ်းသပ်မှု ဖြစ်ပါတယ်။ နောက်မှတ်တိုင် ရောက်ခါနီးပါပြီ။',
-    );
-    return available;
+    return VoiceService.instance.testVoice();
+  }
+
+  static const String dailyTipChannel = 'ybs_daily_tip';
+  static const int _dailyTipBaseId = 9100;
+  static const int _dailyTipDays = 30;
+
+  /// Schedules the next 30 daily tips (08:00 local, rotating text).
+  /// Inexact scheduling: no exact-alarm permission needed, delivery
+  /// may drift a few minutes — fine for a morning tip. Returns false
+  /// when notification permission is not granted.
+  Future<bool> scheduleDailyTips() async {
+    await init();
+    try {
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      final granted = await android?.areNotificationsEnabled() ?? true;
+      if (!granted) return false;
+      await cancelDailyTips();
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          dailyTipChannel,
+          'Daily YBS Tips',
+          channelDescription: 'One useful YBS tip every morning (opt-in)',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+        ),
+        iOS: DarwinNotificationDetails(),
+      );
+      final times = nextDailyTipTimes(DateTime.now(), count: _dailyTipDays);
+      for (var i = 0; i < times.length; i++) {
+        // TZDateTime.from preserves the instant; tz.UTC avoids needing
+        // the device time-zone name (no extra plugin).
+        final when = tz.TZDateTime.from(times[i], tz.UTC);
+        await _plugin.zonedSchedule(
+          _dailyTipBaseId + i,
+          'YBS AI — နေ့စဉ် အကြံလေး',
+          dailyTipForDate(times[i]),
+          when,
+          details,
+          androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        );
+      }
+      return true;
+    } catch (e, st) {
+      logError('NotifyService.scheduleDailyTips', e, st);
+      return false;
+    }
+  }
+
+  Future<void> cancelDailyTips() async {
+    try {
+      for (var i = 0; i < _dailyTipDays; i++) {
+        await _plugin.cancel(_dailyTipBaseId + i);
+      }
+    } catch (e, st) {
+      logError('NotifyService.cancelDailyTips', e, st);
+    }
   }
 
   Future<void> triggerArrival(String message) async {

@@ -669,10 +669,12 @@ Future<void> stopBackgroundAlert() async {
 Future<void> startTripTracking(
   List<Map<String, dynamic>> stops, {
   required String destinationName,
+  String routeLabel = '',
 }) async {
   await LocalStore.instance.saveTripState(
     stops,
     destinationName: destinationName,
+    routeLabel: routeLabel,
   );
   final trip = await LocalStore.instance.getTripState();
   if (trip != null) {

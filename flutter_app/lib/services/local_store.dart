@@ -131,6 +131,36 @@ class LocalStore {
     await p.setBool(_voiceEnabledKey, enabled);
   }
 
+  // ---- Daily tip notification (opt-in, default OFF) ----
+  static const _dailyTipKey = 'ybs_daily_tip_enabled';
+
+  Future<bool> dailyTipEnabled() async {
+    final p = await _p;
+    return p.getBool(_dailyTipKey) ?? false;
+  }
+
+  Future<void> setDailyTipEnabled(bool enabled) async {
+    final p = await _p;
+    await p.setBool(_dailyTipKey, enabled);
+  }
+
+  // ---- Launcher icon choice (feature 48) ----
+  static const _appIconKey = 'ybs_app_icon_choice';
+
+  Future<String> appIconChoice() async {
+    final p = await _p;
+    return p.getString(_appIconKey) ?? 'amber';
+  }
+
+  Future<void> setAppIconChoice(String id) async {
+    final p = await _p;
+    await p.setString(_appIconKey, id);
+  }
+
+  /// Assistant memory (feature 53) is derived from trip history and
+  /// stored only on this phone; clearing it removes that history.
+  Future<void> clearAssistantMemory() => clearTripHistory();
+
   // ---- App language ----
   static const _languageKey = 'ybs_language';
   static const languageBurmese = 'my';
@@ -211,6 +241,7 @@ class LocalStore {
   Future<void> saveTripState(
     List<Map<String, dynamic>> stops, {
     required String destinationName,
+    String routeLabel = '',
   }) async {
     final p = await _p;
     final normalized = stops
@@ -233,6 +264,7 @@ class LocalStore {
       json.encode(<String, dynamic>{
         'active': true,
         'destination': destinationName,
+        'routeLabel': routeLabel,
         'stops': normalized,
         'index': 0,
         'announced': -1,
@@ -316,6 +348,7 @@ class LocalStore {
       'remaining': hasNext ? stops.length - index : 0,
       'distanceMeters': distance,
       'destination': trip['destination']?.toString() ?? '',
+      'routeLabel': trip['routeLabel']?.toString() ?? '',
     };
   }
 
