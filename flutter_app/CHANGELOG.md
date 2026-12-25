@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.6.1
+
+- နေ့စဉ် အကြံလေး: notification permission တောင်းပုံ ပြင်ပြီး၊ ငြင်းထားရင်
+  ဖုန်း Settings ဖွင့်ပေးတဲ့ ခလုတ် ပါလာကာ ပြန်ဝင်လာရင် အလိုအလျောက်
+  ဖွင့်ပေးပါတယ်။
+- ခရီး ရပ်ပြီးရင် trip bar ပြန်မပေါ်တော့ပါ (background service ရဲ့
+  stale cache က ရပ်ထားတဲ့ ခရီးကို ပြန်ဖန်တီးနေတာ ပြင်ပြီး)။
+- Settings → Wear OS နာရီ: ချိတ်ထားတဲ့ နာရီ စစ်ရန်၊ စမ်းပို့ရန်၊
+  နာရီမှာ app တင်ပုံ လမ်းညွှန် ပါလာပါတယ်။
+- Fixed daily-tip notification permission flow (request result honored,
+  open-settings fallback, auto-enable on resume), stopped trip no longer
+  resurrects after restart, and added a Wear OS settings section with
+  connected-watch check and test send.
+
 ## 3.6.0
 
 - အသံ စမ်းရန် (Settings): speaks a Burmese line and reports the verified
