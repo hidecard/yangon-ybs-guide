@@ -1,5 +1,46 @@
 # Changelog
 
+## 3.6.0
+
+- အသံ စမ်းရန် (Settings): speaks a Burmese line and reports the verified
+  result (played / unverified / no voice) instead of assuming success.
+- Offline အသံ pack: pre-download every stop announcement into the voice
+  cache with progress, cancel/resume, size display and cache clear, so
+  announcements work without internet.
+- Data အသစ် စစ်ရန်: checks a static manifest for newer route data,
+  downloads + validates (checksum when provided, full decode check) and
+  applies it as an override with automatic fallback to bundled data.
+- အနီးဆုံး မှတ်တိုင်: Home now shows the 5 nearest stops with walking
+  distance/time (the card existed but was not wired into Home).
+- Trip Mode map marker now glides smoothly between GPS fixes.
+- Smaller/faster: train JSON ships gzipped (1.5 MB -> ~60 KB), tab pages
+  build lazily on first visit, preferences + route data load in parallel.
+- မှတ်တိုင်အနီး နေရာများ (Stop Detail): ဈေး/ဆေးရုံ/ကျောင်း/ဘဏ် စတဲ့
+  category နှိပ်ရင် မြေပုံ app မှာ မှတ်တိုင်အနီး ရှာပြပေးပါတယ်
+  (backend/API key မလို၊ နေရာနာမည် မဖန်တီးထားပါ)။
+- Assistant အကြံပြု မေးခွန်း chip များ: တစ်ချက်နှိပ် မေးနိုင်ပြီး
+  လမ်းကြောင်း data ရောက်လာရင် dynamic chip တွေပါ ထပ်ပါလာပါမယ်။
+- အရေးပေါ် နံပါတ်များ (Settings): ရဲ 199 · မီးသတ် 191 · လူနာတင် 192
+  တစ်ချက်နှိပ် ဖုန်းခေါ် app ဖွင့်ပေးပါတယ်။
+- နေ့စဉ် အကြံလေး notification (opt-in, မူလ ပိတ်): မနက် ၈ နာရီတိုင်း
+  အကြံ ၃၀ ခု အလှည့်ကျ ပို့ပေးပါတယ်။
+- Wear OS companion (android/wear module): နာရီမှာ နောက်မှတ်တိုင်
+  ပြပေးပြီး ဖုန်းက Data Layer နဲ့ trip state ပို့ပေးပါတယ်
+  (နာရီမှာ စမ်းရန် လိုအပ်သေးသည်)။
+- လမ်းကြောင်း နှိုင်းယှဉ်ချက် (Find Route): ရွေးချယ်စရာ ၂-၃ ခုကို
+  အချိန်/ပြောင်းစီး/မှတ်တိုင်/လမ်းလျှောက် နှိုင်းယှဉ်ကတ်နဲ့ ပြပြီး
+  အမြန်ဆုံး/ပြောင်းစီး အနည်းဆုံး စတဲ့ badge တပ်ပေးပါတယ်။
+- မိသားစုဆီ ပို့ရန် (Trip Mode): လက်ရှိ/နောက်မှတ်တိုင်၊ ဆင်းမည့်နေရာ၊
+  ကျန်မှတ်တိုင်၊ လိုင်းနဲ့ Play Store link ကို system share sheet နဲ့
+  ပို့နိုင်ပါတယ် (server/account/live tracking မလို)။
+- App Icon ရွေးချယ်မှု (Settings): အဝါ (မူလ)/အစိမ်း/အပြာ launcher
+  icon activity-alias နဲ့ ပြောင်းနိုင်ပါတယ်။
+- ရုံးပိတ်ရက် သတိပေးချက်: ၂၀၂၆ မြန်မာ ရုံးပိတ်ရက် စာရင်း
+  (အနီးစပ်ဆုံး)၊ နီးရင် Home မှာ အချိန်ဇယား ကွာနိုင်ကြောင်း ပြပါတယ်။
+- Assistant မှတ်ဉာဏ်: အမြဲသွားနေကျ လမ်းကြောင်းကို ဖုန်းထဲမှာပဲ
+  မှတ်ထားပြီး အကြံပြု chip ပြပါတယ်၊ Settings မှာ ရှင်းလို့ရပါတယ်။
+
+
 ## 3.5.2
 
 - Restored the stable 3.5.1 experience (pre-mascot UI and voice behavior).
