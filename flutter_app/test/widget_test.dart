@@ -65,6 +65,9 @@ void main() {
   testWidgets('Home quick actions open pages without leaving the app', (
     WidgetTester tester,
   ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ChangeNotifierProvider(
         create: (_) => AppState(),
@@ -73,18 +76,24 @@ void main() {
     );
     await tester.pump();
 
+    await tester.ensureVisible(find.text('Assistant'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Assistant'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('assistant-composer')), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('ကားလိုင်းများ'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ကားလိုင်းများ'));
     await tester.pumpAndSettle();
     expect(find.byType(RoutesPage), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('လမ်းကြောင်း ရှာရန်'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('လမ်းကြောင်း ရှာရန်'));
     await tester.pumpAndSettle();
     expect(find.byType(FindRoutePage), findsOneWidget);
