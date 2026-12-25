@@ -33,11 +33,20 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     try {
-      language = await store.language();
-      favRoutes = await store.favRoutes();
-      favStops = await store.favStops();
-      savedTrips = await store.savedTrips();
-      await repo.load();
+      // Load preferences and route data in parallel (startup speed).
+      final prefsFuture = Future.wait<Object>([
+        store.language(),
+        store.favRoutes(),
+        store.favStops(),
+        store.savedTrips(),
+      ]);
+      final repoFuture = repo.load();
+      final prefs = await prefsFuture;
+      language = prefs[0] as String;
+      favRoutes = prefs[1] as Set<String>;
+      favStops = prefs[2] as Set<int>;
+      savedTrips = prefs[3] as List<FavoriteTrip>;
+      await repoFuture;
       if (!repo.loaded) {
         throw StateError('Route data could not be loaded');
       }
