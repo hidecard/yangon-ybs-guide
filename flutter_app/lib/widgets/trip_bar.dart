@@ -1,14 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:provider/provider.dart';
 
 import '../config.dart';
+import '../data/trip_share.dart';
 import '../util/app_log.dart' show logError;
 import '../services/background_alert_service.dart' show stopTripTracking;
 import '../services/local_store.dart';
+import '../services/wear_sync_service.dart';
 import '../state/app_state.dart';
 
 /// App-wide trip bar, shown above the bottom navigation whenever a trip
@@ -69,6 +72,8 @@ class _TripBarState extends State<TripBar> {
     final active = payload['tripActive'] == true;
     if (!mounted) return;
     setState(() => _payload = active ? payload : null);
+    // Mirror trip state to the Wear OS companion (best-effort).
+    unawaited(WearSyncService.instance.syncTrip(payload));
     if (active) {
       // Re-share to the floating overlay when progress actually changes,
       // so the overlay follows even if a service-side push was missed.
@@ -88,6 +93,27 @@ class _TripBarState extends State<TripBar> {
       }
     } catch (e, st) {
       logError('TripBar.shareOverlay', e, st);
+    }
+  }
+
+  Future<void> _shareTrip(Map<String, dynamic> payload) async {
+    final text = buildTripShareText(
+      nextStop: payload['nextStop']?.toString() ?? '',
+      destination: payload['destination']?.toString() ?? '',
+      remaining: payload['remaining'] as int? ?? 0,
+      routeLabel: payload['routeLabel']?.toString() ?? '',
+      distanceMeters: (payload['distanceMeters'] as num?)?.round(),
+    );
+    try {
+      await const MethodChannel(
+        'net.arkaryan.ybs_ai/share',
+      ).invokeMethod('shareText', {'text': text});
+    } catch (e, st) {
+      logError('TripBar.shareTrip', e, st);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ပို့လို့ မရပါ။ ထပ်ကြိုးစားပါ။')),
+      );
     }
   }
 
@@ -149,16 +175,28 @@ class _TripBarState extends State<TripBar> {
                   fontSize: 12,
                 ),
               ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: _endTrip,
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => _shareTrip(payload),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: Colors.white24,
+                    ),
+                    icon: const Icon(Icons.share, size: 16),
+                    label: const Text('မိသားစုဆီ ပို့ရန်'),
+                  ),
+                  const SizedBox(width: 8),
+                  TextButton(
+                    onPressed: _endTrip,
                   style: TextButton.styleFrom(
                     foregroundColor: Colors.white,
-                    backgroundColor: Colors.white24,
+                      backgroundColor: Colors.white24,
+                    ),
+                    child: Text(s.endTrip),
                   ),
-                  child: Text(s.endTrip),
-                ),
+                ],
               ),
             ],
           ),
