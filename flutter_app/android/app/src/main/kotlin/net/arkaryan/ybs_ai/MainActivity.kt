@@ -12,13 +12,10 @@ import androidx.annotation.RequiresApi
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import com.google.android.gms.wearable.PutDataMapRequest
-import com.google.android.gms.wearable.Wearable
 
 class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "net.arkaryan.ybs_ai/wakelock"
-        private const val WEAR_CHANNEL = "net.arkaryan.ybs_ai/wear"
         private const val SHARE_CHANNEL = "net.arkaryan.ybs_ai/share"
         private const val ICON_CHANNEL = "net.arkaryan.ybs_ai/app_icon"
         private const val SETTINGS_CHANNEL = "net.arkaryan.ybs_ai/app_settings"
@@ -49,49 +46,6 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        // Wear OS companion sync: push trip state via Data Layer.
-        MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
-            WEAR_CHANNEL
-        ).setMethodCallHandler { call, result ->
-            when (call.method) {
-                "syncTrip" -> {
-                    try {
-                        val request = PutDataMapRequest.create("/ybs/trip").apply {
-                            dataMap.putBoolean(
-                                "active", call.argument<Boolean>("active") ?: false
-                            )
-                            dataMap.putString(
-                                "nextStop", call.argument<String>("nextStop") ?: ""
-                            )
-                            dataMap.putInt(
-                                "remaining", call.argument<Int>("remaining") ?: 0
-                            )
-                            dataMap.putString(
-                                "destination",
-                                call.argument<String>("destination") ?: ""
-                            )
-                            // Force delivery even when values repeat.
-                            dataMap.putLong("updatedAt", System.currentTimeMillis())
-                        }.asPutDataRequest().setUrgent()
-                        Wearable.getDataClient(this).putDataItem(request)
-                        result.success(null)
-                    } catch (e: Exception) {
-                        result.error("wear_sync_failed", e.message, null)
-                    }
-                }
-                "connectedNodes" -> {
-                    Wearable.getNodeClient(this).connectedNodes
-                        .addOnSuccessListener { nodes ->
-                            result.success(nodes.map { it.displayName })
-                        }
-                        .addOnFailureListener { e ->
-                            result.error("wear_nodes_failed", e.message, null)
-                        }
-                }
-                else -> result.notImplemented()
-            }
-        }
         // App notification settings (daily-tip permission fallback).
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
