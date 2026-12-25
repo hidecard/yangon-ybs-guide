@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:archive/archive.dart' show GZipDecoder;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../train_models.dart';
@@ -14,11 +15,13 @@ class TrainDataRepository {
 
   Future<void> load() async {
     if (loaded) return;
+    // Train JSON ships gzipped (1.5 MB -> ~60 KB); decode with the
+    // archive package already used for routes.bin (web-safe).
     final routeRaw = json.decode(
-      await rootBundle.loadString('assets/train/route_details.json'),
+      await _loadGzippedJson('assets/train/route_details.json.gz'),
     );
     final stationRaw = json.decode(
-      await rootBundle.loadString('assets/train/station_details.json'),
+      await _loadGzippedJson('assets/train/station_details.json.gz'),
     );
     if (routeRaw is! List || stationRaw is! List) {
       throw const FormatException('Train data must be JSON arrays');
@@ -37,6 +40,15 @@ class TrainDataRepository {
         .toList(growable: false);
     loaded = routes.isNotEmpty && stations.isNotEmpty;
     if (!loaded) throw const FormatException('Train data is empty');
+  }
+
+  static Future<String> _loadGzippedJson(String asset) async {
+    final data = await rootBundle.load(asset);
+    final bytes = data.buffer.asUint8List(
+      data.offsetInBytes,
+      data.lengthInBytes,
+    );
+    return utf8.decode(GZipDecoder().decodeBytes(bytes));
   }
 
   TrainRoute? routeBySlug(String slug) {

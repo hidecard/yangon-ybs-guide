@@ -1,11 +1,14 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config.dart' show AppConfig;
 import '../models.dart' show BusRoute, BusStop;
 import '../util/app_log.dart' show logError, logInfo;
 import 'route_finder.dart' show publicLineNumber, resolveStopByName;
@@ -28,6 +31,40 @@ class DataRepository {
   List<BusStop> stops = [];
   bool loaded = false;
 
+  /// Data version currently in use (bundled, or a downloaded override).
+  int activeDataVersion = AppConfig.bundledDataVersion;
+  bool usingOverrideData = false;
+
+  static const _overrideVersionKey = 'ybs-data-override-version';
+  static const _overrideFileName = 'routes_override.bin';
+
+  /// File a downloaded data update is stored in (same base64 routes.bin
+  /// format as the bundled asset).
+  static Future<File> overrideFile() async {
+    final dir = await getApplicationDocumentsDirectory();
+    return File('${dir.path}/$_overrideFileName');
+  }
+
+  /// Version of the downloaded override, or null when none is stored.
+  static Future<int?> storedOverrideVersion() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_overrideVersionKey);
+  }
+
+  static Future<void> saveOverride(List<int> bytes, int version) async {
+    final file = await overrideFile();
+    await file.writeAsBytes(bytes, flush: true);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_overrideVersionKey, version);
+  }
+
+  static Future<void> clearOverride() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_overrideVersionKey);
+    final file = await overrideFile();
+    if (await file.exists()) await file.delete();
+  }
+
   /// Deterministic color from an id (same algorithm as web generateColor).
   static Color _generateColor(String id) {
     int hash = 0;
@@ -41,6 +78,19 @@ class DataRepository {
 
   Future<void> load({bool forceReload = false}) async {
     if (loaded && !forceReload) return;
+
+    // 0) Downloaded data override (newer than the bundled data). Any
+    // failure falls through to cache/bundle — an update can never leave
+    // the app without data.
+    if (await _loadOverride()) {
+      try {
+        await SqliteRoutes.instance.open(routes);
+      } catch (e, st) {
+        logError('DataRepository.load sqlite (override path)', e, st);
+      }
+      loaded = true;
+      return;
+    }
 
     // 1) Previously cached data (works offline, no re-decrypt).
     if (!forceReload) {
@@ -85,11 +135,55 @@ class DataRepository {
     loaded = await _loadCache(strict: false);
   }
 
-  /// Reads [assets/routes.bin], base64-decodes, XOR-decrypts, gunzips and
-  /// parses the packed route JSON files.
   Future<void> _loadFromBundle() async {
     final b64 = await rootBundle.loadString('assets/routes.bin');
-    final encrypted = base64.decode(b64);
+    final parsed = parseRoutesBin(b64);
+    routes = parsed.routes;
+    stops = parsed.stops;
+    activeDataVersion = AppConfig.bundledDataVersion;
+    usingOverrideData = false;
+  }
+
+  /// Loads a downloaded override when one is stored and newer than the
+  /// bundled data. Returns false (caller falls back) on any problem.
+  Future<bool> _loadOverride() async {
+    try {
+      final version = await storedOverrideVersion();
+      if (version == null || version <= AppConfig.bundledDataVersion) {
+        return false;
+      }
+      final file = await overrideFile();
+      if (!await file.exists()) return false;
+      final parsed = parseRoutesBin(await file.readAsString());
+      if (parsed.routes.isEmpty) return false;
+      routes = parsed.routes;
+      stops = parsed.stops;
+      activeDataVersion = version;
+      usingOverrideData = true;
+      return true;
+    } catch (e, st) {
+      logError('DataRepository._loadOverride', e, st);
+      return false;
+    }
+  }
+
+  /// Validates downloaded routes.bin content without applying it.
+  /// Returns route count, or null when the content is not valid data.
+  static int? validateRoutesBin(String b64) {
+    try {
+      final parsed = parseRoutesBin(b64);
+      return parsed.routes.isEmpty ? null : parsed.routes.length;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Base64-decodes, XOR-decrypts, gunzips and parses packed route JSON
+  /// (the routes.bin format, bundled or downloaded).
+  static ({List<BusRoute> routes, List<BusStop> stops}) parseRoutesBin(
+    String b64,
+  ) {
+    final encrypted = base64.decode(b64.trim());
     final gzipped = xorBytes(Uint8List.fromList(encrypted));
     // `dart:io`'s gzip decoder is unavailable on Flutter web. The archive
     // package works consistently on web, Android, iOS, and desktop.
@@ -225,8 +319,10 @@ class DataRepository {
     if (loadedRoutes.isEmpty) {
       throw const FormatException('Route bundle contains no valid routes');
     }
-    routes = dedupeDuplicateRoutes(loadedRoutes);
-    stops = stopsMap.values.toList();
+    return (
+      routes: dedupeDuplicateRoutes(loadedRoutes),
+      stops: stopsMap.values.toList(),
+    );
   }
 
   /// Load-time dedupe for duplicated route entries in the bundle.
@@ -306,6 +402,7 @@ class DataRepository {
   static String? _cachedAssetFingerprint;
 
   Future<String?> _bundleAssetFingerprint() async {
+    if (usingOverrideData) return 'override:$activeDataVersion';
     final cached = _cachedAssetFingerprint;
     if (cached != null) return cached;
     try {
