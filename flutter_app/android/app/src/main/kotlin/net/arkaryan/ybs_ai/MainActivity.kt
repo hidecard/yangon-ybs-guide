@@ -5,7 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.net.Uri
 import android.os.PowerManager
+import android.provider.Settings
 import androidx.annotation.RequiresApi
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -19,6 +21,7 @@ class MainActivity : FlutterActivity() {
         private const val WEAR_CHANNEL = "net.arkaryan.ybs_ai/wear"
         private const val SHARE_CHANNEL = "net.arkaryan.ybs_ai/share"
         private const val ICON_CHANNEL = "net.arkaryan.ybs_ai/app_icon"
+        private const val SETTINGS_CHANNEL = "net.arkaryan.ybs_ai/app_settings"
     }
 
     private var wakeLock: PowerManager.WakeLock? = null
@@ -75,6 +78,42 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     } catch (e: Exception) {
                         result.error("wear_sync_failed", e.message, null)
+                    }
+                }
+                "connectedNodes" -> {
+                    Wearable.getNodeClient(this).connectedNodes
+                        .addOnSuccessListener { nodes ->
+                            result.success(nodes.map { it.displayName })
+                        }
+                        .addOnFailureListener { e ->
+                            result.error("wear_nodes_failed", e.message, null)
+                        }
+                }
+                else -> result.notImplemented()
+            }
+        }
+        // App notification settings (daily-tip permission fallback).
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            SETTINGS_CHANNEL
+        ).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "openNotificationSettings" -> {
+                    try {
+                        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                            }
+                        } else {
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.parse("package:$packageName")
+                            )
+                        }
+                        startActivity(intent)
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("settings_failed", e.message, null)
                     }
                 }
                 else -> result.notImplemented()
