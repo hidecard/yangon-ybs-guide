@@ -193,7 +193,7 @@ class _TripBarState extends State<TripBar> {
       child: Material(
         color: Colors.transparent,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
+          padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
           child: Row(
             children: [
               const Icon(Icons.navigation, color: Colors.white, size: 20),
@@ -233,7 +233,7 @@ class _TripBarState extends State<TripBar> {
                 icon: const Icon(Icons.share, color: Colors.white, size: 18),
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.white24,
-                  minimumSize: const Size(40, 40),
+                  minimumSize: const Size(48, 48),
                 ),
               ),
               const SizedBox(width: 6),
@@ -242,7 +242,7 @@ class _TripBarState extends State<TripBar> {
                 style: TextButton.styleFrom(
                   foregroundColor: Colors.white,
                   backgroundColor: Colors.white24,
-                  minimumSize: const Size(0, 40),
+                  minimumSize: const Size(0, 48),
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                 ),
                 child: Text(s.endTrip),

@@ -167,7 +167,7 @@ class _TripOverlayWidgetState extends State<TripOverlayWidget> {
                   children: [
                     const Text(
                       'နောက် မှတ်တိုင်',
-                      style: TextStyle(color: AppColors.slate400, fontSize: 11),
+                      style: TextStyle(color: AppColors.slate300, fontSize: 12),
                     ),
                     Text(
                       _hasData ? _nextStop : 'ခရီးစဉ် အချက်အလက် စောင့်နေသည်...',
@@ -201,7 +201,7 @@ class _TripOverlayWidgetState extends State<TripOverlayWidget> {
                 onPressed: () => FlutterOverlayWindow.closeOverlay(),
                 icon: const Icon(
                   Icons.close,
-                  color: AppColors.slate400,
+                  color: AppColors.slate300,
                   size: 20,
                 ),
               ),

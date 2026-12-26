@@ -16,9 +16,11 @@ class RouteBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
+    // White text fails on light route colours; pick by luminance.
+    final fg = color.computeLuminance() > 0.35
+        ? AppColors.slate800
+        : Colors.white;
+    final badge = Container(
         constraints: BoxConstraints(minWidth: small ? 36 : 52),
         height: small ? 28 : 40,
         padding: EdgeInsets.symmetric(horizontal: small ? 8 : 14),
@@ -36,11 +38,28 @@ class RouteBadge extends StatelessWidget {
         ),
         child: Text(
           routeId,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: Colors.white,
+            color: fg,
             fontWeight: FontWeight.w600,
             fontSize: small ? 12 : 14,
           ),
+        ),
+    );
+    if (onTap == null) return badge;
+    // Tappable badges are only 28/40dp tall visually; give them a real
+    // 48dp hit area and a button label for screen readers.
+    return Semantics(
+      button: true,
+      label: 'YBS $routeId',
+      onTap: onTap,
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          child: Center(widthFactor: 1, heightFactor: 1, child: badge),
         ),
       ),
     );
@@ -56,7 +75,11 @@ class Pill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    // Cap the width: as a non-flex Row child a pill receives unbounded
+    // width, which the Flexible text below cannot lay out in.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 240),
+      child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
         color: bg ?? AppColors.borderLight,
@@ -66,18 +89,25 @@ class Pill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 11, color: fg ?? AppColors.textSecondary),
+            Icon(icon, size: 13, color: fg ?? AppColors.textSecondary),
             const SizedBox(width: 4),
           ],
-          Text(
-            text,
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: fg ?? AppColors.textSecondary,
+          // Flexible+ellipsis: a long pill in a Row (distance, status)
+          // used to overflow narrow phones instead of shrinking.
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: fg ?? AppColors.textSecondary,
+              ),
             ),
           ),
         ],
+      ),
       ),
     );
   }

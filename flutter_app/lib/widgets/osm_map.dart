@@ -26,36 +26,44 @@ class OsmMap extends StatelessWidget {
     this.interactive = true,
   });
 
+  // One shared tile provider for every map instance/build: creating a
+  // NetworkTileProvider per build churned tile-layer state whenever a
+  // parent rebuilt (e.g. live-position updates on detail pages).
+  static final NetworkTileProvider _tileProvider = NetworkTileProvider(
+    cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
+      maxCacheSize: 300 * 1024 * 1024,
+      overrideFreshAge: const Duration(days: 30),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    return FlutterMap(
-      mapController: controller,
-      options: MapOptions(
-        initialCenter: center,
-        initialZoom: zoom,
-        onTap: onTap,
-        onPositionChanged: onPositionChanged,
-        interactionOptions: InteractionOptions(
-          flags: interactive ? InteractiveFlag.all : InteractiveFlag.none,
-        ),
-      ),
-      children: [
-        TileLayer(
-          urlTemplate: AppConfig.osmTileUrl,
-          userAgentPackageName: AppConfig.osmUserAgent,
-          // Keep recently viewed tiles on disk so previously visited areas can
-          // still render when the device temporarily loses connectivity.
-          // This is a cache, not a guaranteed full offline map download.
-          tileProvider: NetworkTileProvider(
-            cachingProvider: BuiltInMapCachingProvider.getOrCreateInstance(
-              maxCacheSize: 300 * 1024 * 1024,
-              overrideFreshAge: const Duration(days: 30),
-            ),
+    return Semantics(
+      label: 'မြေပုံ',
+      child: FlutterMap(
+        mapController: controller,
+        options: MapOptions(
+          initialCenter: center,
+          initialZoom: zoom,
+          onTap: onTap,
+          onPositionChanged: onPositionChanged,
+          interactionOptions: InteractionOptions(
+            flags: interactive ? InteractiveFlag.all : InteractiveFlag.none,
           ),
         ),
-        if (polylines.isNotEmpty) PolylineLayer(polylines: polylines),
-        if (markers.isNotEmpty) MarkerLayer(markers: markers),
-      ],
+        children: [
+          TileLayer(
+            urlTemplate: AppConfig.osmTileUrl,
+            userAgentPackageName: AppConfig.osmUserAgent,
+            // Keep recently viewed tiles on disk so previously visited areas can
+            // still render when the device temporarily loses connectivity.
+            // This is a cache, not a guaranteed full offline map download.
+            tileProvider: _tileProvider,
+          ),
+          if (polylines.isNotEmpty) PolylineLayer(polylines: polylines),
+          if (markers.isNotEmpty) MarkerLayer(markers: markers),
+        ],
+      ),
     );
   }
 }
@@ -110,6 +118,8 @@ Marker dotMarker(
       children: [
         Text(
           label,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
           style: TextStyle(
             fontSize: labelBold ? 12 : 11,
             fontWeight: labelBold ? FontWeight.w800 : FontWeight.w600,
@@ -119,10 +129,12 @@ Marker dotMarker(
         if (subtitle != null && subtitle.isNotEmpty)
           Text(
             subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w400,
-              color: AppColors.slate400,
+              color: AppColors.slate600,
             ),
           ),
       ],

@@ -12,7 +12,10 @@ class YbsLoadingView extends StatelessWidget {
     return Semantics(
       liveRegion: true,
       label: message,
-      child: Center(
+      // The visible text below already reads the same; announcing both
+      // made screen readers say the loading message twice.
+      child: ExcludeSemantics(
+        child: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
@@ -27,13 +30,14 @@ class YbsLoadingView extends StatelessWidget {
               Text(
                 message,
                 style: const TextStyle(
-                  color: AppColors.textMuted,
+                  color: AppColors.slate600,
                   fontSize: 14,
                 ),
                 textAlign: TextAlign.center,
               ),
             ],
           ),
+        ),
         ),
       ),
     );
@@ -58,19 +62,21 @@ class YbsEmptyView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Scrollable so large system fonts / short landscape screens scroll
+    // instead of overflowing the centred column.
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 46, color: AppColors.slate400),
+            Icon(icon, size: 46, color: AppColors.slate500),
             const SizedBox(height: 14),
             Text(title, style: UI.sectionTitle, textAlign: TextAlign.center),
             const SizedBox(height: 6),
             Text(
               message,
-              style: const TextStyle(color: AppColors.textMuted, fontSize: 14),
+              style: const TextStyle(color: AppColors.slate600, fontSize: 14),
               textAlign: TextAlign.center,
             ),
             if (actionLabel != null && onAction != null) ...[
@@ -123,16 +129,12 @@ class YbsActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: icon == null
-          ? FilledButton(onPressed: onPressed, child: Text(label))
-          : FilledButton.icon(
-              onPressed: onPressed,
-              icon: Icon(icon),
-              label: Text(label),
-            ),
-    );
+    return icon == null
+        ? FilledButton(onPressed: onPressed, child: Text(label))
+        : FilledButton.icon(
+            onPressed: onPressed,
+            icon: Icon(icon),
+            label: Text(label),
+          );
   }
 }
