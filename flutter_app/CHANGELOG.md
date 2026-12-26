@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.6.5
+
+- Polish of existing features only (no new features): UI consistency,
+  touch targets, contrast and screen-reader semantics on every page;
+  faster search typing, route finding and Assistant answers; route
+  edge cases (same origin/destination, transfer loops, ranking ties);
+  voice announcement reliability (once-only rule kept) and offline
+  voice pack cancel/progress; Burmese wording fixes.
+
 ## 3.6.4
 
 - Voice announcements no longer overlap or repeat: exactly three
