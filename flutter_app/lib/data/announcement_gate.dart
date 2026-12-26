@@ -10,6 +10,7 @@
 /// near+arrived, background trip next-stop, background alert-queue
 /// pre-alert + near, final arrival + complete), each isolate with its
 /// own voice queue — so voices overlapped and repeated every stop.
+library;
 
 /// What the trip tracker should announce on this GPS tick.
 enum TripAnnouncement { none, arrived, destinationNear, arrivedDestination }
