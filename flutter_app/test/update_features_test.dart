@@ -28,7 +28,7 @@ void main() {
     test('played online is ok', () {
       const result = VoiceTestResult(VoiceOutcome.played, 'online', false);
       expect(result.ok, isTrue);
-      expect(result.messageMm, contains('online'));
+      expect(result.messageMm, contains('Online'));
     });
 
     test('no voice is not ok and explains the fix', () {
