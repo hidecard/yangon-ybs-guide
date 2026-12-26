@@ -61,9 +61,16 @@ class LocalStore {
 
   /// Strong vibration pattern for the vibrating arrival channel; matches
   /// the pattern used by the background service's Vibration.vibrate calls.
-  static final Int64List arrivalVibrationPattern = Int64List.fromList(
-    const [0, 400, 150, 400, 150, 400, 150, 400],
-  );
+  static final Int64List arrivalVibrationPattern = Int64List.fromList(const [
+    0,
+    400,
+    150,
+    400,
+    150,
+    400,
+    150,
+    400,
+  ]);
 
   /// The arrival channel to post to for a given effective vibration choice.
   static String arrivalChannelId(bool useVibration) =>
@@ -90,8 +97,12 @@ class LocalStore {
 
   Future<void> setArrivalAlertMode(String mode) async {
     final p = await _p;
-    final value = <String>{alertModeBoth, alertModeSound, alertModeVibration}
-            .contains(mode)
+    final value =
+        <String>{
+          alertModeBoth,
+          alertModeSound,
+          alertModeVibration,
+        }.contains(mode)
         ? mode
         : alertModeBoth;
     await p.setString(_arrivalModeKey, value);
@@ -129,6 +140,65 @@ class LocalStore {
   Future<void> setVoiceAnnouncementsEnabled(bool enabled) async {
     final p = await _p;
     await p.setBool(_voiceEnabledKey, enabled);
+  }
+
+  // ---- Announcement dedupe + cross-isolate speaking lock ----
+  // UI and background isolates each run their own VoiceService queue,
+  // so without this the same announcement could be spoken twice at
+  // once (voices overlapping). Claims are persisted and reloaded
+  // before checking, so whichever isolate claims first wins.
+  static const _announcedKeysKey = 'ybs_announced_keys';
+  static const _speakingLockKey = 'ybs_speaking_lock';
+
+  /// Atomically (best-effort across isolates) claims [key]: true the
+  /// first time, false for every repeat. Call BEFORE speaking.
+  Future<bool> claimAnnouncement(String key) async {
+    final p = await _p;
+    await p.reload();
+    final keys = p.getStringList(_announcedKeysKey) ?? <String>[];
+    if (keys.contains(key)) return false;
+    keys.add(key);
+    // Bounded: keep the most recent 200 claims.
+    final trimmed = keys.length > 200 ? keys.sublist(keys.length - 200) : keys;
+    await p.setStringList(_announcedKeysKey, trimmed);
+    return true;
+  }
+
+  /// One voice at a time across isolates: succeeds when no other
+  /// isolate holds a fresh lock. A lock older than 20 s is stale
+  /// (holder died mid-announcement) and may be taken over.
+  Future<bool> tryAcquireSpeakingLock(String owner) async {
+    final p = await _p;
+    await p.reload();
+    final raw = p.getString(_speakingLockKey);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (raw != null) {
+      try {
+        final m = Map<String, dynamic>.from(json.decode(raw) as Map);
+        final at = (m['at'] as num?)?.toInt() ?? 0;
+        if (m['owner'] != owner && now - at < 20000) return false;
+      } catch (_) {
+        // Corrupt lock: take over below.
+      }
+    }
+    await p.setString(
+      _speakingLockKey,
+      json.encode({'owner': owner, 'at': now}),
+    );
+    return true;
+  }
+
+  Future<void> releaseSpeakingLock(String owner) async {
+    final p = await _p;
+    await p.reload();
+    final raw = p.getString(_speakingLockKey);
+    if (raw == null) return;
+    try {
+      final m = Map<String, dynamic>.from(json.decode(raw) as Map);
+      if (m['owner'] == owner) await p.remove(_speakingLockKey);
+    } catch (_) {
+      await p.remove(_speakingLockKey);
+    }
   }
 
   // ---- Daily tip notification (opt-in, default OFF) ----
@@ -263,6 +333,7 @@ class LocalStore {
       _tripStateKey,
       json.encode(<String, dynamic>{
         'active': true,
+        'tripId': '${DateTime.now().millisecondsSinceEpoch}',
         'destination': destinationName,
         'routeLabel': routeLabel,
         'stops': normalized,
@@ -573,12 +644,15 @@ class LocalStore {
         )
         .map(
           (a) => {
+            // Unique per queued alert so its one destination-near
+            // announcement can be deduped across isolates.
+            'id':
+                '${DateTime.now().millisecondsSinceEpoch}_${a['stopName']}_${a['lat']}_${a['lng']}',
             'stopName': a['stopName'],
             'lat': a['lat'],
             'lng': a['lng'],
             'detail': a['detail'] ?? '',
             'alerted': false,
-            'preAlerted': false,
           },
         )
         .toList();
@@ -615,47 +689,6 @@ class LocalStore {
     } catch (e, st) {
       logError('LocalStore.getBackgroundAlert', e, st);
       return null;
-    }
-  }
-
-  /// Marks the current (head) alert as pre-alerted so the background
-  /// service fires the one-time "prepare" notification only once per
-  /// queued stop. Works for both the queue format and the legacy
-  /// single-alert format.
-  Future<void> markBackgroundAlertPreAlerted() async {
-    final p = await _p;
-    final queueRaw = p.getString(_alertQueueKey);
-    if (queueRaw != null) {
-      try {
-        final decoded = json.decode(queueRaw);
-        if (decoded is List && decoded.isNotEmpty && decoded.first is Map) {
-          final queue = decoded
-              .map((e) => e is Map ? Map<String, dynamic>.from(e) : e)
-              .toList();
-          final head = queue.first;
-          if (head is Map<String, dynamic>) {
-            head['preAlerted'] = true;
-            queue[0] = head;
-            await p.setString(_alertQueueKey, json.encode(queue));
-          }
-        }
-        return;
-      } catch (e, st) {
-        logError('LocalStore.markBackgroundAlertPreAlerted', e, st);
-        return;
-      }
-    }
-    final raw = p.getString(_alertKey);
-    if (raw == null) return;
-    try {
-      final decoded = json.decode(raw);
-      if (decoded is Map) {
-        final m = Map<String, dynamic>.from(decoded);
-        m['preAlerted'] = true;
-        await p.setString(_alertKey, json.encode(m));
-      }
-    } catch (e, st) {
-      logError('LocalStore.markBackgroundAlertPreAlerted legacy', e, st);
     }
   }
 

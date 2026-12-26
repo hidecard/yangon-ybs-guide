@@ -9,7 +9,8 @@ import 'package:flutter_overlay_window/flutter_overlay_window.dart'
 import 'package:geolocator/geolocator.dart';
 import 'package:vibration/vibration.dart';
 
-import '../util/app_log.dart' show logError, logInfo, notificationIdFor;
+import '../data/announcement_gate.dart';
+import '../util/app_log.dart' show logError, notificationIdFor;
 import 'local_store.dart';
 import 'voice_service.dart';
 
@@ -115,10 +116,12 @@ void onStart(ServiceInstance service) async {
     }
   }
 
+  /// Standalone arrival alert: the user's destination stop is near.
+  /// Spoken at most once per queued alert ([alertId] dedupe key).
   Future<void> fireAlert(
     String stopName,
     String detail, {
-    bool preAlert = false,
+    String alertId = '',
   }) async {
     final mode = await LocalStore.instance.arrivalAlertMode();
     // Respect the vibration master switch, like the foreground
@@ -134,28 +137,13 @@ void onStart(ServiceInstance service) async {
     } catch (e, st) {
       logError('BackgroundAlert.wakeScreen', e, st);
     }
-    // Vibrate first (works even with screen off / app closed). The
-    // pre-alert uses a single short buzz — it is a "get ready" nudge,
-    // not the arrival itself.
-    if (useVibration) {
-      if (preAlert) {
-        try {
-          if (await Vibration.hasVibrator()) {
-            Vibration.vibrate(duration: 250);
-          }
-        } catch (e, st) {
-          logError('BackgroundAlert.preAlertVibrate', e, st);
-        }
-      } else {
-        vibrateStrong();
-      }
-    }
-    final body = preAlert
-        ? '$stopName မှတ်တိုင် ၂ မှတ်တိုင်အလိုမှာ ရောက်နေပါပြီ — ပြင်ဆင်ထားပါ'
-        : '$stopName မှတ်တိုင်အနီးရောက်ပါပြီ${detail.isNotEmpty ? '\n$detail' : ''}';
+    if (useVibration) vibrateStrong();
+    final body =
+        destinationNearPhrase(stopName) +
+        (detail.isNotEmpty ? '\n$detail' : '');
     try {
       await plugin.show(
-        notificationIdFor('${preAlert ? 'prearrival' : 'arrival'}:$stopName'),
+        notificationIdFor('arrival:$stopName'),
         'YBS AI',
         body,
         NotificationDetails(
@@ -186,84 +174,14 @@ void onStart(ServiceInstance service) async {
     }
     if (useSound && await LocalStore.instance.voiceAnnouncementsEnabled()) {
       try {
-        final voice = await VoiceService.instance.speakWithResult(
-          preAlert
-              ? '$stopName မှတ်တိုင် ၂ မှတ်တိုင်အလိုမှာ ရောက်နေပါပြီ၊ ပြင်ဆင်ထားပါ'
-              : '$stopName မှတ်တိုင်အနီးရောက်ပါပြီ',
+        await VoiceService.instance.speakOncePhrases(
+          [destinationNearPhrase(stopName)],
+          dedupeKey: standaloneAlertAnnouncementKey(
+            alertId.isEmpty ? stopName : alertId,
+          ),
         );
-        if (!voice.ok) {
-          logInfo(
-            'BackgroundAlert.speak',
-            'not played: ${voice.outcome} via ${voice.route}',
-          );
-        }
       } catch (e, st) {
         logError('BackgroundAlert.speak', e, st);
-      }
-    }
-  }
-
-  /// Trip-mode announcement of the upcoming stop ("နောက် မှတ်တိုင် X ပါ").
-  /// Uses exactly the same settings gating (alert mode + vibration master
-  /// switch) and the same vibrating/silent channel choice as [fireAlert],
-  /// but with a single short buzz — it is a heads-up, not the arrival.
-  Future<void> announceTripNextStop(String stopName) async {
-    final mode = await LocalStore.instance.arrivalAlertMode();
-    final vibrationOn = await LocalStore.instance.vibrationEnabled();
-    final useSound = mode != LocalStore.alertModeVibration;
-    final useVibration = mode != LocalStore.alertModeSound && vibrationOn;
-    try {
-      await _wakeLockChannel.invokeMethod('wakeScreen');
-    } catch (e, st) {
-      logError('BackgroundAlert.tripWakeScreen', e, st);
-    }
-    if (useVibration) {
-      try {
-        if (await Vibration.hasVibrator()) {
-          Vibration.vibrate(duration: 250);
-        }
-      } catch (e, st) {
-        logError('BackgroundAlert.tripVibrate', e, st);
-      }
-    }
-    final body = 'နောက် မှတ်တိုင် $stopName ပါ';
-    try {
-      await plugin.show(
-        notificationIdFor('tripnext:$stopName'),
-        'YBS AI',
-        body,
-        NotificationDetails(
-          android: AndroidNotificationDetails(
-            LocalStore.arrivalChannelId(useVibration),
-            LocalStore.arrivalChannelName(useVibration),
-            channelDescription: 'Notifies when approaching a bus stop',
-            importance: Importance.max,
-            priority: Priority.max,
-            enableVibration: useVibration,
-            category: AndroidNotificationCategory.navigation,
-            visibility: NotificationVisibility.public,
-            playSound: useSound,
-          ),
-          iOS: DarwinNotificationDetails(
-            presentAlert: true,
-            presentSound: useSound,
-          ),
-        ),
-      );
-    } catch (e, st) {
-      logError('BackgroundAlert.tripShowNotification', e, st);
-    }
-    if (useSound && await LocalStore.instance.voiceAnnouncementsEnabled()) {
-      try {
-        final voice = await VoiceService.instance.speakWithResult(body);
-        if (!voice.ok) {
-          logInfo(
-            'BackgroundAlert.tripSpeak',
-            'not played: ${voice.outcome} via ${voice.route}',
-          );
-        }
-      } catch (e, st) {
-        logError('BackgroundAlert.tripSpeak', e, st);
       }
     }
   }
@@ -276,6 +194,66 @@ void onStart(ServiceInstance service) async {
         title: 'YBS AI သတိပေး အလုပ်လုပ်နေသည်',
         content: 'မှတ်တိုင်အနီးရောက်လျှင် အလိုအလျောက် သတိပေးပါမည်',
       );
+    }
+  }
+
+  /// Speaks one trip announcement (arrived+next, or destination near)
+  /// respecting alert mode + voice setting, deduped by [dedupeKey]
+  /// across isolates. Heads-up notification only for destination
+  /// events — intermediate stops just update the persistent
+  /// notification, so nothing pops or repeats every stop.
+  Future<void> announceTrip(
+    List<String> phrases, {
+    required String dedupeKey,
+    bool headsUp = false,
+  }) async {
+    final mode = await LocalStore.instance.arrivalAlertMode();
+    final vibrationOn = await LocalStore.instance.vibrationEnabled();
+    final useSound = mode != LocalStore.alertModeVibration;
+    final useVibration = mode != LocalStore.alertModeSound && vibrationOn;
+    if (headsUp) {
+      try {
+        await _wakeLockChannel.invokeMethod('wakeScreen');
+      } catch (e, st) {
+        logError('BackgroundAlert.tripWakeScreen', e, st);
+      }
+      if (useVibration) vibrateStrong();
+      try {
+        await plugin.show(
+          notificationIdFor('trip:$dedupeKey'),
+          'YBS AI',
+          phrases.join(' '),
+          NotificationDetails(
+            android: AndroidNotificationDetails(
+              LocalStore.arrivalChannelId(useVibration),
+              LocalStore.arrivalChannelName(useVibration),
+              channelDescription: 'Notifies when approaching a bus stop',
+              importance: Importance.max,
+              priority: Priority.max,
+              enableVibration: useVibration,
+              category: AndroidNotificationCategory.navigation,
+              visibility: NotificationVisibility.public,
+              playSound: useSound,
+            ),
+            iOS: DarwinNotificationDetails(
+              presentAlert: true,
+              presentSound: useSound,
+            ),
+          ),
+        );
+      } catch (e, st) {
+        logError('BackgroundAlert.tripShowNotification', e, st);
+      }
+    }
+    if (useSound && await LocalStore.instance.voiceAnnouncementsEnabled()) {
+      try {
+        await VoiceService.instance.speakOncePhrases(
+          phrases,
+          dedupeKey: dedupeKey,
+        );
+      } catch (e, st) {
+        logError('BackgroundAlert.tripSpeak', e, st);
+      }
     }
   }
 
@@ -294,9 +272,11 @@ void onStart(ServiceInstance service) async {
     var index = (trip['index'] as num?)?.toInt() ?? 0;
     if (index < 0) index = 0;
     if (index >= stops.length) index = stops.length - 1;
-    var announced = (trip['announced'] as num?)?.toInt() ?? -1;
+    final announced = (trip['announced'] as num?)?.toInt() ?? -1;
+    final tripId = trip['tripId']?.toString() ?? 'legacy';
     final thresholdKm =
         (await LocalStore.instance.arrivalAlertDistanceMeters()) / 1000.0;
+    final preKm = math.max(thresholdKm * 3, 0.6);
 
     var target = stops[index];
     var dKm = _haversineKm(
@@ -306,35 +286,33 @@ void onStart(ServiceInstance service) async {
       (target['lng'] as num).toDouble(),
     );
 
-    // Passing within the arrival threshold of the target stop marks it
-    // passed and moves on to the following stop.
-    if (dKm <= thresholdKm) {
-      if (index >= stops.length - 1 && index > 0) {
-        // ---- Final stop reached: normal arrival alert + completion ----
-        await fireAlert(
-          target['name']?.toString() ?? '',
-          'သင်ဆင်းရမည့်မှတ်တိုင် ရောက်ခါနီးပါပြီ',
+    // Exactly three announcements, each once (announcement_gate.dart):
+    // arrived X + next Y, destination near, arrived destination.
+    final decision = decideTripAnnouncement(
+      index: index,
+      stopCount: stops.length,
+      distanceKm: dKm,
+      thresholdKm: thresholdKm,
+      preKm: preKm,
+    );
+    switch (decision) {
+      case TripAnnouncement.arrivedDestination:
+        await announceTrip(
+          [arrivedPhrase(target['name']?.toString() ?? '')],
+          dedupeKey: arrivedAnnouncementKey(tripId, index),
+          headsUp: true,
         );
-        final mode = await LocalStore.instance.arrivalAlertMode();
-        if (mode != LocalStore.alertModeVibration &&
-            await LocalStore.instance.voiceAnnouncementsEnabled()) {
-          try {
-            // VoiceService serializes announcements, so this queues
-            // after the arrival alert's speech instead of needing a
-            // fixed delay (which also risked the service stopping
-            // before the line was spoken).
-            await VoiceService.instance.speak('ခရီးစဉ် ပြီးဆုံးပါပြီ');
-          } catch (e, st) {
-            logError('BackgroundAlert.tripCompleteSpeak', e, st);
-          }
-        }
         await LocalStore.instance.clearTripState();
         await _pushOverlayData(LocalStore.tripOverlayInactivePayload);
         service.invoke('tripProgress', LocalStore.tripOverlayInactivePayload);
         restoreAlertNotification();
         return;
-      }
-      if (index < stops.length - 1) {
+      case TripAnnouncement.arrived:
+        final next = stops[index + 1];
+        await announceTrip([
+          arrivedPhrase(target['name']?.toString() ?? ''),
+          nextStopPhrase(next['name']?.toString() ?? ''),
+        ], dedupeKey: arrivedAnnouncementKey(tripId, index));
         index += 1;
         target = stops[index];
         dKm = _haversineKm(
@@ -343,33 +321,21 @@ void onStart(ServiceInstance service) async {
           (target['lat'] as num).toDouble(),
           (target['lng'] as num).toDouble(),
         );
-        await LocalStore.instance.updateTripProgress(
-          index: index,
-          announced: announced,
-          distanceMeters: dKm * 1000,
+      case TripAnnouncement.destinationNear:
+        await announceTrip(
+          [destinationNearPhrase(target['name']?.toString() ?? '')],
+          dedupeKey: destinationNearAnnouncementKey(tripId),
+          headsUp: true,
         );
-      }
+      case TripAnnouncement.none:
+        break;
     }
 
-    // One-time announcement of the next stop when entering the wider
-    // pre-alert radius (same radius rule as the alert queue's pre-alert:
-    // 3× the arrival threshold, at least 600 m).
-    final preKm = math.max(thresholdKm * 3, 0.6);
-    if (announced < index && dKm <= preKm && dKm > thresholdKm) {
-      await announceTripNextStop(target['name']?.toString() ?? '');
-      announced = index;
-      await LocalStore.instance.updateTripProgress(
-        index: index,
-        announced: announced,
-        distanceMeters: dKm * 1000,
-      );
-    } else {
-      await LocalStore.instance.updateTripProgress(
-        index: index,
-        announced: announced,
-        distanceMeters: dKm * 1000,
-      );
-    }
+    await LocalStore.instance.updateTripProgress(
+      index: index,
+      announced: announced,
+      distanceMeters: dKm * 1000,
+    );
 
     // Persistent notification: live trip progress.
     if (service is AndroidServiceInstance) {
@@ -381,8 +347,6 @@ void onStart(ServiceInstance service) async {
             'နောက် မှတ်တိုင်: ${target['name']?.toString() ?? ''} • ကျန် $remaining မှတ်တိုင် • ~$meters m',
       );
     }
-    // Floating overlay + in-app trip bar: push the same progress
-    // (best-effort).
     final progressPayload = LocalStore.tripOverlayPayload(<String, dynamic>{
       ...trip,
       'index': index,
@@ -487,26 +451,11 @@ void onStart(ServiceInstance service) async {
     final thresholdKm =
         (await LocalStore.instance.arrivalAlertDistanceMeters()) / 1000.0;
 
-    // One-time "prepare" pre-alert: fires when the user first enters a
-    // wider radius — 3× the arrival threshold, at least 600 m — so they
-    // can get ready before the final arrival alert. The persisted
-    // preAlerted flag (per queue item) makes it fire exactly once per
-    // stop; it is skipped when the user is already inside the arrival
-    // threshold (the final alert below handles that case).
-    final preAlertKm = math.max(thresholdKm * 3, 0.6);
-    if (alert['preAlerted'] != true && d <= preAlertKm && d > thresholdKm) {
-      await fireAlert(
-        alert['stopName']?.toString() ?? '',
-        alert['detail']?.toString() ?? '',
-        preAlert: true,
-      );
-      await LocalStore.instance.markBackgroundAlertPreAlerted();
-    }
-
     if (d <= thresholdKm) {
       await fireAlert(
         alert['stopName']?.toString() ?? '',
         alert['detail']?.toString() ?? '',
+        alertId: alert['id']?.toString() ?? '',
       );
       // Move to the next queued stop so every stop can be announced while
       // the app is backgrounded, instead of stopping after the first alert.

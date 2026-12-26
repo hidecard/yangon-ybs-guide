@@ -10,7 +10,9 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../data/announcement_gate.dart';
 import '../util/app_log.dart' show logError, logInfo;
+import 'local_store.dart';
 
 /// Voice playback, in the order that actually works on real Myanmar
 /// phones (Redmi / MIUI included):
@@ -922,7 +924,13 @@ class VoiceService {
         chunk.length,
       );
       if (outcome == VoiceOutcome.played) {
-        unawaited(_writeCache(chunk, bytes));
+        // Await the cache write: playback is already finished, the
+        // write is a small local file, and returning before it lands
+        // races the next announcement (and app shutdown) against the
+        // rename -- the verified clip must actually be cached for
+        // offline reuse when speak completes. _writeCache swallows
+        // its own errors, so this cannot fail the announcement.
+        await _writeCache(chunk, bytes);
         return (outcome: outcome, route: 'online');
       }
       logInfo(
@@ -993,6 +1001,50 @@ class VoiceService {
     'မြန်မာဘာသာ အသံစမ်းသပ်မှု ဖြစ်ပါတယ်။ နောက်မှတ်တိုင် ရောက်ခါနီးပါပြီ။',
   );
 
+  /// Speaks [phrases] as ONE announcement, at most once ever for
+  /// [dedupeKey] — across the UI and background isolates. The key is
+  /// claimed in persisted storage before speaking, and a cross-isolate
+  /// speaking lock keeps two different announcements from overlapping;
+  /// if another isolate is still speaking after ~8 s this announcement
+  /// is stale and is skipped instead of piling up. Returns false when
+  /// skipped as a duplicate/stale.
+  Future<bool> speakOncePhrases(
+    List<String> phrases, {
+    required String dedupeKey,
+  }) async {
+    if (phrases.isEmpty) return false;
+    if (!await LocalStore.instance.claimAnnouncement(dedupeKey)) {
+      logInfo('VoiceService.speakOnce', 'duplicate skipped: $dedupeKey');
+      return false;
+    }
+    final owner = 'voice:${identityHashCode(this)}:$dedupeKey';
+    var locked = false;
+    for (var i = 0; i < 32 && !locked; i++) {
+      locked = await LocalStore.instance.tryAcquireSpeakingLock(owner);
+      if (!locked) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+      }
+    }
+    if (!locked) {
+      logInfo('VoiceService.speakOnce', 'stale skipped: $dedupeKey');
+      return false;
+    }
+    try {
+      for (final phrase in phrases) {
+        final result = await speakWithResult(phrase);
+        if (!result.ok) {
+          logInfo(
+            'VoiceService.speakOnce',
+            'not played: ${result.outcome} via ${result.route} for "$phrase"',
+          );
+        }
+      }
+      return true;
+    } finally {
+      await LocalStore.instance.releaseSpeakingLock(owner);
+    }
+  }
+
   Future<void> speak(String text) async {
     try {
       final result = await speakWithResult(text);
@@ -1009,19 +1061,17 @@ class VoiceService {
 
   // ---- Offline voice pack ----
 
-  /// Announcement phrases for one stop, exactly as the background
-  /// service speaks them (arrival, trip next-stop, two-stops-away
-  /// pre-alert) -- the screen-off cases where the offline pack
-  /// matters. The previous list contained phrases nothing ever spoke,
-  /// so a fully downloaded pack still missed the real announcements.
+  /// Announcement phrases for one stop, exactly as spoken: arrived,
+  /// next stop, destination near — the only three announcements
+  /// (see announcement_gate.dart). The offline pack caches exactly
+  /// these; no prepare/pre-alert phrase exists anymore.
   static List<String> announcementPhrasesForStop(String stopNameMm) => [
-    '$stopNameMm မှတ်တိုင်အနီးရောက်ပါပြီ',
-    'နောက် မှတ်တိုင် $stopNameMm ပါ',
-    '$stopNameMm မှတ်တိုင် ၂ မှတ်တိုင်အလိုမှာ ရောက်နေပါပြီ၊ ပြင်ဆင်ထားပါ',
+    arrivedPhrase(stopNameMm),
+    nextStopPhrase(stopNameMm),
+    destinationNearPhrase(stopNameMm),
   ];
 
   static const List<String> packExtraPhrases = [
-    'ခရီးစဉ် ပြီးဆုံးပါပြီ',
     'မြန်မာဘာသာ အသံစမ်းသပ်မှု ဖြစ်ပါတယ်။ နောက်မှတ်တိုင် ရောက်ခါနီးပါပြီ။',
   ];
 
