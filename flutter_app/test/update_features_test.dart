@@ -53,11 +53,14 @@ void main() {
       );
     });
 
-    test('announcement phrases match trip-mode phrasing', () {
+    test('announcement phrases match background-service phrasing', () {
+      // Exactly the three phrases background_alert_service speaks:
+      // arrival, trip next-stop, two-stops-away pre-alert. The pack
+      // must cache what is actually announced, nothing else.
       expect(VoiceService.announcementPhrasesForStop('လှည်းတန်း'), [
-        'လှည်းတန်း မှတ်တိုင် ရောက်ပါပြီ',
-        'လှည်းတန်း မှတ်တိုင် နီးပါပြီ',
         'လှည်းတန်း မှတ်တိုင်အနီးရောက်ပါပြီ',
+        'နောက် မှတ်တိုင် လှည်းတန်း ပါ',
+        'လှည်းတန်း မှတ်တိုင် ၂ မှတ်တိုင်အလိုမှာ ရောက်နေပါပြီ၊ ပြင်ဆင်ထားပါ',
       ]);
     });
   });
