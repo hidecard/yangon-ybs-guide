@@ -35,6 +35,17 @@ class _TripBarState extends State<TripBar> {
   int _seenCounter = -1;
   String _lastPushedKey = '';
 
+  /// Monotonic id so a slow [_refresh] cannot overwrite a newer one
+  /// (start-then-end quickly used to resurrect the bar).
+  int _refreshGeneration = 0;
+
+  /// Latched when a trip ends/completes: a background tick already in
+  /// flight can still emit one active progress event afterwards, which
+  /// must not resurrect the bar. Cleared only when a refresh (trip
+  /// counter bump on start) confirms a persisted active trip.
+  bool _endedLatch = false;
+  bool _ending = false;
+
   @override
   void initState() {
     super.initState();
@@ -44,7 +55,7 @@ class _TripBarState extends State<TripBar> {
         event,
       ) {
         if (!mounted || event == null) return;
-        _applyPayload(event);
+        _applyPayload(event, fromProgress: true);
       });
     } catch (e, st) {
       logError('TripBar.listen', e, st);
@@ -58,8 +69,9 @@ class _TripBarState extends State<TripBar> {
   }
 
   Future<void> _refresh() async {
+    final generation = ++_refreshGeneration;
     final trip = await LocalStore.instance.getTripState();
-    if (!mounted) return;
+    if (!mounted || generation != _refreshGeneration) return;
     _applyPayload(
       trip == null
           ? LocalStore.tripOverlayInactivePayload
@@ -67,9 +79,22 @@ class _TripBarState extends State<TripBar> {
     );
   }
 
-  void _applyPayload(Map<String, dynamic> payload) {
+  void _applyPayload(
+    Map<String, dynamic> payload, {
+    bool fromProgress = false,
+  }) {
     final active = payload['tripActive'] == true;
     if (!mounted) return;
+    if (active && fromProgress && _endedLatch) return;
+    if (!active) {
+      _endedLatch = true;
+      // Forget what was last pushed to the overlay: re-starting the same
+      // trip (same next stop/remaining/distance) must re-share, or the
+      // overlay stays on its "waiting" text.
+      _lastPushedKey = '';
+    } else if (!fromProgress) {
+      _endedLatch = false;
+    }
     setState(() => _payload = active ? payload : null);
     if (active) {
       // Re-share to the floating overlay when progress actually changes,
@@ -97,7 +122,7 @@ class _TripBarState extends State<TripBar> {
     final text = buildTripShareText(
       nextStop: payload['nextStop']?.toString() ?? '',
       destination: payload['destination']?.toString() ?? '',
-      remaining: payload['remaining'] as int? ?? 0,
+      remaining: (payload['remaining'] as num?)?.toInt() ?? 0,
       routeLabel: payload['routeLabel']?.toString() ?? '',
       distanceMeters: (payload['distanceMeters'] as num?)?.round(),
     );
@@ -115,8 +140,16 @@ class _TripBarState extends State<TripBar> {
   }
 
   Future<void> _endTrip() async {
-    await stopTripTracking();
+    if (_ending) return; // double-tap guard
+    setState(() => _ending = true);
+    try {
+      await stopTripTracking();
+    } finally {
+      if (mounted) setState(() => _ending = false);
+    }
     if (!mounted) return;
+    _endedLatch = true;
+    _lastPushedKey = '';
     setState(() => _payload = null);
     context.read<AppState>().bumpTripCounter();
   }
@@ -134,23 +167,43 @@ class _TripBarState extends State<TripBar> {
     if (payload == null) return const SizedBox.shrink();
     final s = state.strings;
     final distance = (payload['distanceMeters'] as num?)?.round();
-    return Material(
-      color: AppColors.primary,
-      child: SafeArea(
-        top: false,
-        bottom: false,
+    final distanceLabel = distance == null
+        ? ''
+        : distance < 1000
+        ? '~$distance m'
+        : '~${(distance / 1000).toStringAsFixed(1)} km';
+    final remaining = (payload['remaining'] as num?)?.toInt() ?? 0;
+    // Floating card matching the bottom-nav pill (12dp side margins,
+    // rounded, shadow) instead of a full-width slab flush against it.
+    // Two rows, actions inline: ~72dp tall instead of ~110dp, so it
+    // obscures far less page content.
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      decoration: BoxDecoration(
+        color: AppColors.primary,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.25),
+            blurRadius: 16,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+          child: Row(
             children: [
-              Row(
-                children: [
-                  const Icon(Icons.navigation, color: Colors.white, size: 20),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
+              const Icon(Icons.navigation, color: Colors.white, size: 20),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
                       '${s.nextStop}: ${payload['nextStop'] ?? ''}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -160,40 +213,39 @@ class _TripBarState extends State<TripBar> {
                         fontSize: 13,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '${s.stopsRemaining(payload['remaining'] as int? ?? 0)}'
-                '${distance == null ? '' : ' • ~$distance m'}',
-                style: const TextStyle(
-                  color: Colors.white70,
-                  fontSize: 12,
+                    const SizedBox(height: 2),
+                    Text(
+                      '${s.stopsRemaining(remaining)}'
+                      '${distanceLabel.isEmpty ? '' : ' • $distanceLabel'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => _shareTrip(payload),
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      backgroundColor: Colors.white24,
-                    ),
-                    icon: const Icon(Icons.share, size: 16),
-                    label: const Text('မိသားစုဆီ ပို့ရန်'),
-                  ),
-                  const SizedBox(width: 8),
-                  TextButton(
-                    onPressed: _endTrip,
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.white,
-                      backgroundColor: Colors.white24,
-                    ),
-                    child: Text(s.endTrip),
-                  ),
-                ],
+              IconButton(
+                tooltip: 'မိသားစုဆီ ပို့ရန်',
+                onPressed: () => _shareTrip(payload),
+                icon: const Icon(Icons.share, color: Colors.white, size: 18),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.white24,
+                  minimumSize: const Size(40, 40),
+                ),
+              ),
+              const SizedBox(width: 6),
+              TextButton(
+                onPressed: _ending ? null : _endTrip,
+                style: TextButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  backgroundColor: Colors.white24,
+                  minimumSize: const Size(0, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                ),
+                child: Text(s.endTrip),
               ),
             ],
           ),

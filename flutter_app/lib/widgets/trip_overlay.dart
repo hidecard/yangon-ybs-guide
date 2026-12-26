@@ -6,16 +6,26 @@ import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import '../config.dart';
 import '../util/app_log.dart' show logError;
 
+/// Overlay window height in dp. The card fills it (10dp margin all
+/// round): the old 118dp window around a ~84dp card left a full-width
+/// transparent strip that silently blocked touches to the app below.
+const double tripOverlayHeightDp = 104;
+
 /// Shows the floating trip overlay with the package's standard window
 /// configuration (draggable, pinned towards the top of the screen).
 /// Callers are responsible for the Settings toggle + permission check
 /// before calling this.
+
 Future<void> showTripOverlay() async {
+  // Already showing (trip restarted / page re-entered): keep the window
+  // and its dragged position; the caller re-shares fresh data. Calling
+  // showOverlay again reset it to the top.
+  if (await FlutterOverlayWindow.isActive()) return;
   await FlutterOverlayWindow.showOverlay(
     // The plugin's initial window treats `height` as raw PIXELS, so pass
-    // enough pixels for ~118dp on a high-density screen; a dp-sized value
-    // here clips the progress line. resizeOverlay below converts from dp
-    // and trims the window to the exact height.
+    // enough pixels for the dp height on a high-density screen; a
+    // dp-sized value here clips the progress line. resizeOverlay below
+    // converts from dp and trims the window to the exact height.
     height: 340,
     width: WindowSize.matchParent,
     alignment: OverlayAlignment.topCenter,
@@ -31,9 +41,12 @@ Future<void> showTripOverlay() async {
   unawaited(
     Future<void>.delayed(const Duration(milliseconds: 600), () async {
       try {
+        // The trip may have ended (or the user closed the overlay) during
+        // the delay — resizing a closed overlay can resurrect/error it.
+        if (!await FlutterOverlayWindow.isActive()) return;
         await FlutterOverlayWindow.resizeOverlay(
           WindowSize.matchParent,
-          118,
+          tripOverlayHeightDp.toInt(),
           true,
         );
       } catch (e, st) {
@@ -112,79 +125,88 @@ class _TripOverlayWidgetState extends State<TripOverlayWidget> {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: Colors.transparent,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(10, 10, 10, 0),
-        padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
-        decoration: BoxDecoration(
-          color: AppColors.primary.withValues(alpha: 0.95),
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x55000000),
-              blurRadius: 12,
-              offset: Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: const BoxDecoration(
-                color: Color(0xFF059669),
-                shape: BoxShape.circle,
+    // Fixed-height window: unclamped system font scaling clipped the
+    // progress line instead of growing the window.
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.3,
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          margin: const EdgeInsets.all(10),
+          padding: const EdgeInsets.fromLTRB(14, 12, 6, 12),
+          decoration: BoxDecoration(
+            color: AppColors.primary.withValues(alpha: 0.95),
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x55000000),
+                blurRadius: 12,
+                offset: Offset(0, 4),
               ),
-              child: const Icon(
-                Icons.directions_bus,
-                color: Colors.white,
-                size: 22,
+            ],
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: const BoxDecoration(
+                  color: Color(0xFF059669),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(
+                  Icons.directions_bus,
+                  color: Colors.white,
+                  size: 22,
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'နောက် မှတ်တိုင်',
-                    style: TextStyle(color: AppColors.slate400, fontSize: 11),
-                  ),
-                  Text(
-                    _hasData ? _nextStop : 'ခရီးစဉ် အချက်အလက် စောင့်နေသည်...',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'နောက် မှတ်တိုင်',
+                      style: TextStyle(color: AppColors.slate400, fontSize: 11),
                     ),
-                  ),
-                  if (_hasData)
                     Text(
-                      [
-                        'ကျန် $_remaining မှတ်တိုင်',
-                        if (_distanceLabel.isNotEmpty) _distanceLabel,
-                        if (_destination.isNotEmpty) '→ $_destination',
-                      ].join(' • '),
+                      _hasData ? _nextStop : 'ခရီးစဉ် အချက်အလက် စောင့်နေသည်...',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: AppColors.slate300,
-                        fontSize: 12,
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                ],
+                    if (_hasData)
+                      Text(
+                        [
+                          'ကျန် $_remaining မှတ်တိုင်',
+                          if (_distanceLabel.isNotEmpty) _distanceLabel,
+                          if (_destination.isNotEmpty) '→ $_destination',
+                        ].join(' • '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppColors.slate300,
+                          fontSize: 12,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-            IconButton(
-              tooltip: 'ပိတ်မည်',
-              onPressed: () => FlutterOverlayWindow.closeOverlay(),
-              icon: const Icon(Icons.close, color: AppColors.slate400, size: 20),
-            ),
-          ],
+              IconButton(
+                tooltip: 'ပိတ်မည်',
+                onPressed: () => FlutterOverlayWindow.closeOverlay(),
+                icon: const Icon(
+                  Icons.close,
+                  color: AppColors.slate400,
+                  size: 20,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
