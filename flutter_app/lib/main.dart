@@ -169,7 +169,7 @@ class _RootShellState extends State<RootShell> {
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.slate400,
+                  color: AppColors.slate600,
                 ),
               ),
             ),
@@ -318,6 +318,7 @@ class _NavItem extends StatelessWidget {
     return Semantics(
       button: true,
       selected: active,
+      onTap: onTap,
       label: label,
       hint: active ? activeHint : inactiveHint,
       // The visible label is already the Semantics label above; without
@@ -460,7 +461,7 @@ class _SplashScreen extends StatelessWidget {
                 SizedBox(width: 8),
                 Text(
                   'အချက်အလက်များ ရယူနေပါသည်...',
-                  style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                  style: TextStyle(color: AppColors.slate600, fontSize: 13),
                 ),
               ],
             ),

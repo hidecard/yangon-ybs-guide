@@ -38,7 +38,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.primary,
-          minimumSize: const Size.fromHeight(46),
+          minimumSize: const Size.fromHeight(48),
           side: const BorderSide(color: AppColors.border),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
@@ -52,7 +52,7 @@ class AppTheme {
           horizontal: 16,
           vertical: 14,
         ),
-        hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 14),
+        hintStyle: const TextStyle(color: AppColors.slate500, fontSize: 14),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
           borderSide: const BorderSide(color: AppColors.border),
@@ -67,6 +67,34 @@ class AppTheme {
         ),
       ),
       dividerColor: AppColors.borderLight,
+      // Every tappable control gets a >=48dp target, not just filled
+      // buttons (text/icon buttons default to 40dp visually).
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(0, 48),
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.padded,
+        ),
+      ),
+      chipTheme: base.chipTheme.copyWith(
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+        labelStyle: const TextStyle(fontSize: 13, color: AppColors.text),
+      ),
+      listTileTheme: const ListTileThemeData(
+        minTileHeight: 48,
+        subtitleTextStyle: TextStyle(
+          fontSize: 12,
+          color: AppColors.slate600,
+        ),
+      ),
+      snackBarTheme: const SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+      ),
     );
   }
 }
@@ -91,7 +119,8 @@ class UI {
   static const label = TextStyle(
     fontSize: 12,
     fontWeight: FontWeight.w600,
-    color: AppColors.textMuted,
+    // slate500, not textMuted/slate400 (#94A3B8 = 2.6:1 on white).
+    color: AppColors.slate600,
     letterSpacing: 0.2,
   );
 
@@ -118,10 +147,10 @@ class UI {
     fontSize: 13,
     color: AppColors.slate600,
   );
-  static const caption = TextStyle(fontSize: 12, color: AppColors.slate500);
+  static const caption = TextStyle(fontSize: 12, color: AppColors.slate600);
   static const micro = TextStyle(
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: FontWeight.w600,
-    color: AppColors.slate500,
+    color: AppColors.slate600,
   );
 }
