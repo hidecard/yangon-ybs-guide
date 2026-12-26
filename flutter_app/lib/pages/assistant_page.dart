@@ -890,7 +890,7 @@ class _AssistantPageState extends State<AssistantPage> {
                   itemCount: _messages.length + (_loading ? 1 : 0),
                   itemBuilder: (_, i) {
                     if (i >= _messages.length) {
-                      return const Semantics(
+                      return Semantics(
                         liveRegion: true,
                         label: 'ဖြေနေပါသည်',
                         child: Align(
