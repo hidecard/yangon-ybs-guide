@@ -51,7 +51,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                   strings.favoritesEmpty,
                   textAlign: TextAlign.center,
                   style: const TextStyle(
-                    color: AppColors.slate400,
+                    color: AppColors.slate500,
                     fontSize: 13,
                   ),
                 ),
@@ -63,7 +63,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
           const SizedBox(height: 2),
           Text(
             strings.savedTripsHint,
-            style: const TextStyle(fontSize: 12, color: AppColors.slate400),
+            style: const TextStyle(fontSize: 12, color: AppColors.slate500),
           ),
           const SizedBox(height: 8),
           ReorderableListView.builder(
@@ -171,7 +171,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 11,
-                          color: AppColors.slate400,
+                          color: AppColors.slate500,
                         ),
                       ),
                   ],
@@ -183,24 +183,29 @@ class _FavoritesPageState extends State<FavoritesPage> {
                 icon: const Icon(
                   Icons.edit_outlined,
                   size: 20,
-                  color: AppColors.slate400,
+                  color: AppColors.slate500,
                 ),
               ),
               IconButton(
+                tooltip: 'ခရီးစဉ် ဖျက်ရန်',
                 onPressed: () => state.deleteTrip(trip.id),
                 icon: const Icon(
                   Icons.delete_outline,
-                  color: AppColors.slate400,
+                  color: AppColors.slate500,
                 ),
               ),
               if (dragIndex != null)
                 ReorderableDragStartListener(
                   index: dragIndex,
-                  child: const Padding(
-                    padding: EdgeInsets.all(8),
-                    child: Icon(
-                      Icons.drag_handle,
-                      color: AppColors.slate300,
+                  child: const Tooltip(
+                    message: 'အစဉ် ပြောင်းရန် ဆွဲပါ',
+                    child: Padding(
+                      // 12+24+12 = 48dp drag target (was 40dp).
+                      padding: EdgeInsets.all(12),
+                      child: Icon(
+                        Icons.drag_handle,
+                        color: AppColors.slate500,
+                      ),
                     ),
                   ),
                 ),
@@ -253,9 +258,15 @@ class _FavoritesPageState extends State<FavoritesPage> {
       child: ListTile(
         onTap: () => Nav.openStop(context, stop),
         leading: const Icon(Icons.location_on_outlined, color: AppColors.brand),
-        title: Text(stop.nameMm, style: const TextStyle(fontSize: 14)),
+        title: Text(
+          stop.nameMm,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 14),
+        ),
         subtitle: Text(stop.townshipMm, style: const TextStyle(fontSize: 12)),
         trailing: IconButton(
+          tooltip: 'အကြိုက်ဆုံး မှတ်တိုင် ဖြုတ်ရန်',
           onPressed: () => state.toggleFavStop(stop.id),
           icon: const Icon(Icons.star, color: AppColors.amber),
         ),
@@ -278,9 +289,12 @@ class _FavoritesPageState extends State<FavoritesPage> {
         ),
         subtitle: Text(
           r.displayName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
         ),
         trailing: IconButton(
+          tooltip: 'အကြိုက်ဆုံး လိုင်း ဖြုတ်ရန်',
           onPressed: () => state.toggleFavRoute(r.id),
           icon: const Icon(Icons.star, color: AppColors.amber),
         ),

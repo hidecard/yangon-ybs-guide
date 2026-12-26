@@ -73,7 +73,7 @@ class _TransportModeChooserState extends State<TransportModeChooser> {
                       color: AppColors.primary,
                       borderRadius: BorderRadius.circular(28),
                     ),
-                    child: Image.asset('assets/icons/logo.png'),
+                    child: ExcludeSemantics(child: Image.asset('assets/icons/logo.png')),
                   ),
                   const SizedBox(height: 18),
                   const Text(
@@ -108,9 +108,13 @@ class _TransportModeChooserState extends State<TransportModeChooser> {
                   ),
                   if (_trainError != null) ...[
                     const SizedBox(height: 12),
-                    Text(
-                      _trainError!,
-                      style: const TextStyle(color: AppColors.rose),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _trainError!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Color(0xFFBE123C)),
+                      ),
                     ),
                   ],
                 ],
@@ -144,10 +148,10 @@ class _ModeCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(16),
       child: InkWell(
         onTap: loading ? null : onTap,
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.all(18),
           child: Row(
@@ -226,7 +230,9 @@ class _TrainShellState extends State<TrainShell> {
       appBar: AppBar(
         title: Row(
           children: [
-            Image.asset('assets/icons/logo.png', width: 30, height: 30),
+            ExcludeSemantics(
+              child: Image.asset('assets/icons/logo.png', width: 30, height: 30),
+            ),
             const SizedBox(width: 9),
             const Text(
               'YBS AI · Train',
@@ -267,8 +273,14 @@ class _TrainShellState extends State<TrainShell> {
               final item = _items[i];
               final active = _index == i;
               return Expanded(
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
+                child: Semantics(
+                  button: true,
+                  selected: active,
+                  label: item.$3,
+                  onTap: () => setState(() => _index = i),
+                  child: ExcludeSemantics(
+                    child: InkWell(
+                  borderRadius: BorderRadius.circular(28),
                   onTap: () => setState(() => _index = i),
                   child: Container(
                     constraints: const BoxConstraints(minHeight: 54),
@@ -282,29 +294,36 @@ class _TrainShellState extends State<TrainShell> {
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(28),
                     ),
-                    child: Column(
+                    child: MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.3,
+                      child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           active ? item.$2 : item.$1,
                           color: active
                               ? AppColors.emeraldDark
-                              : AppColors.slate400,
+                              : AppColors.slate500,
                         ),
                         const SizedBox(height: 4),
                         Text(
                           item.$3,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: active
                                 ? AppColors.emeraldDark
-                                : AppColors.slate400,
+                                : AppColors.slate500,
                             fontWeight: active
                                 ? FontWeight.w700
                                 : FontWeight.w500,
                           ),
                         ),
                       ],
+                      ),
+                    ),
+                  ),
                     ),
                   ),
                 ),
@@ -526,7 +545,8 @@ class _TrainRoutesPageState extends State<TrainRoutesPage> {
           ),
         ),
         SizedBox(
-          height: 46,
+          // 52 so the chip's padded 48dp tap target is not clipped.
+          height: 52,
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -581,7 +601,7 @@ class _FilterChip extends StatelessWidget {
   });
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: 8),
+    padding: const EdgeInsets.only(right: 8, top: 2, bottom: 2),
     child: ChoiceChip(
       label: Text(
         label,
@@ -630,7 +650,9 @@ class _TrainRouteCard extends StatelessWidget {
                   child: Text(
                     route.title,
                     style: TextStyle(
-                      color: route.color,
+                      color: route.color.computeLuminance() > 0.25
+                          ? AppColors.slate800
+                          : route.color,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -644,7 +666,7 @@ class _TrainRouteCard extends StatelessWidget {
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                 ),
-                const Icon(Icons.chevron_right, color: AppColors.slate400),
+                const Icon(Icons.chevron_right, color: AppColors.slate500),
               ],
             ),
             const SizedBox(height: 12),
@@ -1067,7 +1089,7 @@ class _CurrentJourneyCard extends StatelessWidget {
         ? schedule[activeIndex].title
         : 'ဘူတာအချက်အလက် မရရှိပါ';
     final active = status == 'လက်ရှိရောက်နေပါပြီ';
-    final color = active ? AppColors.rose : AppColors.brand;
+    final color = active ? const Color(0xFFBE123C) : AppColors.brandHover;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -1119,31 +1141,45 @@ class _InfoGrid extends StatelessWidget {
   final TrainRoute route;
   const _InfoGrid({required this.route});
   @override
-  Widget build(BuildContext context) => Wrap(
-    spacing: 8,
-    runSpacing: 8,
-    children: [
-      _InfoBox(
-        label: 'စမှတ်',
-        value: '${route.originStation}\n${route.originTime}',
-      ),
-      _InfoBox(
-        label: 'ဆုံးမှတ်',
-        value: '${route.destinationStation}\n${route.destinationTime}',
-      ),
-      _InfoBox(label: 'ဖြတ်သန်းဘူတာ', value: '${route.totalStations} ခု'),
-      _InfoBox(label: 'လမ်းကြောင်း', value: route.way),
-    ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      // Half the available width (was fixed 160dp, which wrapped to a
+      // single column with a gap on 320dp phones).
+      final boxWidth = (constraints.maxWidth - 8) / 2;
+      return Wrap(
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          _InfoBox(
+            width: boxWidth,
+            label: 'စမှတ်',
+            value: '${route.originStation}\n${route.originTime}',
+          ),
+          _InfoBox(
+            width: boxWidth,
+            label: 'ဆုံးမှတ်',
+            value: '${route.destinationStation}\n${route.destinationTime}',
+          ),
+          _InfoBox(
+            width: boxWidth,
+            label: 'ဖြတ်သန်းဘူတာ',
+            value: '${route.totalStations} ခု',
+          ),
+          _InfoBox(width: boxWidth, label: 'လမ်းကြောင်း', value: route.way),
+        ],
+      );
+    },
   );
 }
 
 class _InfoBox extends StatelessWidget {
   final String label;
   final String value;
-  const _InfoBox({required this.label, required this.value});
+  final double width;
+  const _InfoBox({required this.label, required this.value, required this.width});
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 160,
+    width: width,
     child: Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -1244,7 +1280,7 @@ class _ScheduleTile extends StatelessWidget {
                       item.title,
                       style: TextStyle(
                         fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                        color: active ? AppColors.rose : AppColors.text,
+                        color: active ? const Color(0xFFBE123C) : AppColors.text,
                       ),
                     ),
                   ),
@@ -1253,7 +1289,7 @@ class _ScheduleTile extends StatelessWidget {
                       padding: EdgeInsets.only(right: 8),
                       child: Pill(
                         'လက်ရှိ',
-                        bg: AppColors.rose,
+                        bg: Color(0xFFBE123C),
                         fg: Colors.white,
                         icon: Icons.my_location,
                       ),
@@ -1261,7 +1297,7 @@ class _ScheduleTile extends StatelessWidget {
                   Text(
                     item.time,
                     style: TextStyle(
-                      color: active ? AppColors.rose : AppColors.brand,
+                      color: active ? const Color(0xFFBE123C) : AppColors.brandHover,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -1341,8 +1377,7 @@ class TrainStationDetailPage extends StatelessWidget {
                             icon: const Icon(Icons.open_in_new, size: 16),
                             label: const Text('Maps'),
                             style: OutlinedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              minimumSize: const Size(0, 44),
+                              minimumSize: const Size(0, 48),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,
                                 vertical: 8,
@@ -1400,13 +1435,15 @@ class TrainStationDetailPage extends StatelessWidget {
                       margin: const EdgeInsets.only(bottom: 8),
                       decoration: UI.card(),
                       child: ListTile(
-                        dense: true,
+                        minTileHeight: 56,
                         leading: const Icon(
                           Icons.train,
                           color: AppColors.emeraldDark,
                         ),
                         title: Text(
                           item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
                         subtitle: Text(
@@ -1417,7 +1454,7 @@ class TrainStationDetailPage extends StatelessWidget {
                         trailing: Text(
                           item.time,
                           style: const TextStyle(
-                            color: AppColors.brand,
+                            color: AppColors.brandHover,
                             fontWeight: FontWeight.w700,
                           ),
                         ),

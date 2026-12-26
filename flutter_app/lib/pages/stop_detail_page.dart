@@ -49,16 +49,21 @@ class _StopDetailPageState extends State<StopDetailPage> {
           children: [
             Text(
               stop.nameMm,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
             ),
             Text(
               stop.townshipMm,
-              style: const TextStyle(fontSize: 12, color: AppColors.slate400),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: AppColors.slate600),
             ),
           ],
         ),
         actions: [
           IconButton(
+            tooltip: isFav ? 'အကြိုက်ဆုံး ဖြုတ်ရန်' : 'အကြိုက်ဆုံး ထည့်ရန်',
             onPressed: () => state.toggleFavStop(stop.id),
             icon: Icon(
               isFav ? Icons.star : Icons.star_border,
@@ -171,15 +176,24 @@ class _StopDetailPageState extends State<StopDetailPage> {
                 const SizedBox(height: 20),
                 Row(
                   children: [
-                    const Text(
-                      'ဖြတ်သန်းသွားသော ကားလိုင်းများ',
-                      style: UI.sectionTitle,
+                    const Expanded(
+                      child: Text(
+                        'ဖြတ်သန်းသွားသော ကားလိုင်းများ',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: UI.sectionTitle,
+                      ),
                     ),
-                    const Spacer(),
+                    const SizedBox(width: 8),
                     Pill('${passing.length} လိုင်း'),
                   ],
                 ),
                 const SizedBox(height: 12),
+                if (passing.isEmpty)
+                  const Text(
+                    'ဒီမှတ်တိုင်ကို ဖြတ်သန်းသော ကားလိုင်း မတွေ့ပါ။',
+                    style: TextStyle(fontSize: 13, color: AppColors.slate600),
+                  ),
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,

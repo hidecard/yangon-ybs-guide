@@ -102,7 +102,7 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.groups,
       AppColors.violet,
-      'အဖွဲ့အစည်း နှင့် စည်းကမ်းချက်များ',
+      'အဖွဲ့အစည်းနှင့် စည်းကမ်းချက်များ',
       'ဖန်တီးသူများနှင့် အသုံးပြုမှု စည်းကမ်းများ',
       const _TeamConditionsSection(),
     ),
@@ -115,15 +115,15 @@ class SettingsPage extends StatelessWidget {
     ),
     _Section(
       Icons.privacy_tip,
-      AppColors.emerald,
+      AppColors.emeraldDark,
       'ကိုယ်ရေးအချက်အလက် မူဝါဒ',
       'ဒေတာသိုလှောင်မှုနှင့် လုံခြုံရေး',
       const _PrivacySection(),
     ),
     _Section(
       Icons.auto_awesome,
-      const Color(0xFFF59E0B),
-      "What's New in V3.6.4",
+      AppColors.brandHover,
+      "What's New in V3.6.5",
       'ဗားရှင်းသစ် အချက်အလက်များ',
       const _WhatsNewSection(),
     ),
@@ -198,7 +198,9 @@ class _MenuRow extends StatelessWidget {
       button: true,
       label: '$title — $subtitle',
       hint: 'အသေးစိတ်ဖွင့်ရန် နှိပ်ပါ',
-      child: Material(
+      onTap: onTap,
+      child: ExcludeSemantics(
+        child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
@@ -243,10 +245,11 @@ class _MenuRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Icon(Icons.chevron_right, color: AppColors.slate400),
+                const Icon(Icons.chevron_right, color: AppColors.slate500),
               ],
             ),
           ),
+        ),
         ),
       ),
     );
@@ -266,14 +269,16 @@ class SettingsSectionPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+      ),
       body: ListView(padding: const EdgeInsets.all(16), children: [child]),
     );
   }
 }
 
 Widget _card({required Widget child, Color? color}) => Container(
-  padding: const EdgeInsets.all(20),
+  padding: const EdgeInsets.all(16),
   decoration: UI.card(color: color),
   child: child,
 );
@@ -325,7 +330,7 @@ Widget _step(int n, String title, String desc) => Padding(
         height: 24,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: AppColors.amber,
+          color: AppColors.brandHover,
           shape: BoxShape.circle,
         ),
         child: Text(
@@ -363,14 +368,16 @@ Widget _kv(String k, String v) => Padding(
   child: Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SizedBox(
-        width: 100,
+      Expanded(
+        flex: 2,
         child: Text(
           k,
-          style: const TextStyle(fontSize: 12, color: AppColors.slate400),
+          style: const TextStyle(fontSize: 12, color: AppColors.slate600),
         ),
       ),
+      const SizedBox(width: 12),
       Expanded(
+        flex: 3,
         child: Text(
           v,
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
@@ -385,26 +392,44 @@ Widget _link(String k, String url) => Padding(
   child: Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      SizedBox(
-        width: 100,
+      Expanded(
+        flex: 2,
         child: Text(
           k,
-          style: const TextStyle(fontSize: 12, color: AppColors.slate400),
+          style: const TextStyle(fontSize: 12, color: AppColors.slate600),
         ),
       ),
+      const SizedBox(width: 12),
       Expanded(
-        child: InkWell(
+        flex: 3,
+        child: Semantics(
+          link: true,
+          label: '$k: $url',
           onTap: () =>
               launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
-          child: Text(
-            url,
-            style: const TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w500,
-              color: AppColors.brand,
+          child: InkWell(
+            onTap: () => launchUrl(
+              Uri.parse(url),
+              mode: LaunchMode.externalApplication,
             ),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+            child: ConstrainedBox(
+              // Link text alone was a ~20dp target.
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  url,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.brandHover,
+                    decoration: TextDecoration.underline,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -556,18 +581,21 @@ class _DataSectionState extends State<_DataSection> {
                         'Local cache: $_cacheSize',
                         style: const TextStyle(
                           fontSize: 12,
-                          color: AppColors.slate400,
+                          color: AppColors.slate500,
                         ),
                       ),
                     ),
                   if (_syncError != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: Text(
-                        _syncError!,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.rose,
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          _syncError!,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Color(0xFFBE123C),
+                          ),
                         ),
                       ),
                     ),
@@ -577,7 +605,7 @@ class _DataSectionState extends State<_DataSection> {
                     child: FilledButton(
                       style: FilledButton.styleFrom(
                         backgroundColor: _syncStatus == 'done'
-                            ? AppColors.emerald
+                            ? AppColors.emeraldDark
                             : AppColors.primary,
                       ),
                       onPressed: _syncStatus == 'updating' ? null : _sync,
@@ -616,7 +644,7 @@ class _DataSectionState extends State<_DataSection> {
                     '${context.watch<AppState>().repo.usingOverrideData ? ' (download လုပ်ထားသော data)' : ' (app ထဲက data)'}',
                     style: const TextStyle(
                       fontSize: 12,
-                      color: AppColors.slate400,
+                      color: AppColors.slate500,
                     ),
                   ),
                   if (_updateCheck != null)
@@ -661,7 +689,7 @@ class _DataSectionState extends State<_DataSection> {
                       width: double.infinity,
                       child: FilledButton.icon(
                         style: FilledButton.styleFrom(
-                          backgroundColor: AppColors.emerald,
+                          backgroundColor: AppColors.emeraldDark,
                         ),
                         onPressed: _applying ? null : _applyUpdate,
                         icon: _applying
@@ -792,7 +820,7 @@ class _NotifSetupSection extends StatelessWidget {
                   }
                 },
                 icon: const Icon(Icons.settings, size: 18),
-                label: const Text('Setting ကို ဖွင့်မည်'),
+                label: const Text('Settings ကို ဖွင့်မည်'),
               ),
             ),
           ],
@@ -930,8 +958,8 @@ class _ArrivalAlertPreferencesSectionState
             DropdownButtonFormField<int>(
               initialValue: _distance,
               decoration: const InputDecoration(
+                labelText: 'ဘယ်လောက်အကွာအဝေးမှာ သတိပေးမလဲ',
                 prefixIcon: Icon(Icons.social_distance),
-                border: OutlineInputBorder(),
               ),
               items: const [100, 200, 300, 500]
                   .map(
@@ -952,8 +980,8 @@ class _ArrivalAlertPreferencesSectionState
             DropdownButtonFormField<String>(
               initialValue: _mode,
               decoration: const InputDecoration(
+                labelText: 'သတိပေးသံပုံစံ',
                 prefixIcon: Icon(Icons.notifications_active_outlined),
-                border: OutlineInputBorder(),
               ),
               items: [
                 for (final mode in [
@@ -1003,7 +1031,7 @@ class _ArrivalAlertPreferencesSectionState
                   style: TextStyle(fontWeight: FontWeight.w700),
                 ),
                 subtitle: const Text(
-                  'မှတ်တိုင်ရောက်ပြီ၊ နီးပြီ၊ ဆင်းရမည့်မှတ်တိုင် ရောက်ခါနီးပြီ စသည်တို့ကို မြန်မာအသံဖြင့် ကြေညာမည်',
+                  'ရောက်တဲ့ မှတ်တိုင်၊ နောက် မှတ်တိုင်၊ ဆင်းရမည့် မှတ်တိုင် ရောက်ခါနီးချိန်တို့ကို တစ်ခါစီ မြန်မာအသံဖြင့် ကြေညာမည်',
                   style: TextStyle(fontSize: 12),
                 ),
               ),
@@ -1016,6 +1044,7 @@ class _ArrivalAlertPreferencesSectionState
             const SizedBox(height: 8),
             Wrap(
               spacing: 8,
+              runSpacing: 8,
               children: [
                 for (final seconds in LocalStore.pollSecondsOptions)
                   ChoiceChip(
@@ -1117,7 +1146,7 @@ class _VibrationSectionState extends State<_VibrationSection> {
                 onChanged: _loading ? null : _setEnabled,
                 secondary: Icon(
                   _enabled ? Icons.vibration : Icons.mobile_off,
-                  color: _enabled ? AppColors.brand : AppColors.slate400,
+                  color: _enabled ? AppColors.brand : AppColors.slate500,
                 ),
                 title: const Text(
                   'Arrival Alert Vibration',
@@ -1187,6 +1216,7 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
   }
 
   String get _cacheLabel {
+    if (_cacheCount == 0) return 'Offline အသံ မဒေါင်းရသေးပါ';
     final mb = _cacheBytes / (1024 * 1024);
     final size = mb >= 1
         ? '${mb.toStringAsFixed(1)} MB'
@@ -1199,7 +1229,16 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
       _testing = true;
       _testResult = null;
     });
-    final result = await VoiceService.instance.testVoice();
+    VoiceTestResult result;
+    try {
+      result = await VoiceService.instance.testVoice();
+    } catch (_) {
+      result = const VoiceTestResult(
+        VoiceOutcome.playbackFailed,
+        'online',
+        false,
+      );
+    }
     if (!mounted) return;
     setState(() {
       _testing = false;
@@ -1211,7 +1250,19 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
 
   Future<void> _downloadPack() async {
     final state = context.read<AppState>();
-    final stopNames = state.stops.map((s) => s.nameMm).toSet();
+    final stopNames = state.stops
+        .map((s) => s.nameMm.trim())
+        .where((name) => name.isNotEmpty)
+        .toSet();
+    if (stopNames.isEmpty) {
+      // Data not loaded yet: downloading only the test phrase and
+      // then claiming the pack is ready would be a lie.
+      setState(
+        () => _packResult =
+            'မှတ်တိုင် အချက်အလက် မရသေးပါ — ခဏစောင့်ပြီး ထပ်စမ်းပါ။',
+      );
+      return;
+    }
     final phrases = <String>[
       // Exactly the three spoken forms per stop: arrived, next,
       // destination near. Nothing else is ever announced.
@@ -1225,25 +1276,40 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
       _packResult = null;
       _progress = VoicePackProgress(0, phrases.toSet().length, 0, 0);
     });
-    final result = await VoiceService.instance.downloadPack(
-      phrases,
-      onProgress: (p) {
-        if (mounted) setState(() => _progress = p);
-      },
-      cancelled: () => _cancelled,
-    );
+    VoicePackProgress result;
+    try {
+      result = await VoiceService.instance.downloadPack(
+        phrases,
+        onProgress: (p) {
+          if (mounted) setState(() => _progress = p);
+        },
+        cancelled: () => _cancelled,
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _downloading = false;
+        _packResult =
+            'ဒေါင်းရာမှာ အမှားဖြစ်ပါတယ် — ဒေါင်းပြီးသားတွေ သိမ်းထားပြီး '
+            'ထပ်နှိပ်ရင် ကျန်တာပဲ ဆက်ဒေါင်းပါမယ်။';
+      });
+      _refreshCache();
+      return;
+    }
     if (!mounted) return;
+    final saved = result.done - result.failed;
     setState(() {
       _downloading = false;
       _packResult = _cancelled
-          ? 'ရပ်လိုက်ပါပြီ — ဒေါင်းပြီး ${result.done}/${result.total} ခု '
+          ? 'ရပ်လိုက်ပါပြီ — ဒေါင်းပြီး $saved/${result.total} ခု '
                 'သိမ်းထားပြီး နောက်မှ ဆက်ဒေါင်းနိုင်ပါတယ်။'
           : result.failed == 0
           ? 'Offline အသံ pack အဆင်သင့် ဖြစ်ပါပြီ — '
-                'internet မရှိလည်း ကြေညာချက် အသံ ထွက်ပါမယ်။'
-          : 'ဒေါင်းပြီး ${result.done - result.failed}/${result.total} ခု။ '
-                '${result.failed} ခု မအောင်မြင်ပါ — internet စစ်ပြီး '
-                'ထပ်ဒေါင်းပါ။';
+                'Internet မရှိလည်း ကြေညာချက် အသံ ထွက်ပါမယ်။'
+          : 'ဒေါင်းပြီး $saved/${result.total} ခု။ '
+                '${result.failed} ခု မအောင်မြင်ပါ — Internet စစ်ပြီး '
+                'ထပ်ဒေါင်းပါ။ ဒေါင်းပြီးသားတွေ သိမ်းထားပြီး '
+                'ထပ်နှိပ်ရင် ကျန်တာပဲ ဆက်ဒေါင်းပါမယ်။';
     });
     _refreshCache();
   }
@@ -1263,8 +1329,9 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
         const SizedBox(height: 4),
         const Text(
           'အသံ တကယ် ထွက်/မထွက် စမ်းနိုင်ပါတယ်။ Offline အသံ pack ကို '
-          'ကြိုဒေါင်းထားရင် internet မရှိချိန်မှာပါ မှတ်တိုင် ကြေညာချက် '
-          'အသံ ထွက်ပါမယ်။',
+          'ကြိုဒေါင်းထားရင် Internet မရှိချိန်မှာပါ မှတ်တိုင် ကြေညာချက် '
+          'အသံ ထွက်ပါမယ်။ ကြေညာချက် ဖွင့်/ပိတ်ရန်မှာ Arrival Alert '
+          'စိတ်ကြိုက်ဆက်တင်တွင် ရှိပါတယ်။',
           style: TextStyle(fontSize: 12, color: AppColors.slate500),
         ),
         const SizedBox(height: 12),
@@ -1313,7 +1380,8 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
           const SizedBox(height: 6),
           Text(
             'ဒေါင်းနေပါတယ် ${progress.done}/${progress.total} '
-            '(${(progress.fraction * 100).toStringAsFixed(0)}%)',
+            '(${(progress.fraction * 100).toStringAsFixed(0)}%)'
+            '${progress.failed > 0 ? ' · မအောင်မြင် ${progress.failed} ခု' : ''}',
             style: const TextStyle(fontSize: 12, color: AppColors.slate500),
           ),
         ],
@@ -1338,8 +1406,10 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
             if (_downloading) ...[
               const SizedBox(width: 10),
               OutlinedButton(
-                onPressed: () => setState(() => _cancelled = true),
-                child: const Text('ရပ်ရန်'),
+                onPressed: _cancelled
+                    ? null
+                    : () => setState(() => _cancelled = true),
+                child: Text(_cancelled ? 'ရပ်နေပါတယ်...' : 'ရပ်ရန်'),
               ),
             ],
           ],
@@ -1399,9 +1469,14 @@ class _EmergencySection extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: ListTile(
-                  leading: const Icon(Icons.call, color: AppColors.rose),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  leading: const Icon(Icons.call, color: Color(0xFFBE123C)),
                   title: Text(
                     e.labelMm,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(e.number),
@@ -1535,7 +1610,7 @@ class _DailyTipSectionState extends State<_DailyTipSection>
                   _enabled
                       ? Icons.notifications_active
                       : Icons.notifications_off_outlined,
-                  color: _enabled ? AppColors.amber : AppColors.slate400,
+                  color: _enabled ? AppColors.amber : AppColors.slate500,
                 ),
                 title: const Text(
                   'နေ့စဉ် အကြံလေး notification',
@@ -1653,7 +1728,7 @@ class _TeamConditionsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SettingsSectionPage(
-      title: 'အဖွဲ့အစည်း နှင့် စည်းကမ်းချက်များ',
+      title: 'အဖွဲ့အစည်းနှင့် စည်းကမ်းချက်များ',
       child: Column(
         children: [
           _card(
@@ -1708,10 +1783,10 @@ class _TeamConditionsSection extends StatelessWidget {
                   '၄။ အချက်အလက်မှားယွင်းပါက အကြံပြုချက်ပေးပို့ရန် တိုက်တွန်းအပ်ပါသည်။',
                 ),
                 _condition(
-                  '၅။ App မှ ရရှိနိုင်သော အချက်အလက်များကို ကိုယ်တိုက်မှတ်ထားပြီး အခြားဝန်ဆောင်မှုများနှင့် မျှဝေပါ။',
+                  '၅။ App မှ ရရှိနိုင်သော အချက်အလက်များကို ကိုယ်တိုင်မှတ်ထားပြီး အခြားဝန်ဆောင်မှုများနှင့် မျှဝေပါ။',
                 ),
                 _condition(
-                  '၆။ သတိပေးချက် မှတ်တိုင်နှင့် အခြေအနေကို အသုံးပြုသူများအနေနဲ့ မိမိတာဝန်ခံချက် ဖြင့် အသုံးပြုပါ။',
+                  '၆။ သတိပေးချက် မှတ်တိုင်နှင့် အခြေအနေကို အသုံးပြုသူများအနေနဲ့ မိမိတာဝန်ခံချက်ဖြင့် အသုံးပြုပါ။',
                 ),
               ],
             ),
@@ -1728,7 +1803,7 @@ class _TeamConditionsSection extends StatelessWidget {
       children: [
         const Padding(
           padding: EdgeInsets.only(top: 6),
-          child: Icon(Icons.circle, size: 6, color: AppColors.slate400),
+          child: Icon(Icons.circle, size: 6, color: AppColors.slate500),
         ),
         const SizedBox(width: 10),
         Expanded(
@@ -1899,11 +1974,16 @@ class _WhatsNewSection extends StatelessWidget {
           children: [
             _cardHeader(
               Icons.auto_awesome,
-              const Color(0xFFF59E0B),
-              "What's New in V3.6.4",
+              AppColors.brandHover,
+              "What's New in V3.6.5",
               'ဗားရှင်းသစ် အချက်အလက်များ',
             ),
             const SizedBox(height: 16),
+            _feature(
+              'v3.6.5 ပိုကောင်းအောင် ပြင်ဆင်ချက်',
+              'Feature အသစ် မဟုတ်ပါ — ရှိပြီးသားတွေကို ပိုမြန်၊ ပိုရှင်း၊ '
+                  'အသံ ပိုစိတ်ချရအောင် ပြင်ထားပါတယ်။',
+            ),
             _feature(
               'v3.6.4 အသံ ကြေညာချက်',
               'အသံ ထပ်နေ/ထပ်ပြောနေတာ ပြင်ထားပါတယ်။ အခုဆို ရောက်တဲ့ '
@@ -1917,7 +1997,7 @@ class _WhatsNewSection extends StatelessWidget {
             ),
             _feature(
               'Offline အသံ pack',
-              'မှတ်တိုင် ကြေညာချက် အသံတွေ ကြိုဒေါင်းထားရင် internet '
+              'မှတ်တိုင် ကြေညာချက် အသံတွေ ကြိုဒေါင်းထားရင် Internet '
                   'မရှိလည်း အသံ ထွက်ပါမယ်။',
             ),
             _feature(
@@ -2065,7 +2145,13 @@ class _AppIconSectionState extends State<_AppIconSection> {
               children: [
                 for (final choice in AppIconChoice.values) ...[
                   Expanded(
-                    child: InkWell(
+                    child: Semantics(
+                      button: true,
+                      selected: _current == choice,
+                      label: choice.labelMm,
+                      onTap: _busy ? null : () => _pick(choice),
+                      child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
                       onTap: _busy ? null : () => _pick(choice),
                       child: Container(
                         padding: const EdgeInsets.symmetric(vertical: 14),
@@ -2089,19 +2175,29 @@ class _AppIconSectionState extends State<_AppIconSection> {
                             const SizedBox(height: 6),
                             Text(
                               choice.labelMm,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            if (_current == choice)
-                              const Icon(
-                                Icons.check_circle,
-                                size: 16,
-                                color: AppColors.emeraldDark,
-                              ),
+                            // Reserve the check row so selecting an icon
+                            // does not make the row jump in height.
+                            SizedBox(
+                              height: 16,
+                              child: _current == choice
+                                  ? const Icon(
+                                      Icons.check_circle,
+                                      size: 16,
+                                      color: AppColors.emeraldDark,
+                                    )
+                                  : null,
+                            ),
                           ],
                         ),
+                      ),
                       ),
                     ),
                   ),
@@ -2252,7 +2348,8 @@ class _RatingSection extends StatelessWidget {
               'သင့်အားပေးမှုက app ကို ဆက်ဖွံ့ဖြိုးဖို့ ကူညီပါတယ်',
             ),
             const SizedBox(height: 16),
-            const Row(
+            const ExcludeSemantics(
+              child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(Icons.star, color: AppColors.amber, size: 36),
@@ -2261,12 +2358,16 @@ class _RatingSection extends StatelessWidget {
                 Icon(Icons.star, color: AppColors.amber, size: 36),
                 Icon(Icons.star, color: AppColors.amber, size: 36),
               ],
+              ),
             ),
             const SizedBox(height: 16),
             SizedBox(
               width: double.infinity,
               child: FilledButton.icon(
-                style: FilledButton.styleFrom(backgroundColor: AppColors.amber),
+                // brandHover: white text on amber is 3.2:1.
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppColors.brandHover,
+                ),
                 onPressed: () => launchUrl(
                   Uri.parse(
                     'https://play.google.com/store/apps/details?id=net.arkaryan.ybs_ai',
@@ -2383,8 +2484,9 @@ class _DonationSection extends StatelessWidget {
                 Text(
                   label,
                   style: const TextStyle(
-                    color: AppColors.slate400,
-                    fontSize: 11,
+                    // Dark donation card: slate300, not slate500.
+                    color: AppColors.slate300,
+                    fontSize: 12,
                   ),
                 ),
                 Text(
@@ -2399,7 +2501,7 @@ class _DonationSection extends StatelessWidget {
                 Text(
                   accountName,
                   style: const TextStyle(
-                    color: AppColors.slate400,
+                    color: AppColors.slate300,
                     fontSize: 12,
                   ),
                 ),
@@ -2407,13 +2509,14 @@ class _DonationSection extends StatelessWidget {
             ),
           ),
           IconButton(
+            tooltip: '$label နံပါတ် ကူးယူရန်',
             onPressed: () {
               Clipboard.setData(ClipboardData(text: number));
               ScaffoldMessenger.of(
                 context,
               ).showSnackBar(const SnackBar(content: Text('ကူးယူပြီးပါပြီ')));
             },
-            icon: const Icon(Icons.copy, color: AppColors.slate400, size: 18),
+            icon: const Icon(Icons.copy, color: AppColors.slate300, size: 18),
           ),
         ],
       ),
@@ -2440,7 +2543,7 @@ Future<void> _checkForUpdate(BuildContext context) async {
     if (response.statusCode != 200) {
       messenger.showSnackBar(
         const SnackBar(
-          content: Text('Version စစ်မရပါ — internet စစ်ပြီး ထပ်ကြိုးစားပါ။'),
+          content: Text('Version စစ်မရပါ — Internet စစ်ပြီး ထပ်ကြိုးစားပါ။'),
         ),
       );
       return;
@@ -2491,7 +2594,7 @@ Future<void> _checkForUpdate(BuildContext context) async {
   } catch (_) {
     messenger.showSnackBar(
       const SnackBar(
-        content: Text('Version စစ်မရပါ — internet စစ်ပြီး ထပ်ကြိုးစားပါ။'),
+        content: Text('Version စစ်မရပါ — Internet စစ်ပြီး ထပ်ကြိုးစားပါ။'),
       ),
     );
   }

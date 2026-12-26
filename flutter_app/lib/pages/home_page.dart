@@ -147,9 +147,25 @@ class _HomePageState extends State<HomePage> {
               child: Icon(icon, color: Colors.white, size: 22),
             ),
             const SizedBox(height: 10),
-            Text(
-              label,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+            // Fixed-aspect grid cell: clamp scaling and ellipsize so a
+            // large system font cannot overflow/clip the card.
+            Flexible(
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.3,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),
@@ -355,7 +371,9 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
                 child: InkWell(
                   onTap: _locating ? null : _locate,
                   borderRadius: BorderRadius.circular(12),
-                  child: Row(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Row(
                     children: [
                       Container(
                         padding: const EdgeInsets.all(9),
@@ -395,6 +413,7 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
                         ),
                       ),
                     ],
+                    ),
                   ),
                 ),
               ),
@@ -403,7 +422,8 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
                 onPressed: _locating ? null : _locate,
                 style: FilledButton.styleFrom(
                   backgroundColor: _pos == null
-                      ? AppColors.rose
+                      // rose-700: white text on rose is only 3.7:1.
+                      ? const Color(0xFFBE123C)
                       : AppColors.slate100,
                   foregroundColor: _pos == null
                       ? Colors.white
@@ -412,8 +432,7 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
                     horizontal: 12,
                     vertical: 6,
                   ),
-                  minimumSize: const Size(0, 44),
-                  visualDensity: VisualDensity.compact,
+                  minimumSize: const Size(0, 48),
                 ),
                 icon: _locating
                     ? const SizedBox(
@@ -448,9 +467,15 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
               ),
             ),
           if (_error != null)
-            Text(
-              _error!,
-              style: const TextStyle(fontSize: 12, color: AppColors.rose),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                _error!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFFBE123C),
+                ),
+              ),
             ),
           ...nearest.map((e) => _stopRow(context, state, e)),
         ],
@@ -504,7 +529,7 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
                                 'ကားလိုင်း မတွေ့ပါ',
                                 style: TextStyle(
                                   fontSize: 11,
-                                  color: AppColors.slate400,
+                                  color: AppColors.slate500,
                                 ),
                               ),
                             ]
@@ -524,7 +549,7 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
               Pill(
                 '${entry.distanceLabel} · လမ်းလျှောက် ${entry.walkMinutes} မိနစ်',
                 bg: AppColors.rose.withValues(alpha: 0.12),
-                fg: AppColors.rose,
+                fg: const Color(0xFFBE123C),
               ),
             ],
           ),
@@ -573,7 +598,10 @@ class _RecentSearchesState extends State<_RecentSearches> {
               },
               icon: const Icon(Icons.delete_outline, size: 14),
               label: Text(widget.state.strings.clearHistory),
-              style: TextButton.styleFrom(foregroundColor: AppColors.slate400),
+              style: TextButton.styleFrom(
+                foregroundColor: AppColors.slate600,
+                minimumSize: const Size(0, 48),
+              ),
             ),
           ],
         ),
@@ -618,7 +646,7 @@ class _RecentSearchesState extends State<_RecentSearches> {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               fontSize: 12,
-                              color: AppColors.slate400,
+                              color: AppColors.slate500,
                             ),
                           ),
                       ],
@@ -626,17 +654,20 @@ class _RecentSearchesState extends State<_RecentSearches> {
                   ),
                   Text(
                     timeAgo(item.timestamp),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontSize: 11,
-                      color: AppColors.slate400,
+                      color: AppColors.slate500,
                     ),
                   ),
                   IconButton(
+                    tooltip: 'မှတ်တမ်း ဖျက်ရန်',
                     onPressed: () async {
                       await LocalStore.instance.removeTripHistory(item.id);
                       _load();
                     },
-                    icon: const Icon(Icons.close, size: 14),
+                    icon: const Icon(Icons.close, size: 18, color: AppColors.slate500),
                   ),
                 ],
               ),

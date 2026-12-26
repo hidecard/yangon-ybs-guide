@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
+import '../data/route_finder.dart' show filterRoutesForQuery;
 import '../models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
@@ -16,50 +19,60 @@ class RoutesPage extends StatefulWidget {
 
 class _RoutesPageState extends State<RoutesPage> {
   String _search = '';
+  // Owned controller: the clear button previously only reset _search,
+  // leaving the typed text visible in the (uncontrolled) field.
+  final _searchController = TextEditingController();
+  Timer? _searchDebounce;
+
+  @override
+  void dispose() {
+    _searchDebounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    // Debounce: filter+sort+list rebuild per keystroke janked typing
+    // on low-end phones. Empty<->non-empty rebuilds immediately so
+    // the clear icon and empty state stay responsive.
+    final wasEmpty = _search.isEmpty;
+    _search = value;
+    _searchDebounce?.cancel();
+    if (wasEmpty != value.isEmpty) {
+      setState(() {});
+    } else {
+      _searchDebounce = Timer(const Duration(milliseconds: 200), () {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  void _clearSearch() {
+    _searchDebounce?.cancel();
+    _searchController.clear();
+    setState(() => _search = '');
+  }
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
-    final term = _search.toLowerCase().trim();
-
-    final stopInfo = <String, BusStop>{};
-    for (final s in state.stops) {
-      stopInfo.putIfAbsent(s.nameMm, () => s);
-    }
-
-    var filtered = state.routes.where((r) {
-      if (term.isEmpty) return true;
-      final start = r.stops.isNotEmpty ? r.stops.first : '';
-      final end = r.stops.isNotEmpty ? r.stops.last : '';
-      final startInfo = stopInfo[start];
-      final endInfo = stopInfo[end];
-      bool has(String? v) => (v ?? '').toLowerCase().contains(term);
-      return has(r.id) ||
-          has(r.operator) ||
-          has(start) ||
-          has(end) ||
-          has(startInfo?.townshipMm) ||
-          has(endInfo?.townshipMm) ||
-          has(startInfo?.nameEn) ||
-          has(endInfo?.nameEn);
-    }).toList();
-
-    filtered.sort((a, b) {
-      final af = state.isFavRoute(a.id);
-      final bf = state.isFavRoute(b.id);
-      if (af && !bf) return -1;
-      if (!af && bf) return 1;
-      final an = int.tryParse(a.id.replaceAll(RegExp(r'\D'), '')) ?? 999;
-      final bn = int.tryParse(b.id.replaceAll(RegExp(r'\D'), '')) ?? 999;
-      return an.compareTo(bn);
-    });
+    // Cached haystacks/sort keys in the data layer (see
+    // filterRoutesForQuery) instead of rebuilding a stop map and
+    // re-lowercasing every field on every build.
+    final filtered = filterRoutesForQuery(
+      state.routes,
+      state.stops,
+      _search,
+      state.favRoutes,
+    );
 
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: TextField(
-            onChanged: (v) => setState(() => _search = v),
+            controller: _searchController,
+            onChanged: _onSearchChanged,
             decoration: InputDecoration(
               hintText: 'ကားလိုင်းနံပါတ် သို့မဟုတ် မြို့နယ်ဖြင့်ရှာရန်...',
               prefixIcon: const Icon(Icons.search),
@@ -67,7 +80,7 @@ class _RoutesPageState extends State<RoutesPage> {
                   ? null
                   : IconButton(
                       tooltip: 'ဖျက်မည်',
-                      onPressed: () => setState(() => _search = ''),
+                      onPressed: _clearSearch,
                       icon: const Icon(Icons.clear),
                     ),
             ),
@@ -86,15 +99,16 @@ class _RoutesPageState extends State<RoutesPage> {
                   actionLabel: _search.trim().isEmpty
                       ? null
                       : 'ရှာဖွေမှု ဖျက်မည်',
-                  onAction: _search.trim().isEmpty
-                      ? null
-                      : () => setState(() => _search = ''),
+                  onAction: _search.trim().isEmpty ? null : _clearSearch,
                 )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                   itemCount: filtered.length,
-                  itemBuilder: (_, i) =>
-                      _routeCard(context, state, filtered[i]),
+                  // RepaintBoundary per card: scrolling repaints only
+                  // the cards entering the viewport, not the list.
+                  itemBuilder: (_, i) => RepaintBoundary(
+                    child: _routeCard(context, state, filtered[i]),
+                  ),
                 ),
         ),
       ],
@@ -144,10 +158,14 @@ class _RoutesPageState extends State<RoutesPage> {
                     ),
                   ),
                   IconButton(
+                    tooltip: isFav
+                        ? 'အကြိုက်ဆုံး ဖြုတ်ရန်'
+                        : 'အကြိုက်ဆုံး ထည့်ရန်',
                     onPressed: () => state.toggleFavRoute(r.id),
                     icon: Icon(
                       isFav ? Icons.star : Icons.star_border,
-                      color: isFav ? AppColors.amber : AppColors.slate300,
+                      // slate300 star was near-invisible (1.5:1).
+                      color: isFav ? AppColors.amber : AppColors.slate500,
                     ),
                   ),
                 ],
@@ -165,7 +183,7 @@ class _RoutesPageState extends State<RoutesPage> {
                     '${r.stops.length} မှတ်တိုင်',
                     style: const TextStyle(
                       fontSize: 11,
-                      color: AppColors.slate400,
+                      color: AppColors.slate500,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -174,14 +192,15 @@ class _RoutesPageState extends State<RoutesPage> {
                     'အသေးစိတ်ကြည့်မည်',
                     style: TextStyle(
                       fontSize: 12,
-                      color: AppColors.brand,
+                      // brandHover: brand amber is 3.2:1 as small text.
+                      color: AppColors.brandHover,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   const Icon(
                     Icons.chevron_right,
                     size: 16,
-                    color: AppColors.brand,
+                    color: AppColors.brandHover,
                   ),
                 ],
               ),

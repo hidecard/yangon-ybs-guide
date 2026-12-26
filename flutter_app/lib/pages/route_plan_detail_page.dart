@@ -324,7 +324,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
       return Container(
         margin: const EdgeInsets.only(bottom: 12),
         child: FilledButton.icon(
-          style: FilledButton.styleFrom(backgroundColor: AppColors.emerald),
+          style: FilledButton.styleFrom(backgroundColor: AppColors.emeraldDark),
           onPressed: _startTrip,
           icon: const Icon(Icons.play_circle_fill),
           label: Text(strings.startTrip),
@@ -705,7 +705,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
             ),
             Text(
               strings.transfersLabel(steps.length - 1),
-              style: const TextStyle(fontSize: 11, color: AppColors.slate400),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: AppColors.slate600),
             ),
           ],
         ),
@@ -717,6 +719,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
           ),
           if (widget.canSave)
             IconButton(
+              tooltip: _tripSaved ? 'သိမ်းပြီးပါပြီ' : 'ခရီးစဉ် သိမ်းရန်',
               onPressed: () async {
                 await context.read<AppState>().saveTrip(steps);
                 if (!mounted) return;
@@ -745,9 +748,21 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                 Positioned(
                   top: 12,
                   left: 12,
-                  child: GestureDetector(
+                  child: Semantics(
+                    button: true,
+                    toggled: _arrivalEnabled,
                     onTap: _toggleArrival,
-                    child: Pill(
+                    label: _arrivalEnabled
+                        ? 'သတိပေးချက် ဖွင့်ထား၊ ပိတ်ရန် နှိပ်ပါ'
+                        : 'ရောက်ခါနီး သတိပေးချက် ဖွင့်ရန်',
+                    child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _toggleArrival,
+                    child: SizedBox(
+                      height: 48,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Pill(
                       _arrivalEnabled
                           ? 'သတိပေးချက် ဖွင့်ထား'
                           : _livePos != null
@@ -756,12 +771,16 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                       icon: _arrivalEnabled
                           ? Icons.notifications_active
                           : Icons.notifications_none,
-                      bg: _arrivalEnabled ? AppColors.amber : Colors.white,
+                      // brandHover: white text on amber is 3.2:1.
+                      bg: _arrivalEnabled ? AppColors.brandHover : Colors.white,
                       fg: _arrivalEnabled
                           ? Colors.white
                           : _livePos != null
                           ? AppColors.emeraldDark
-                          : AppColors.slate500,
+                          : AppColors.slate600,
+                        ),
+                      ),
+                    ),
                     ),
                   ),
                 ),
@@ -1006,7 +1025,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: nearDestination ? AppColors.brandHover : AppColors.brand,
+                color: AppColors.brandHover,
               ),
             ),
             const SizedBox(height: 3),
@@ -1330,7 +1349,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                         _stopSubtitle(fromStop),
                         style: const TextStyle(
                           fontSize: 12,
-                          color: AppColors.slate400,
+                          color: AppColors.slate500,
                         ),
                       ),
                   ],
@@ -1377,7 +1396,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                         _stopSubtitle(toStop),
                         style: const TextStyle(
                           fontSize: 12,
-                          color: AppColors.slate400,
+                          color: AppColors.slate500,
                         ),
                       ),
                   ],
@@ -1475,9 +1494,13 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
             children: [
               const Icon(Icons.alt_route, size: 18, color: AppColors.brand),
               const SizedBox(width: 8),
-              Text(
-                'ရောက်မည့်မှတ်တိုင်များ (${between.length})',
-                style: UI.label,
+              Expanded(
+                child: Text(
+                  'ရောက်မည့်မှတ်တိုင်များ (${between.length})',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: UI.label,
+                ),
               ),
             ],
           ),
@@ -1584,7 +1607,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: active ? AppColors.rose : AppColors.slate500,
+                          color: active ? const Color(0xFFBE123C) : AppColors.slate600,
                         ),
                       ),
                     ),
@@ -1599,21 +1622,21 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                           fontWeight: highlight
                               ? FontWeight.w800
                               : FontWeight.w600,
-                          color: active ? AppColors.rose : AppColors.text,
+                          color: active ? const Color(0xFFBE123C) : AppColors.text,
                         ),
                       ),
                     ),
                     if (active)
                       const Pill(
                         'နီးပြီ',
-                        bg: AppColors.rose,
+                        bg: Color(0xFFBE123C),
                         fg: Colors.white,
                         icon: Icons.near_me,
                       )
                     else if (arrived)
                       const Pill(
                         'ရောက်ပြီ',
-                        bg: AppColors.emerald,
+                        bg: AppColors.emeraldDark,
                         fg: Colors.white,
                         icon: Icons.check,
                       ),

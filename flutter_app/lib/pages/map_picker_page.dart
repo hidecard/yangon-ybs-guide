@@ -111,7 +111,12 @@ class _MapPickerPageState extends State<MapPickerPage> {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(widget.title, style: const TextStyle(fontSize: 16)),
+            title: Text(
+              widget.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 16),
+            ),
           ),
           body: Column(
             children: [
@@ -143,7 +148,9 @@ class _MapPickerPageState extends State<MapPickerPage> {
                     Positioned(
                       right: 12,
                       bottom: 12,
-                      child: FloatingActionButton.small(
+                      // Full-size FAB: .small is a 40dp target.
+                      child: FloatingActionButton(
+                        tooltip: 'လက်ရှိနေရာသို့ သွားရန်',
                         onPressed: _locating ? null : _locate,
                         backgroundColor: Colors.white,
                         foregroundColor: AppColors.brand,
@@ -235,7 +242,7 @@ class _MapPickerPageState extends State<MapPickerPage> {
                             ? const Center(
                                 child: Text(
                                   'ဤနေရာအနီးတွင် မှတ်တိုင်မရှိပါ',
-                                  style: TextStyle(color: AppColors.slate400),
+                                  style: TextStyle(color: AppColors.slate600),
                                 ),
                               )
                             : ListView.builder(
@@ -248,8 +255,9 @@ class _MapPickerPageState extends State<MapPickerPage> {
                                   final d = _nearby[i].$2;
                                   return Card(
                                     elevation: 0,
+                                    margin: const EdgeInsets.only(bottom: 8),
                                     shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(16),
                                       side: const BorderSide(
                                         color: AppColors.borderLight,
                                       ),
@@ -261,17 +269,22 @@ class _MapPickerPageState extends State<MapPickerPage> {
                                       ),
                                       title: Text(
                                         s.nameMm,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(fontSize: 14),
                                       ),
                                       subtitle: Text(
                                         s.townshipMm,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(fontSize: 12),
                                       ),
                                       trailing: Text(
                                         '${(d * 1000).toStringAsFixed(0)}m',
                                         style: const TextStyle(
-                                          fontSize: 11,
-                                          color: AppColors.brand,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: AppColors.brandHover,
                                         ),
                                       ),
                                       onTap: () => Navigator.pop(context, s),

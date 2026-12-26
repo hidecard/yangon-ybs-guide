@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
@@ -39,6 +41,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
   BusStop? _startStop;
   BusStop? _endStop;
   List<SearchResult> _results = [];
+  Timer? _typingDebounce;
   bool _searching = false;
   bool _hasSearched = false;
   bool _locating = false;
@@ -234,6 +237,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
           ),
         );
       }
+
       for (final route in direct) {
         addDirect(route, isReturn: false);
       }
@@ -315,8 +319,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
             reversedRoutesForSearch(searchRoutes),
             searchStops,
           );
-          final forwardKeys =
-              bfsResults.map((r) => planKey(r.steps)).toSet();
+          final forwardKeys = bfsResults.map((r) => planKey(r.steps)).toSet();
           for (final result in reverse) {
             final plan = mirrorReversePlan(result.steps);
             if (!forwardKeys.add(planKey(plan))) continue;
@@ -456,6 +459,39 @@ class _FindRoutePageState extends State<FindRoutePage> {
     });
   }
 
+  /// Typing in a stop field: update the value synchronously (search
+  /// and swap read it), but debounce the setState — rebuilding the
+  /// whole page (result cards included) on every keystroke janked
+  /// typing. The rebuild only drives the search-button enable state
+  /// and line-number chips, so it can lag a beat; an empty<->non-empty
+  /// transition still rebuilds immediately.
+  void _onStopTextChanged(bool isStart, String text) {
+    final wasEmpty = (isStart ? _start : _end).isEmpty;
+    if (isStart) {
+      _start = text;
+      _startOpt = null;
+      _startStop = null;
+    } else {
+      _end = text;
+      _endOpt = null;
+      _endStop = null;
+    }
+    _typingDebounce?.cancel();
+    if (wasEmpty != text.isEmpty) {
+      setState(() {});
+    } else {
+      _typingDebounce = Timer(const Duration(milliseconds: 250), () {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _typingDebounce?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
@@ -489,13 +525,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                 options: options,
                 indicator: AppColors.emerald,
                 onChanged: (o) => _setStop(true, o),
-                onTextChanged: (text) {
-                  setState(() {
-                    _start = text;
-                    _startOpt = null;
-                    _startStop = null;
-                  });
-                },
+                onTextChanged: (text) => _onStopTextChanged(true, text),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -512,6 +542,10 @@ class _FindRoutePageState extends State<FindRoutePage> {
                         'Near Me',
                         style: TextStyle(fontSize: 12),
                       ),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        minimumSize: const Size(0, 48),
+                      ),
                     ),
                     TextButton.icon(
                       onPressed: () => _openPicker(true),
@@ -520,11 +554,16 @@ class _FindRoutePageState extends State<FindRoutePage> {
                         s.pickOnMap,
                         style: const TextStyle(fontSize: 12),
                       ),
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        minimumSize: const Size(0, 48),
+                      ),
                     ),
                   ],
                 ),
               ),
               IconButton(
+                tooltip: 'စမှတ်နှင့် ဆုံးမှတ် လဲရန်',
                 onPressed: () => setState(() {
                   final t = _start;
                   _start = _end;
@@ -544,19 +583,17 @@ class _FindRoutePageState extends State<FindRoutePage> {
                 options: options,
                 indicator: AppColors.rose,
                 onChanged: (o) => _setStop(false, o),
-                onTextChanged: (text) {
-                  setState(() {
-                    _end = text;
-                    _endOpt = null;
-                    _endStop = null;
-                  });
-                },
+                onTextChanged: (text) => _onStopTextChanged(false, text),
                 trailing: TextButton.icon(
                   onPressed: () => _openPicker(false),
                   icon: const Icon(Icons.map_outlined, size: 14),
                   label: Text(
                     s.pickOnMap,
                     style: const TextStyle(fontSize: 12),
+                  ),
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    minimumSize: const Size(0, 48),
                   ),
                 ),
               ),
@@ -581,9 +618,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                           ),
                         )
                       : const Icon(Icons.search),
-                  label: Text(
-                    _searching ? s.searching : s.searchRoute,
-                  ),
+                  label: Text(_searching ? s.searching : s.searchRoute),
                 ),
               ),
               Material(
@@ -591,8 +626,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                 child: SwitchListTile.adaptive(
                   contentPadding: EdgeInsets.zero,
                   value: _includeReturn,
-                  onChanged: (value) =>
-                      setState(() => _includeReturn = value),
+                  onChanged: (value) => setState(() => _includeReturn = value),
                   secondary: const Icon(
                     Icons.swap_horiz,
                     color: AppColors.brand,
@@ -640,10 +674,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                   ),
                   title: const Text(
                     'ရထားပါ ထည့်ရှာမယ်',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                   ),
                   subtitle: const Text(
                     'ရန်ကုန်မြို့တွင်း ရထားလိုင်း ၂၃ ခု ပါဝင်မည်',
@@ -701,9 +732,10 @@ class _FindRoutePageState extends State<FindRoutePage> {
                 const SizedBox(height: 4),
                 Text(
                   s.noRouteFoundHint,
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 13,
-                    color: AppColors.slate400,
+                    color: AppColors.slate500,
                   ),
                 ),
               ],
@@ -717,6 +749,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
+          tooltip: 'နောက်သို့',
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(),
         ),
@@ -771,7 +804,12 @@ class _FindRoutePageState extends State<FindRoutePage> {
           ),
           const SizedBox(height: 10),
           SizedBox(
-            height: 188,
+            // Fixed 188 clipped pills at large system fonts.
+            height:
+                188 *
+                (MediaQuery.textScalerOf(context).scale(14) / 14)
+                    .clamp(1.0, 1.4)
+                    .toDouble(),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: compared.length,
@@ -864,9 +902,9 @@ class _FindRoutePageState extends State<FindRoutePage> {
   Widget _resultCard(
     BuildContext context,
     SearchResult res,
-    Map<String, BusStop> stopByName,
-    {bool isRecommended = false}
-  ) {
+    Map<String, BusStop> stopByName, {
+    bool isRecommended = false,
+  }) {
     final s = context.read<AppState>().strings;
     final first = res.steps.first;
     final last = res.steps.last;
@@ -885,29 +923,27 @@ class _FindRoutePageState extends State<FindRoutePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-              Row(
-                children: [
-                  if (isRecommended) ...[
-                    const Pill(
-                      'အကောင်းဆုံးရွေးချယ်မှု',
-                      bg: AppColors.brandLight,
-                      fg: AppColors.brandHover,
-                      icon: Icons.star,
-                    ),
-                    const SizedBox(width: 8),
-                  ],
-                  Pill(
-                    res.steps.first.isReturn ? 'အပြန်လမ်း' : 'အသွားလမ်း',
-                    bg: res.steps.first.isReturn
-                        ? AppColors.amberLight
-                        : AppColors.brandLight,
-                    fg: res.steps.first.isReturn
-                        ? AppColors.brandHover
-                        : AppColors.brand,
-                    icon: Icons.swap_horiz,
+            Row(
+              children: [
+                if (isRecommended) ...[
+                  const Pill(
+                    'အကောင်းဆုံးရွေးချယ်မှု',
+                    bg: AppColors.brandLight,
+                    fg: AppColors.brandHover,
+                    icon: Icons.star,
                   ),
                   const SizedBox(width: 8),
-                  Expanded(
+                ],
+                Pill(
+                  res.steps.first.isReturn ? 'အပြန်လမ်း' : 'အသွားလမ်း',
+                  bg: res.steps.first.isReturn
+                      ? AppColors.amberLight
+                      : AppColors.brandLight,
+                  fg: AppColors.brandHover,
+                  icon: Icons.swap_horiz,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
@@ -950,7 +986,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                       ? AppColors.emeraldDark
                       : res.transferCount == 1
                       ? AppColors.brandHover
-                      : AppColors.rose,
+                      : const Color(0xFFBE123C),
                 ),
               ],
             ),
@@ -972,7 +1008,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                   s.estimatedDistance(res.totalDistance.toStringAsFixed(1)),
                   style: const TextStyle(
                     fontSize: 11,
-                    color: AppColors.slate400,
+                    color: AppColors.slate500,
                   ),
                 ),
               ),
@@ -1036,77 +1072,83 @@ class _FindRoutePageState extends State<FindRoutePage> {
                     ),
                   ),
                 Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      margin: const EdgeInsets.only(top: 6),
-                      width: 8,
-                      height: 8,
-                      decoration: BoxDecoration(
-                        color: step.route.color,
-                        shape: BoxShape.circle,
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        margin: const EdgeInsets.only(top: 6),
+                        width: 8,
+                        height: 8,
+                        decoration: BoxDecoration(
+                          color: step.route.color,
+                          shape: BoxShape.circle,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              if (step.isTrain)
-                                Pill(
-                                  'ရထား',
-                                  bg: step.route.color.withValues(alpha: 0.15),
-                                  fg: step.route.color,
-                                  icon: Icons.train_rounded,
-                                )
-                              else
-                                Pill(s.rideLabel),
-                              const SizedBox(width: 6),
-                              Text(
-                                step.isTrain
-                                    ? 'ရထား ${trainRouteTitle(step.route)}'
-                                    : 'YBS ${step.route.id}',
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              if (step.route.qrPayment == '✅ Supported') ...[
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                if (step.isTrain)
+                                  Pill(
+                                    'ရထား',
+                                    bg: step.route.color.withValues(
+                                      alpha: 0.15,
+                                    ),
+                                    fg:
+                                        step.route.color.computeLuminance() >
+                                            0.25
+                                        ? AppColors.slate800
+                                        : step.route.color,
+                                    icon: Icons.train_rounded,
+                                  )
+                                else
+                                  Pill(s.rideLabel),
                                 const SizedBox(width: 6),
-                                const Pill(
-                                  'QR',
-                                  bg: AppColors.amberLight,
-                                  fg: AppColors.brandHover,
-                                  icon: Icons.credit_card,
+                                Text(
+                                  step.isTrain
+                                      ? 'ရထား ${trainRouteTitle(step.route)}'
+                                      : 'YBS ${step.route.id}',
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                                 ),
+                                if (step.route.qrPayment == '✅ Supported') ...[
+                                  const SizedBox(width: 6),
+                                  const Pill(
+                                    'QR',
+                                    bg: AppColors.amberLight,
+                                    fg: AppColors.brandHover,
+                                    icon: Icons.credit_card,
+                                  ),
+                                ],
                               ],
-                            ],
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '$fromLabel မှ $toLabel အထိ',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.slate500,
                             ),
-                          ),
-                          if (legDistanceKm(step) > 0)
+                            const SizedBox(height: 4),
                             Text(
-                              '${legDistanceKm(step).toStringAsFixed(2)} km',
+                              '$fromLabel မှ $toLabel အထိ',
                               style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.slate400,
+                                fontSize: 12,
+                                color: AppColors.slate500,
                               ),
                             ),
-                        ],
+                            if (legDistanceKm(step) > 0)
+                              Text(
+                                '${legDistanceKm(step).toStringAsFixed(2)} km',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.slate500,
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
                 ),
               ];
             }),
@@ -1165,13 +1207,20 @@ class _StopFieldState extends State<_StopField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
+        // Wrap (not Row+Spacer): label + Near Me/Map buttons overflowed
+        // narrow phones and large fonts; buttons drop to the next line.
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
           children: [
-            Text(
-              widget.label.toUpperCase(),
-              style: UI.label.copyWith(letterSpacing: 0.5),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Text(
+                widget.label.toUpperCase(),
+                style: UI.label.copyWith(letterSpacing: 0.5),
+              ),
             ),
-            const Spacer(),
             if (widget.trailing != null) widget.trailing!,
           ],
         ),
@@ -1237,21 +1286,26 @@ class _StopFieldState extends State<_StopField> {
                     maxHeight: 240,
                     maxWidth: 400,
                   ),
-                  child: ListView(
+                  // Builder (lazy) instead of a children list: up to 50
+                  // tiles were all built on every keystroke even
+                  // though ~5 fit the dropdown height.
+                  child: ListView.builder(
                     padding: EdgeInsets.zero,
                     shrinkWrap: true,
-                    children: opts
-                        .map(
-                          (o) => ListTile(
-                            dense: true,
-                            title: Text(
-                              o.display,
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                            onTap: () => onSelected(o),
-                          ),
-                        )
-                        .toList(),
+                    itemCount: opts.length,
+                    itemBuilder: (context, i) {
+                      final o = opts.elementAt(i);
+                      return ListTile(
+                        minTileHeight: 48,
+                        title: Text(
+                          o.display,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                        onTap: () => onSelected(o),
+                      );
+                    },
                   ),
                 ),
               ),

@@ -256,9 +256,11 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                       if ((route.operator ?? '').isNotEmpty)
                         Text(
                           route.operator!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.slate400,
+                            fontSize: 12,
+                            color: AppColors.slate600,
                           ),
                         ),
                     ],
@@ -289,6 +291,9 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                       child: Column(
                         children: [
                           _fab(
+                            label: _tracking
+                                ? 'လက်ရှိနေရာသို့ သွားရန်'
+                                : 'တည်နေရာ ပြရန်',
                             icon: _tracking
                                 ? Icons.navigation
                                 : Icons.my_location,
@@ -302,12 +307,15 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                           if (_tracking) ...[
                             const SizedBox(height: 8),
                             _fab(
+                              label: _arrivalEnabled
+                                  ? 'ရောက်ခါနီး သတိပေးချက် ပိတ်ရန်'
+                                  : 'ရောက်ခါနီး သတိပေးချက် ဖွင့်ရန်',
                               icon: _arrivalEnabled
                                   ? Icons.notifications_active
                                   : Icons.notifications_none,
                               color: _arrivalEnabled
-                                  ? AppColors.amber
-                                  : AppColors.slate400,
+                                  ? AppColors.brandHover
+                                  : AppColors.slate600,
                               onTap: () {
                                 setState(
                                   () => _arrivalEnabled = !_arrivalEnabled,
@@ -495,6 +503,7 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
   }
 
   Widget _fab({
+    required String label,
     required IconData icon,
     required Color color,
     required VoidCallback onTap,
@@ -507,12 +516,21 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
           color: Colors.white.withValues(alpha: 0.95),
           shape: const CircleBorder(),
           elevation: 2,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Icon(icon, color: color, size: 20),
+          child: Tooltip(
+            message: label,
+            child: Semantics(
+              button: true,
+              label: label,
+              onTap: onTap,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: onTap,
+                child: Padding(
+                  // 14+20+14 = 48dp target (was 40dp).
+                  padding: const EdgeInsets.all(14),
+                  child: Icon(icon, color: color, size: 20),
+                ),
+              ),
             ),
           ),
         ),
@@ -543,7 +561,9 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
   }
 
   Widget _arrivalBanner() {
-    return Container(
+    return Semantics(
+      liveRegion: true,
+      child: Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -570,10 +590,12 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
             ),
           ),
           IconButton(
+            tooltip: 'ပိတ်မည်',
             onPressed: () => setState(() => _arrivalMessage = null),
-            icon: const Icon(Icons.close, size: 16),
+            icon: const Icon(Icons.close, size: 18),
           ),
         ],
+      ),
       ),
     );
   }
@@ -598,13 +620,15 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
         child: ListTile(
           onTap: () => Nav.openStop(context, s),
           leading: CircleAvatar(
+            // Darker shades: white numbers on emerald/green/red-500
+            // were below 4.5:1.
             backgroundColor: isActive
-                ? AppColors.emerald
+                ? AppColors.emeraldDark
                 : isFirst
-                ? Colors.green
+                ? Colors.green.shade800
                 : isLast
-                ? Colors.red
-                : Colors.blueGrey,
+                ? Colors.red.shade700
+                : Colors.blueGrey.shade700,
             child: Text(
               '${idx + 1}',
               style: const TextStyle(color: Colors.white, fontSize: 12),
@@ -612,6 +636,8 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
           ),
           title: Text(
             s.nameMm,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           subtitle: Column(
@@ -619,6 +645,8 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
             children: [
               Text(
                 '${s.roadMm}လမ်း၊ ${s.townshipMm}မြို့နယ်',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 12),
               ),
               if (isFirst)
@@ -653,7 +681,7 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                   ),
                   child: const Text(
                     'ဆင်းရမည့်မှတ်တိုင်',
-                    style: TextStyle(fontSize: 11, color: AppColors.rose),
+                    style: TextStyle(fontSize: 11, color: Color(0xFFBE123C)),
                   ),
                 ),
             ],

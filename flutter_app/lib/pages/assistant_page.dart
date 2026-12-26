@@ -67,6 +67,20 @@ class _AssistantPageState extends State<AssistantPage> {
     AppState state,
   ) => _combinedCache.load(state.routes, state.stops);
 
+  // Memoised stop-name list for the parser/resolver caches in
+  // route_finder (identity-keyed): rebuilding it per message defeated
+  // those caches and re-sorted ~17k names on every question.
+  List<BusStop>? _stopNamesSource;
+  List<String>? _stopNamesCache;
+
+  List<String> _stopNames(List<BusStop> stops) {
+    if (!identical(_stopNamesSource, stops) || _stopNamesCache == null) {
+      _stopNamesSource = stops;
+      _stopNamesCache = stops.map((s) => s.nameMm).toList(growable: false);
+    }
+    return _stopNamesCache!;
+  }
+
   /// Detects the user's travel preference from wording:
   /// "အမြန်"/"fast" → fastest plan, "တိုက်ရိုက်"/"မပြောင်း"/"direct" →
   /// direct (0-transfer) plan, "ဈေးသက်သာ"/"cheap" → fewest boardings.
@@ -151,12 +165,20 @@ class _AssistantPageState extends State<AssistantPage> {
     }
   }
 
+  List<BusRoute>? _suggestionsRoutesSource;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     // Route data may finish loading after this page first builds
     // (lazy tabs); refresh chips so dynamic route prompts appear.
-    if (_suggestions.length <= _starterChips.length) {
+    // Guard on routes identity: didChangeDependencies also fires for
+    // MediaQuery changes (keyboard open/close), and re-running
+    // _loadSuggestions + setState on each was pure rebuild churn.
+    final routes = context.read<AppState>().routes;
+    if (!identical(_suggestionsRoutesSource, routes) &&
+        _suggestions.length <= _starterChips.length) {
+      _suggestionsRoutesSource = routes;
       _loadSuggestions();
     }
   }
@@ -179,7 +201,9 @@ class _AssistantPageState extends State<AssistantPage> {
     });
     _scrollDown();
 
-    await Future.delayed(const Duration(milliseconds: 450));
+    // No artificial typing delay: the loading indicator covers the
+    // real parse/search time; a fixed 450 ms pause only made every
+    // answer feel slower.
     ChatMessage reply;
     try {
       reply = await _answer(text, state);
@@ -221,7 +245,7 @@ class _AssistantPageState extends State<AssistantPage> {
     // Combined (bus + Yangon train) stop names, so station names such
     // as ရန်ကုန်ဘူတာကြီး resolve in the user's message too.
     final combined = await _combinedLists(state);
-    final allStopNames = combined.stops.map((s) => s.nameMm).toList();
+    final allStopNames = _stopNames(combined.stops);
 
     // Handle "from my location" style queries.
     String? nearMeStart;
@@ -232,7 +256,9 @@ class _AssistantPageState extends State<AssistantPage> {
       nearMeStart = await _nearestStopName(state);
       if (nearMeStart != null) {
         query = text.replaceAll(
-          RegExp(r'ကျွန်တော်.*?နေ|ကိုယ်.*?နေ|မိမိနေ|လက်ရှိနေ|အနီးဆုံးမှတ်တိုင်|အနီးဆုံး'),
+          RegExp(
+            r'ကျွန်တော်.*?နေ|ကိုယ်.*?နေ|မိမိနေ|လက်ရှိနေ|အနီးဆုံးမှတ်တိုင်|အနီးဆုံး',
+          ),
           nearMeStart,
         );
       }
@@ -369,6 +395,18 @@ class _AssistantPageState extends State<AssistantPage> {
       );
     }
 
+    if (start == end) {
+      // Same origin and destination: say so instead of searching for
+      // a loop ride that leaves and comes back.
+      return ChatMessage(
+        role: 'assistant',
+        content: withNotes(
+          '$start ကနေ $end ကို ဆိုတာ မှတ်တိုင်တစ်ခုတည်းပါ။ '
+          'ကားစီးစရာ မလိုပါဘူး — အနီးအနားမှာပဲ ရှိပါတယ်။',
+        ),
+      );
+    }
+
     return _resolveEndpoints(state, start!, end!, notes: notes);
   }
 
@@ -394,7 +432,9 @@ class _AssistantPageState extends State<AssistantPage> {
     if (stop.townshipMm.isNotEmpty && stop.townshipMm != stop.roadMm) {
       parts.add(stop.townshipMm);
     }
-    return parts.isEmpty ? stop.nameMm : '${stop.nameMm} (${parts.join(' · ')})';
+    return parts.isEmpty
+        ? stop.nameMm
+        : '${stop.nameMm} (${parts.join(' · ')})';
   }
 
   /// Disambiguation gate, then route computation. When an endpoint name
@@ -459,10 +499,9 @@ class _AssistantPageState extends State<AssistantPage> {
           (r) => SearchResult(
             steps: [PathStep(route: r, fromStop: start, toStop: end)],
             transferCount: 0,
-            totalDistance: calculatePathDistance(
-              [PathStep(route: r, fromStop: start, toStop: end)],
-              state.stops,
-            ),
+            totalDistance: calculatePathDistance([
+              PathStep(route: r, fromStop: start, toStop: end),
+            ], state.stops),
           ),
         )
         .toList();
@@ -489,12 +528,7 @@ class _AssistantPageState extends State<AssistantPage> {
         // background isolate so the chat UI never freezes mid-search).
         // The planner runs over the combined bus + train lists, so a
         // bus→train or train→bus plan can be found.
-        : await performBFSAsync(
-            start,
-            end,
-            combined.routes,
-            combined.stops,
-          );
+        : await performBFSAsync(start, end, combined.routes, combined.stops);
 
     if (found.isNotEmpty) {
       // Same ranking as Find Route: recommended = best score, never the
@@ -588,9 +622,7 @@ class _AssistantPageState extends State<AssistantPage> {
     SearchResult chosen;
     String intentNote;
     if (intent == 'direct') {
-      final directs = alternatives
-          .where((r) => r.transferCount == 0)
-          .toList();
+      final directs = alternatives.where((r) => r.transferCount == 0).toList();
       if (directs.isNotEmpty) {
         chosen = (directs..sort(comparePlansByScore)).first;
         intentNote = 'တိုက်ရိုက် လမ်းကြောင်းကို ရွေးထားပါတယ်။';
@@ -607,12 +639,12 @@ class _AssistantPageState extends State<AssistantPage> {
         if (byBoardings != 0) return byBoardings < 0 ? a : b;
         return estimateTravelMinutes(a) <= estimateTravelMinutes(b) ? a : b;
       });
-      intentNote = 'ဈေးအသက်သာဆုံး (ကားပြောင်းစီးရတာ အနည်းဆုံး) လမ်းကြောင်းကို ရွေးထားပါတယ်။';
+      intentNote =
+          'ဈေးအသက်သာဆုံး (ကားပြောင်းစီးရတာ အနည်းဆုံး) လမ်းကြောင်းကို ရွေးထားပါတယ်။';
     } else {
       // 'fast' (and any future intent): lowest estimated travel time.
       chosen = alternatives.reduce(
-        (a, b) =>
-            estimateTravelMinutes(a) <= estimateTravelMinutes(b) ? a : b,
+        (a, b) => estimateTravelMinutes(a) <= estimateTravelMinutes(b) ? a : b,
       );
       intentNote = 'အမြန်ဆုံး လမ်းကြောင်းကို ရွေးထားပါတယ်။';
     }
@@ -656,8 +688,7 @@ class _AssistantPageState extends State<AssistantPage> {
     final endName = msg.endName;
     if (endName == null) return;
     final state = context.read<AppState>();
-    final stop =
-        (_memEndStop != null && _memEndStop!.nameMm == endName)
+    final stop = (_memEndStop != null && _memEndStop!.nameMm == endName)
         ? _memEndStop
         : resolveStopByName(
             endName,
@@ -705,9 +736,7 @@ class _AssistantPageState extends State<AssistantPage> {
     final state = context.read<AppState>();
     final role = msg.choiceRole ?? 'start';
     setState(() {
-      _messages.add(
-        ChatMessage(role: 'user', content: _stopChoiceLabel(stop)),
-      );
+      _messages.add(ChatMessage(role: 'user', content: _stopChoiceLabel(stop)));
       _loading = true;
     });
     _scrollDown();
@@ -861,14 +890,18 @@ class _AssistantPageState extends State<AssistantPage> {
                   itemCount: _messages.length + (_loading ? 1 : 0),
                   itemBuilder: (_, i) {
                     if (i >= _messages.length) {
-                      return const Align(
-                        alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: EdgeInsets.all(8),
-                          child: SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                      return const Semantics(
+                        liveRegion: true,
+                        label: 'ဖြေနေပါသည်',
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Padding(
+                            padding: EdgeInsets.all(8),
+                            child: SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
                           ),
                         ),
                       );
@@ -881,7 +914,7 @@ class _AssistantPageState extends State<AssistantPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
                   child: SizedBox(
-                    height: 40,
+                    height: 52,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: _suggestions.length,
@@ -955,13 +988,19 @@ class _AssistantPageState extends State<AssistantPage> {
                               ? AppColors.slate300
                               : AppColors.primary,
                           borderRadius: BorderRadius.circular(12),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(12),
+                          child: Semantics(
+                            button: true,
+                            enabled: !_loading,
+                            label: 'ပို့ရန်',
                             onTap: _loading ? null : _send,
-                            child: const Icon(
-                              Icons.send_rounded,
-                              size: 20,
-                              color: Colors.white,
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: _loading ? null : _send,
+                              child: const Icon(
+                                Icons.send_rounded,
+                                size: 20,
+                                color: Colors.white,
+                              ),
                             ),
                           ),
                         ),
@@ -988,7 +1027,7 @@ class _AssistantPageState extends State<AssistantPage> {
           maxWidth: MediaQuery.of(context).size.width * 0.75,
         ),
         decoration: BoxDecoration(
-          color: isUser ? AppColors.brand : AppColors.slate100,
+          color: isUser ? AppColors.brandHover : AppColors.slate100,
           borderRadius: BorderRadius.only(
             topLeft: const Radius.circular(16),
             topRight: const Radius.circular(16),
@@ -1021,91 +1060,95 @@ class _AssistantPageState extends State<AssistantPage> {
                         style: const TextStyle(fontSize: 12),
                       ),
                       backgroundColor: Colors.white,
-                      onPressed: _loading
-                          ? null
-                          : () => _onStopChoice(m, stop),
+                      onPressed: _loading ? null : () => _onStopChoice(m, stop),
                     ),
                 ],
               ),
             ],
             if (m.results != null)
               ...m.results!.map(
-                (res) => GestureDetector(
+                (res) => Semantics(
+                  button: true,
+                  label: 'လမ်းကြောင်း အသေးစိတ် ကြည့်ရန်',
                   onTap: () => Nav.openRoutePlan(context, res.steps),
-                  child: Container(
-                    margin: const EdgeInsets.only(top: 8),
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.85),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppColors.slate200),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            for (int i = 0; i < res.steps.length; i++) ...[
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.primary,
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  res.steps[i].isTrain
-                                      ? 'ရထား ${trainRouteTitle(res.steps[i].route)}'
-                                      : 'YBS ${res.steps[i].route.id}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => Nav.openRoutePlan(context, res.steps),
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 8),
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.slate200),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              for (int i = 0; i < res.steps.length; i++) ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Text(
+                                    res.steps[i].isTrain
+                                        ? 'ရထား ${trainRouteTitle(res.steps[i].route)}'
+                                        : 'YBS ${res.steps[i].route.id}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (i < res.steps.length - 1)
-                                const Icon(
-                                  Icons.chevron_right,
-                                  size: 12,
-                                  color: AppColors.slate400,
-                                ),
+                                if (i < res.steps.length - 1)
+                                  const Icon(
+                                    Icons.chevron_right,
+                                    size: 12,
+                                    color: AppColors.slate500,
+                                  ),
+                              ],
                             ],
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          '${res.transferCount == 0 ? 'တိုက်ရိုက်' : '${res.transferCount} ဆင့်ပြောင်း'} • ${res.totalDistance.toStringAsFixed(1)} km',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: AppColors.slate500,
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: const [
-                            Icon(
-                              Icons.map_outlined,
-                              size: 14,
-                              color: AppColors.brand,
+                          const SizedBox(height: 6),
+                          Text(
+                            '${res.transferCount == 0 ? 'တိုက်ရိုက်' : '${res.transferCount} ဆင့်ပြောင်း'} • ${res.totalDistance.toStringAsFixed(1)} km',
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: AppColors.slate500,
                             ),
-                            SizedBox(width: 4),
-                            Text(
-                              'မြေပုံနှင့် အသေးစိတ်ကြည့်ရန်',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.brandHover,
-                                fontWeight: FontWeight.w600,
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: const [
+                              Icon(
+                                Icons.map_outlined,
+                                size: 14,
+                                color: AppColors.brand,
                               ),
-                            ),
-                          ],
-                        ),
-                      ],
+                              SizedBox(width: 4),
+                              Text(
+                                'မြေပုံနှင့် အသေးစိတ်ကြည့်ရန်',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.brandHover,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1130,7 +1173,7 @@ class _AssistantPageState extends State<AssistantPage> {
                     style: TextButton.styleFrom(
                       foregroundColor: AppColors.brandHover,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 32),
+                      minimumSize: const Size(0, 48),
                     ),
                   ),
                   TextButton.icon(
@@ -1144,7 +1187,7 @@ class _AssistantPageState extends State<AssistantPage> {
                     style: TextButton.styleFrom(
                       foregroundColor: AppColors.brandHover,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 32),
+                      minimumSize: const Size(0, 48),
                     ),
                   ),
                   TextButton.icon(
@@ -1157,12 +1200,15 @@ class _AssistantPageState extends State<AssistantPage> {
                     style: TextButton.styleFrom(
                       foregroundColor: AppColors.brandHover,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 32),
+                      minimumSize: const Size(0, 48),
                     ),
                   ),
                   TextButton.icon(
                     onPressed: () => _setArrivalAlert(m),
-                    icon: const Icon(Icons.notifications_active_outlined, size: 15),
+                    icon: const Icon(
+                      Icons.notifications_active_outlined,
+                      size: 15,
+                    ),
                     label: const Text(
                       'Alert ထားမယ်',
                       style: TextStyle(fontSize: 12),
@@ -1170,7 +1216,7 @@ class _AssistantPageState extends State<AssistantPage> {
                     style: TextButton.styleFrom(
                       foregroundColor: AppColors.brandHover,
                       padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 32),
+                      minimumSize: const Size(0, 48),
                     ),
                   ),
                 ],
@@ -1197,46 +1243,52 @@ class _AssistantPageState extends State<AssistantPage> {
               : 'YBS ${s.route.id}',
         )
         .join(' → ');
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      label: 'ရွေးထားသော လမ်းကြောင်း အသေးစိတ် ကြည့်ရန်',
       onTap: () => Nav.openRoutePlan(context, plan.steps),
-      child: Container(
-        margin: const EdgeInsets.only(top: 8),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.9),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.brand),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.route, size: 14, color: AppColors.brand),
-                SizedBox(width: 4),
-                Text(
-                  'ရွေးထားသော လမ်းကြောင်း',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.brandHover,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => Nav.openRoutePlan(context, plan.steps),
+        child: Container(
+          margin: const EdgeInsets.only(top: 8),
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.9),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.brand),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.route, size: 14, color: AppColors.brand),
+                  SizedBox(width: 4),
+                  Text(
+                    'ရွေးထားသော လမ်းကြောင်း',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.brandHover,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            ..._timelineWidgets(plan),
-            const SizedBox(height: 8),
-            Text(
-              '$lines • မှတ်တိုင် $stops ခု • ခန့်မှန်း $minutes မိနစ် • '
-              '${plan.transferCount == 0 ? 'တိုက်ရိုက်' : '${plan.transferCount} ဆင့်ပြောင်း'}',
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: AppColors.slate600,
+                ],
               ),
-            ),
-          ],
+              const SizedBox(height: 8),
+              ..._timelineWidgets(plan),
+              const SizedBox(height: 8),
+              Text(
+                '$lines • မှတ်တိုင် $stops ခု • ခန့်မှန်း $minutes မိနစ် • '
+                '${plan.transferCount == 0 ? 'တိုက်ရိုက်' : '${plan.transferCount} ဆင့်ပြောင်း'}',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.slate600,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1271,11 +1323,11 @@ class _AssistantPageState extends State<AssistantPage> {
             node: const Icon(
               Icons.swap_horiz,
               size: 12,
-              color: AppColors.slate400,
+              color: AppColors.slate500,
             ),
             text: step.isTrain
-              ? '${step.fromStop} ဘူတာမှာ ရထား ${trainRouteTitle(step.route)} ကို ပြောင်းစီးပါ'
-              : '${step.fromStop} မှာ ကားပြောင်းစီးပါ',
+                ? '${step.fromStop} ဘူတာမှာ ရထား ${trainRouteTitle(step.route)} ကို ပြောင်းစီးပါ'
+                : '${step.fromStop} မှာ ကားပြောင်းစီးပါ',
           ),
         );
       }
@@ -1316,7 +1368,7 @@ class _AssistantPageState extends State<AssistantPage> {
             child: Text(
               text,
               style: TextStyle(
-                fontSize: 11,
+                fontSize: 12,
                 fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
                 color: bold ? AppColors.text : AppColors.slate500,
               ),
