@@ -126,6 +126,11 @@ class _RootShellState extends State<RootShell> {
       return _StartupErrorScreen(message: state.initError!);
     }
 
+    // With the keyboard open the Scaffold lifts bottomNavigationBar above
+    // it, so the floating pill (+ trip bar) would stack on top of the
+    // keyboard and crush the page (worst on Assistant). Hide both while
+    // typing; they return when the keyboard closes.
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 16,
@@ -195,29 +200,31 @@ class _RootShellState extends State<RootShell> {
             child: TabSwitcher(
               onSwitch: _selectTab,
               child: IndexedStack(
-              index: _index,
-              children: [
-                for (var i = 0; i < _pages.length; i++)
-                  if (_visitedTabs.contains(i))
-                    _pages[i]
-                  else
-                    const SizedBox.shrink(),
-              ],
-            ),
+                index: _index,
+                children: [
+                  for (var i = 0; i < _pages.length; i++)
+                    if (_visitedTabs.contains(i))
+                      _pages[i]
+                    else
+                      const SizedBox.shrink(),
+                ],
+              ),
             ),
           ),
           // Live trip progress (trip mode) — renders nothing when no trip
           // is active.
-          const TripBar(),
+          if (!keyboardOpen) const TripBar(),
         ],
       ),
-      bottomNavigationBar: _YbsBottomNav(
-        index: _index,
-        items: _navItems(strings),
-        onTap: _selectTab,
-        currentPageHint: strings.currentPageHint,
-        tapToOpenHint: strings.tapToOpenHint,
-      ),
+      bottomNavigationBar: keyboardOpen
+          ? null
+          : _YbsBottomNav(
+              index: _index,
+              items: _navItems(strings),
+              onTap: _selectTab,
+              currentPageHint: strings.currentPageHint,
+              tapToOpenHint: strings.tapToOpenHint,
+            ),
     );
   }
 
@@ -249,17 +256,22 @@ class _YbsBottomNav extends StatelessWidget {
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
-      minimum: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      // Top minimum too: without it the pill sat flush against the page /
+      // trip bar above it and did not read as floating at all.
+      minimum: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(32),
+          // Border as well as shadow: on the near-white page background a
+          // soft shadow alone left the pill's edge invisible.
+          border: Border.all(color: AppColors.border),
           boxShadow: [
             BoxShadow(
-              color: AppColors.primary.withValues(alpha: 0.1),
+              color: AppColors.primary.withValues(alpha: 0.12),
               blurRadius: 18,
-              offset: Offset(0, 5),
+              offset: const Offset(0, 5),
             ),
           ],
         ),
@@ -308,34 +320,50 @@ class _NavItem extends StatelessWidget {
       selected: active,
       label: label,
       hint: active ? activeHint : inactiveHint,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(16),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 54),
-          padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
-          decoration: BoxDecoration(
-            color: active ? AppColors.brandLight : Colors.transparent,
+      // The visible label is already the Semantics label above; without
+      // this screen readers announce it twice.
+      child: ExcludeSemantics(
+        child: Material(
+          // InkWell needs a Material ancestor or its splash is painted
+          // behind the decorated Container and never seen. Radius matches
+          // the pill highlight (28), not a squarer 16.
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
             borderRadius: BorderRadius.circular(28),
-          ),
-          child: AnimatedDefaultTextStyle(
-            duration: const Duration(milliseconds: 220),
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-              color: active ? AppColors.brand : AppColors.slate400,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  icon,
-                  size: 22,
-                  color: active ? AppColors.brand : AppColors.slate400,
+            child: Container(
+              // Fixed height (was minHeight): at large system font scales
+              // the column grew and pushed page content up. Text scaling
+              // is clamped below so the label still fits.
+              height: 54,
+              padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+              decoration: BoxDecoration(
+                color: active ? AppColors.brandLight : Colors.transparent,
+                borderRadius: BorderRadius.circular(28),
+              ),
+              child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: 1.3,
+                child: AnimatedDefaultTextStyle(
+                  duration: const Duration(milliseconds: 220),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                    color: active ? AppColors.brand : AppColors.slate400,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        icon,
+                        size: 22,
+                        color: active ? AppColors.brand : AppColors.slate400,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 4),
-                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-              ],
+              ),
             ),
           ),
         ),
