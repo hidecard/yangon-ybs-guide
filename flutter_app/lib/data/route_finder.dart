@@ -16,7 +16,10 @@ double getDistance(double lat1, double lon1, double lat2, double lon2) {
           math.cos(lat2 * math.pi / 180) *
           math.sin(dLon / 2) *
           math.sin(dLon / 2);
-  final c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a));
+  // Clamp: float error can push `a` a hair past 1 for (near-)antipodal
+  // points, making sqrt(1 - a) NaN and poisoning every downstream sort.
+  final clamped = a.clamp(0.0, 1.0);
+  final c = 2 * math.atan2(math.sqrt(clamped), math.sqrt(1 - clamped));
   return R * c;
 }
 
@@ -32,11 +35,11 @@ double calculatePathDistance(List<PathStep> path, List<BusStop> allStops) {
   // the leg row.
   final travelled = estimatePlanDistanceKm(path);
   if (travelled > 0) return travelled;
-  // Fallback for routes without detailed stop coordinates.
-  final byName = <String, BusStop>{};
-  for (final stop in allStops) {
-    byName.putIfAbsent(stop.nameMm, () => stop);
-  }
+  // Fallback for routes without detailed stop coordinates. The
+  // name->stop map is identity-cached: this runs inside the BFS cost
+  // function (once per explored node), so rebuilding it per call made
+  // coordinate-less searches O(nodes x stops).
+  final byName = _stopByNameFor(allStops);
   var total = 0.0;
   for (final step in path) {
     final from = byName[step.fromStop];
@@ -80,6 +83,50 @@ const int kMaxWalkNeighbours = 8;
 // isolate the cache simply starts empty, which is fine.
 List<BusStop>? _walkCacheSource;
 Map<String, List<({String name, double km})>>? _walkCache;
+
+// Identity-keyed single-entry caches over the stops list (same
+// invalidation trick as the walk cache above): DataRepository replaces
+// the list wholesale on reload, so identical() means "same data".
+List<BusStop>? _stopIndexSource;
+Map<String, BusStop>? _stopByNameCache;
+Set<String>? _duplicateStopNamesCache;
+
+/// First stop per Burmese name, cached by stops-list identity.
+Map<String, BusStop> _stopByNameFor(List<BusStop> allStops) {
+  if (!identical(_stopIndexSource, allStops) || _stopByNameCache == null) {
+    _stopIndexSource = allStops;
+    _duplicateStopNamesCache = null;
+    final byName = <String, BusStop>{};
+    for (final stop in allStops) {
+      byName.putIfAbsent(stop.nameMm, () => stop);
+    }
+    _stopByNameCache = byName;
+  }
+  return _stopByNameCache!;
+}
+
+/// Names carried by more than one distinct stop id, cached by
+/// stops-list identity. [getDisambiguatedStopDisplay] is called per
+/// rendered stop row; scanning all stops for duplicates each time made
+/// a route-detail build O(stops^2).
+Set<String> _duplicateStopNamesFor(List<BusStop> allStops) {
+  _stopByNameFor(allStops); // ensures the identity slot is current
+  var dup = _duplicateStopNamesCache;
+  if (dup == null) {
+    final firstId = <String, int>{};
+    dup = <String>{};
+    for (final s in allStops) {
+      final prev = firstId[s.nameMm];
+      if (prev == null) {
+        firstId[s.nameMm] = s.id;
+      } else if (prev != s.id) {
+        dup.add(s.nameMm);
+      }
+    }
+    _duplicateStopNamesCache = dup;
+  }
+  return dup;
+}
 
 /// Precomputed walking-transfer edges between UNIQUE stop names: for each
 /// stop name, the other stop names whose representative coordinates are
@@ -137,10 +184,12 @@ List<SearchResult> performBFS(
   List<BusRoute> allRoutes,
   List<BusStop> allStops,
 ) {
-  final stopMap = <String, BusStop>{};
-  for (final s in allStops) {
-    stopMap[s.nameMm] = s;
-  }
+  // Same origin/destination (or a blank endpoint) is not a bus trip:
+  // without this guard a loop/out-and-back route "finds" a ride that
+  // leaves the stop and comes back to it, and the transfer search
+  // burns its whole node budget proving a circuit exists. Callers
+  // surface the empty result as "no route / already there".
+  if (start.isEmpty || end.isEmpty || start == end) return const [];
 
   final routeStopPositions = <String, Map<String, List<int>>>{};
   for (final r in allRoutes) {
@@ -163,7 +212,10 @@ List<SearchResult> performBFS(
   // every node expansion re-scanned allRoutes with .where(...)).
   final routesByStop = <String, List<BusRoute>>{};
   for (final r in allRoutes) {
-    for (final stopName in r.stops) {
+    // Unique names per route: a loop route listing the same stop 3x
+    // was expanded 3x at that stop (positions already cover every
+    // occurrence), tripling queue churn for identical work.
+    for (final stopName in r.stops.toSet()) {
       routesByStop.putIfAbsent(stopName, () => []).add(r);
     }
   }
@@ -173,7 +225,14 @@ List<SearchResult> performBFS(
   // The trip may also START with a short walk: board the first bus at a
   // stop within walking distance of the origin stop instead of only at
   // the origin stop itself.
-  for (final w in walkNeighbours[start] ?? const <({String name, double km})>[]) {
+  for (final w
+      in walkNeighbours[start] ?? const <({String name, double km})>[]) {
+    // Walking straight to the destination is a walk-only trip, which
+    // has no ride step to render (steps.first invariant) — and
+    // boarding AT the destination only ever produced ride-away-and-
+    // back loop plans. Skip it; a direct bus from `start` is still
+    // found via the origin queue item.
+    if (w.name == end) continue;
     queue.add(
       _QueueItem(
         currentStop: w.name,
@@ -211,12 +270,27 @@ List<SearchResult> performBFS(
     // reached by bus (the walk still has to be paid for in the next
     // ride's step), so the pending walk is part of the key and its
     // distance part of the cost.
-    final key =
-        '$currentStop|${item.usedRouteIds.join(',')}|${item.pendingWalkFrom ?? ''}';
+    // Sort the used-route ids: Set iteration order is insertion order,
+    // so the same set reached via a different boarding order produced
+    // a different key and was re-explored as a "new" state.
+    final usedKey = (item.usedRouteIds.toList()..sort()).join(',');
+    final key = '$currentStop|$usedKey|${item.pendingWalkFrom ?? ''}';
     final c = costOf(item.path) + (item.pendingWalkKm * 1000).round();
     final prev = bestCost[key];
     if (prev != null && prev <= c) continue;
     bestCost[key] = c;
+
+    // Stops this plan has already alighted at (plus the origin and any
+    // walk-from stop). Riding/walking BACK to one is a transfer loop:
+    // whatever could be boarded there could have been boarded the
+    // first time, for strictly less distance. Pruning these keeps
+    // dense clusters from filling the node budget with circuits.
+    final visitedStops = <String>{
+      start,
+      if (item.pendingWalkFrom != null) item.pendingWalkFrom!,
+      for (final step in item.path) step.fromStop,
+      for (final step in item.path) step.toStop,
+    };
 
     // Walking transfer: from the stop we just alighted at, walk to a
     // nearby DIFFERENT stop and board there. The walk is not a step yet —
@@ -227,6 +301,10 @@ List<SearchResult> performBFS(
       for (final w
           in walkNeighbours[currentStop] ??
               const <({String name, double km})>[]) {
+        // Never walk to the destination itself (walk-only arrival has
+        // no ride step; boarding there loops away and back) or back to
+        // a stop this plan already visited.
+        if (w.name == end || visitedStops.contains(w.name)) continue;
         queue.add(
           _QueueItem(
             currentStop: w.name,
@@ -275,6 +353,12 @@ List<SearchResult> performBFS(
           // so no valid transfer point is missed.
           for (int i = pos + 1; i < route.stops.length; i++) {
             final nextStop = route.stops[i];
+            // Skip zero-length legs (consecutive duplicate stop names
+            // in route data) and transfer loops back to a stop this
+            // plan already alighted at.
+            if (nextStop == currentStop || visitedStops.contains(nextStop)) {
+              continue;
+            }
             final stepPath = [
               ...item.path,
               PathStep(
@@ -323,10 +407,12 @@ Future<List<SearchResult>> performBFSAsync(
   String end,
   List<BusRoute> routes,
   List<BusStop> stops,
-) => compute(
-  _performBFSEntry,
-  (start: start, end: end, routes: routes, stops: stops),
-);
+) => compute(_performBFSEntry, (
+  start: start,
+  end: end,
+  routes: routes,
+  stops: stops,
+));
 
 class _QueueItem {
   final String currentStop;
@@ -411,9 +497,8 @@ List<StopOption> buildDisambiguatedStops(List<BusStop> stops) {
   BusStop stop,
   List<BusStop> allStops,
 ) {
-  final hasDuplicates = allStops.any(
-    (s) => s.nameMm == stop.nameMm && s.id != stop.id,
-  );
+  // Cached duplicate-name set (was a full stops scan per rendered row).
+  final hasDuplicates = _duplicateStopNamesFor(allStops).contains(stop.nameMm);
 
   if (!hasDuplicates) {
     return (stop.nameMm, null);
@@ -430,6 +515,55 @@ List<StopOption> buildDisambiguatedStops(List<BusStop> stops) {
   return (stop.nameMm, '${parts[0]} · ${parts[1]}');
 }
 
+// Identity-keyed single-entry index over a stop-name list, shared by
+// the Assistant parser and fuzzy resolver. Callers pass the SAME list
+// object for every query in a session (Assistant memoises it), so the
+// dedupe/sort/normalize work happens once instead of per message:
+// the raw list carries one entry per stop occurrence (~17k, mostly
+// duplicates), and the old code copied+sorted+rescanned it — plus
+// re-normalized every name in up to five passes — on every question.
+List<String>? _nameIndexSource;
+List<String>? _uniqueNamesByLengthDesc;
+List<String>? _normalizedNamesParallel;
+
+({List<String> uniqueByLengthDesc, List<String> normalizedParallel})
+_nameIndexFor(List<String> allStopNames) {
+  if (!identical(_nameIndexSource, allStopNames) ||
+      _uniqueNamesByLengthDesc == null ||
+      _normalizedNamesParallel == null) {
+    _nameIndexSource = allStopNames;
+    // Normalized form parallel to the ORIGINAL list (resolveStopName
+    // semantics depend on original order for first-match rules).
+    _normalizedNamesParallel = [
+      for (final n in allStopNames) _normalizeStopText(n),
+    ];
+    final unique = <String>{
+      for (final n in allStopNames)
+        if (n.trim().isNotEmpty) n,
+    }.toList()..sort((a, b) => b.length.compareTo(a.length));
+    _uniqueNamesByLengthDesc = unique;
+  }
+  return (
+    uniqueByLengthDesc: _uniqueNamesByLengthDesc!,
+    normalizedParallel: _normalizedNamesParallel!,
+  );
+}
+
+/// Whether [after] (text right after a stop name) starts with an
+/// origin particle (ကနေ / မှ). မှန် ("correct") is not the particle မှ.
+bool _startsWithOriginParticle(String after) {
+  final t = after.trimLeft();
+  return t.startsWith('ကနေ') || (t.startsWith('မှ') && !t.startsWith('မှန်'));
+}
+
+/// Whether [after] starts with a destination particle (ကို / သို့).
+/// ကိုယ် ("oneself") is not the particle ကို.
+bool _startsWithDestParticle(String after) {
+  final t = after.trimLeft();
+  return (t.startsWith('ကို') && !t.startsWith('ကိုယ်')) ||
+      t.startsWith('သို့');
+}
+
 /// Local NLP: extract start/end stop names from Burmese text.
 /// Mirrors extractStopsFromText in App.tsx.
 Map<String, String?>? extractStopsFromText(
@@ -437,22 +571,39 @@ Map<String, String?>? extractStopsFromText(
   List<String> allStopNames,
 ) {
   final normalized = text.trim();
-  final sorted = [...allStopNames]
-    ..sort((a, b) => b.length.compareTo(a.length));
+  if (normalized.isEmpty) return null;
+  final sorted = _nameIndexFor(allStopNames).uniqueByLengthDesc;
 
   final found = <_FoundStop>[];
   for (final name in sorted) {
-    if (normalized.contains(name)) {
-      final index = normalized.indexOf(name);
-      final overlapping = found.any(
-        (s) =>
-            (index >= s.index && index < s.index + s.name.length) ||
-            (index + name.length > s.index &&
-                index + name.length <= s.index + s.name.length),
-      );
-      if (!overlapping && !found.any((s) => s.name == name)) {
-        found.add(_FoundStop(name, index));
+    // Consider EVERY occurrence, preferring one immediately followed
+    // by a role particle: in "ဆူးလေ အနီးက မြေနီကုန်းကနေ ဆူးလေကို"
+    // the first ဆူးလေ is just a landmark mention; the trip endpoint
+    // is the second, particle-marked occurrence. The old indexOf-only
+    // scan assigned roles from the first mention.
+    int? chosen;
+    var searchFrom = 0;
+    while (true) {
+      final index = normalized.indexOf(name, searchFrom);
+      if (index < 0) break;
+      chosen ??= index;
+      final after = normalized.substring(index + name.length);
+      if (_startsWithOriginParticle(after) || _startsWithDestParticle(after)) {
+        chosen = index;
+        break;
       }
+      searchFrom = index + 1;
+    }
+    if (chosen == null) continue;
+    final index = chosen;
+    final overlapping = found.any(
+      (s) =>
+          (index >= s.index && index < s.index + s.name.length) ||
+          (index + name.length > s.index &&
+              index + name.length <= s.index + s.name.length),
+    );
+    if (!overlapping) {
+      found.add(_FoundStop(name, index));
     }
   }
 
@@ -461,7 +612,6 @@ Map<String, String?>? extractStopsFromText(
 
   String? start;
   String? end;
-  const toKeywords = ['ကို', 'သို့', 'သွားချင်တာ'];
 
   if (found.length >= 2) {
     // Burmese particles decide roles, not word order: "Y ကို X ကနေ"
@@ -469,15 +619,12 @@ Map<String, String?>? extractStopsFromText(
     // ကနေ/မှ is the origin; followed by ကို/သို့ is the destination.
     String afterOf(_FoundStop f) =>
         normalized.substring(f.index + f.name.length);
-    bool isOrigin(_FoundStop f) =>
-        afterOf(f).trimLeft().startsWith('ကနေ') ||
-        afterOf(f).trimLeft().startsWith('မှ');
-    bool isDest(_FoundStop f) =>
-        afterOf(f).trimLeft().startsWith('ကို') ||
-        afterOf(f).trimLeft().startsWith('သို့');
+    bool isOrigin(_FoundStop f) => _startsWithOriginParticle(afterOf(f));
+    bool isDest(_FoundStop f) => _startsWithDestParticle(afterOf(f));
     final origins = found.where(isOrigin).toList();
     final dests = found.where(isDest).toList();
-    if (origins.isNotEmpty && dests.isNotEmpty &&
+    if (origins.isNotEmpty &&
+        dests.isNotEmpty &&
         origins.first.name != dests.first.name) {
       start = origins.first.name;
       end = dests.first.name;
@@ -493,7 +640,17 @@ Map<String, String?>? extractStopsFromText(
     }
   } else {
     final after = normalized.substring(found[0].index + found[0].name.length);
-    final isDest = toKeywords.any((k) => after.contains(k));
+    // Role from the particle IMMEDIATELY after the name. The old
+    // `after.contains('ကို')` misread "မြေနီကုန်းကနေ ဘယ်ကိုသွားရမလဲ"
+    // (from X, where to?) as X = destination, because ဘယ်ကို later in
+    // the sentence contains ကို. A bare "X သွားချင်တယ်" (want to go
+    // [to] X) with no origin particle is a destination.
+    final isOrigin = _startsWithOriginParticle(after);
+    final isDest =
+        !isOrigin &&
+        (_startsWithDestParticle(after) ||
+            after.contains('သွားချင်') ||
+            after.contains('သွားမယ်'));
     if (isDest) {
       end = found[0].name;
     } else {
@@ -544,13 +701,17 @@ int _levenshtein(String a, String b) {
 /// - a run of medial consonant signs (ျ U+103B, ြ U+103C, ွ U+103D,
 ///   ှ U+103E) is sorted into canonical storage order, since IMEs differ
 ///   in the order they emit them.
+final RegExp _whitespaceRun = RegExp(r'\s+');
+
 String _normalizeStopText(String value) {
   var s = value.trim().toLowerCase();
   s = s
       .replaceAll('\u200B', '')
       .replaceAll('\u200C', '')
       .replaceAll('\u200D', '')
-      .replaceAll(RegExp(r'\s+'), '');
+      // Static pattern: constructing a RegExp per call (thousands per
+      // keystroke in the old search path) dominated the cost.
+      .replaceAll(_whitespaceRun, '');
   s = s.replaceAll('\u1009', '\u1025');
   const medials = {0x103B, 0x103C, 0x103D, 0x103E};
   final runes = s.runes.toList();
@@ -595,31 +756,32 @@ double stopNameSimilarity(String a, String b) {
 String? resolveStopName(String query, List<String> allStopNames) {
   final q = _normalizeStopText(query);
   if (q.isEmpty) return null;
+  // Normalized names cached by list identity (see _nameIndexFor): the
+  // old version re-normalized every name in each pass below.
+  final normalized = _nameIndexFor(allStopNames).normalizedParallel;
 
   // 1) Exact match (case/space insensitive).
-  for (final name in allStopNames) {
-    if (_normalizeStopText(name) == q) return name;
+  for (var i = 0; i < allStopNames.length; i++) {
+    if (normalized[i] == q) return allStopNames[i];
   }
 
   // 2) The query contains a full known stop name (handles fragments like
   //    "မြေနီကုန်း" embedded in a longer sentence).
   String? bestContained;
   int bestLen = 0;
-  for (final name in allStopNames) {
-    final normalizedName = _normalizeStopText(name);
-    if (q.contains(normalizedName) && normalizedName.length > bestLen) {
-      bestContained = name;
-      bestLen = normalizedName.length;
+  for (var i = 0; i < allStopNames.length; i++) {
+    final n = normalized[i];
+    if (n.isNotEmpty && n.length > bestLen && q.contains(n)) {
+      bestContained = allStopNames[i];
+      bestLen = n.length;
     }
   }
   if (bestContained != null) return bestContained;
 
   // 3) Prefix / substring match.
-  for (final name in allStopNames) {
-    final normalizedName = _normalizeStopText(name);
-    if (normalizedName.startsWith(q) || normalizedName.contains(q)) {
-      return name;
-    }
+  for (var i = 0; i < allStopNames.length; i++) {
+    final n = normalized[i];
+    if (n.startsWith(q) || n.contains(q)) return allStopNames[i];
   }
 
   // 3b) Suffix-tolerant match: users often append (or omit) generic
@@ -637,12 +799,10 @@ String? resolveStopName(String query, List<String> allStopNames) {
 
   final qStripped = stripSuffix(q);
   if (qStripped != q && qStripped.isNotEmpty) {
-    for (final name in allStopNames) {
-      final normalizedName = stripSuffix(_normalizeStopText(name));
-      if (normalizedName == qStripped ||
-          normalizedName.startsWith(qStripped) ||
-          normalizedName.contains(qStripped)) {
-        return name;
+    for (var i = 0; i < allStopNames.length; i++) {
+      final n = stripSuffix(normalized[i]);
+      if (n == qStripped || n.startsWith(qStripped) || n.contains(qStripped)) {
+        return allStopNames[i];
       }
     }
   }
@@ -653,38 +813,36 @@ String? resolveStopName(String query, List<String> allStopNames) {
   final threshold = q.length <= 4 ? 1 : (q.length <= 8 ? 2 : 3);
   String? fuzzy;
   int fuzzyDist = threshold + 1;
+  String? bestSimName;
   double fuzzySim = 0;
-  for (final name in allStopNames) {
-    final normalizedName = _normalizeStopText(name);
-    final d = _levenshtein(q, normalizedName);
+  // Unique normalized names only: duplicates cannot change the outcome
+  // (the raw list repeats each name once per serving route).
+  final seen = <String>{};
+  for (var i = 0; i < allStopNames.length; i++) {
+    final n = normalized[i];
+    if (n.isEmpty || !seen.add(n)) continue;
+    final maxLen = q.length > n.length ? q.length : n.length;
+    final lenDiff = (q.length - n.length).abs();
+    // Edit distance is at least the length difference, so a name whose
+    // length alone busts both the threshold and the 0.85 similarity
+    // bar can never win — skip its Levenshtein entirely. This prunes
+    // almost every name for a typical query.
+    if (lenDiff > threshold && lenDiff / maxLen > 0.15) continue;
+    final d = _levenshtein(q, n);
     if (d < fuzzyDist) {
       fuzzyDist = d;
-      fuzzy = name;
+      fuzzy = allStopNames[i];
     }
     if (q.length >= 6) {
-      final maxLen = q.length > normalizedName.length
-          ? q.length
-          : normalizedName.length;
-      final sim = maxLen == 0 ? 0.0 : 1 - d / maxLen;
-      if (sim > fuzzySim) fuzzySim = sim;
+      final sim = 1 - d / maxLen;
+      if (sim > fuzzySim) {
+        fuzzySim = sim;
+        bestSimName = allStopNames[i];
+      }
     }
   }
   if (fuzzyDist <= threshold) return fuzzy;
-  if (fuzzySim >= 0.85) {
-    // Re-run for the most similar name (the loop above tracked only the
-    // best distance, which is the same ordering for equal lengths but
-    // not always for mixed lengths).
-    String? best;
-    var bestSim = 0.0;
-    for (final name in allStopNames) {
-      final sim = stopNameSimilarity(q, name);
-      if (sim > bestSim) {
-        bestSim = sim;
-        best = name;
-      }
-    }
-    return best;
-  }
+  if (fuzzySim >= 0.85) return bestSimName;
   return null;
 }
 
@@ -700,34 +858,73 @@ List<StopOption> searchStopOptions(
   int limit = 50,
 }) {
   final q = _normalizeStopText(query);
-  if (q.isEmpty) return const [];
+  if (q.isEmpty || limit <= 0) return const [];
+  // Normalized (raw, display) pairs cached by options-list identity:
+  // this runs on EVERY keystroke in the stop picker, and re-normalizing
+  // thousands of options (each with a fresh RegExp) per keystroke was
+  // the typing jank. The picker passes the same cached list object.
+  final normalized = _normalizedOptionsFor(options);
   final exact = <StopOption>[];
   final contains = <StopOption>[];
-  for (final o in options) {
-    final raw = _normalizeStopText(o.raw);
-    final display = _normalizeStopText(o.display);
+  for (var i = 0; i < options.length; i++) {
+    final (raw, display) = normalized[i];
     if (raw.startsWith(q) || display.startsWith(q)) {
-      exact.add(o);
-    } else if (raw.contains(q) || display.contains(q)) {
-      contains.add(o);
+      exact.add(options[i]);
+      // Prefix matches fill the whole result window; nothing later in
+      // the list can displace them.
+      if (exact.length >= limit) break;
+    } else if (contains.length < limit &&
+        (raw.contains(q) || display.contains(q))) {
+      contains.add(options[i]);
     }
   }
   final out = <StopOption>[...exact, ...contains];
   if (out.isNotEmpty) return out.take(limit).toList();
 
   // Fuzzy fallback: rank unique stop names by similarity, then expand
-  // back to every option carrying a well-scoring name.
+  // back to every option carrying a well-scoring name. Similarity is
+  // computed on the cached normalized forms, once per unique name,
+  // with a length-ratio prune (similarity <= min/max length).
   final scored = <String, double>{};
-  for (final o in options) {
-    scored[o.raw] = stopNameSimilarity(query, o.raw);
+  for (var i = 0; i < options.length; i++) {
+    final rawName = options[i].raw;
+    if (scored.containsKey(rawName)) continue;
+    final n = normalized[i].$1;
+    if (n.isEmpty) {
+      scored[rawName] = 0;
+      continue;
+    }
+    final minLen = q.length < n.length ? q.length : n.length;
+    final maxLen = q.length > n.length ? q.length : n.length;
+    if (minLen / maxLen < 0.55) {
+      scored[rawName] = 0;
+      continue;
+    }
+    scored[rawName] = n == q ? 1 : 1 - _levenshtein(q, n) / maxLen;
   }
   final names = scored.keys.where((n) => scored[n]! >= 0.55).toList()
-    ..sort((a, b) => scored[b]!.compareTo(scored[a]!));
+    ..sort((a, b) {
+      final c = scored[b]!.compareTo(scored[a]!);
+      // Deterministic order for equal scores (unstable sort).
+      return c != 0 ? c : a.compareTo(b);
+    });
   final goodNames = names.take(5).toSet();
-  return options
-      .where((o) => goodNames.contains(o.raw))
-      .take(limit)
-      .toList();
+  return options.where((o) => goodNames.contains(o.raw)).take(limit).toList();
+}
+
+List<StopOption>? _optionsIndexSource;
+List<(String, String)>? _normalizedOptionsCache;
+
+List<(String, String)> _normalizedOptionsFor(List<StopOption> options) {
+  if (!identical(_optionsIndexSource, options) ||
+      _normalizedOptionsCache == null) {
+    _optionsIndexSource = options;
+    _normalizedOptionsCache = [
+      for (final o in options)
+        (_normalizeStopText(o.raw), _normalizeStopText(o.display)),
+    ];
+  }
+  return _normalizedOptionsCache!;
 }
 
 /// Converts Burmese digits (၀-၉) in [value] to Latin digits so line
@@ -756,11 +953,85 @@ String? publicLineNumber(String routeId) {
 /// and returns the matching routes (a line can have several variants,
 /// e.g. 89 Min Nanda Rd. vs 89 Myin Taw Thar Rd.). Returns an empty list
 /// when [query] is not purely a line-number query.
+final RegExp _linePrefix = RegExp(r'^(ybs|bus)\s*[- ]?');
+final RegExp _digitsOnly = RegExp(r'^\d+$');
+
 List<BusRoute> routesForLineQuery(String query, List<BusRoute> routes) {
   var q = burmeseDigitsToLatin(query).trim().toLowerCase();
-  q = q.replaceAll(RegExp(r'^(ybs|bus)\s*[- ]?'), '');
-  if (q.isEmpty || !RegExp(r'^\d+$').hasMatch(q)) return const [];
-  return routes.where((r) => publicLineNumber(r.id) == q).toList();
+  q = q.replaceAll(_linePrefix, '');
+  if (q.isEmpty || !_digitsOnly.hasMatch(q)) return const [];
+  // Compare numerically so '089' / '၀၈၉' still finds line 89.
+  final wanted = int.tryParse(q);
+  if (wanted == null) return const [];
+  return routes
+      .where((r) => int.tryParse(publicLineNumber(r.id) ?? '') == wanted)
+      .toList();
+}
+
+/// Routes-tab search: filter [routes] by a free-text [query] (line id,
+/// operator, first/last stop, their township or English name) and sort
+/// favorites first, then by line number, then id (deterministic for
+/// variants sharing a number — the old comparator returned 0 for them
+/// and Dart's unstable sort could shuffle them between keystrokes).
+///
+/// The per-route lowercase haystacks and sort keys are identity-cached
+/// on the routes/stops lists: the page previously rebuilt a stop map
+/// over all stops, re-lowercased every field and allocated a RegExp
+/// per sort comparison on EVERY keystroke.
+List<BusRoute> filterRoutesForQuery(
+  List<BusRoute> routes,
+  List<BusStop> stops,
+  String query,
+  Set<String> favRouteIds,
+) {
+  final term = query.toLowerCase().trim();
+  final index = _routeSearchIndexFor(routes, stops);
+  final matched = <int>[
+    for (var i = 0; i < routes.length; i++)
+      if (term.isEmpty || index[i].haystack.contains(term)) i,
+  ];
+  matched.sort((a, b) {
+    final af = favRouteIds.contains(routes[a].id);
+    final bf = favRouteIds.contains(routes[b].id);
+    if (af != bf) return af ? -1 : 1;
+    final c = index[a].lineNumber.compareTo(index[b].lineNumber);
+    return c != 0 ? c : routes[a].id.compareTo(routes[b].id);
+  });
+  return [for (final i in matched) routes[i]];
+}
+
+List<BusRoute>? _routeSearchRoutesSource;
+List<BusStop>? _routeSearchStopsSource;
+List<({String haystack, int lineNumber})>? _routeSearchIndexCache;
+
+List<({String haystack, int lineNumber})> _routeSearchIndexFor(
+  List<BusRoute> routes,
+  List<BusStop> stops,
+) {
+  if (!identical(_routeSearchRoutesSource, routes) ||
+      !identical(_routeSearchStopsSource, stops) ||
+      _routeSearchIndexCache == null) {
+    _routeSearchRoutesSource = routes;
+    _routeSearchStopsSource = stops;
+    final stopInfo = _stopByNameFor(stops);
+    _routeSearchIndexCache = [
+      for (final r in routes)
+        (
+          haystack: [
+            r.id,
+            r.operator ?? '',
+            if (r.stops.isNotEmpty) r.stops.first,
+            if (r.stops.isNotEmpty) r.stops.last,
+            if (r.stops.isNotEmpty) stopInfo[r.stops.first]?.townshipMm ?? '',
+            if (r.stops.isNotEmpty) stopInfo[r.stops.last]?.townshipMm ?? '',
+            if (r.stops.isNotEmpty) stopInfo[r.stops.first]?.nameEn ?? '',
+            if (r.stops.isNotEmpty) stopInfo[r.stops.last]?.nameEn ?? '',
+          ].join('\n').toLowerCase(),
+          lineNumber: int.tryParse(publicLineNumber(r.id) ?? '') ?? 999,
+        ),
+    ];
+  }
+  return _routeSearchIndexCache!;
 }
 
 /// Assumed average in-traffic city bus speed used for travel-time
@@ -776,16 +1047,21 @@ const int kTransferPenaltyMinutes = 5;
 /// list: the shortest forward span from [fromStop] to [toStop], matching
 /// the detail page's leg resolution for out-and-back routes.
 (int, int)? _legSpan(List<String> stops, String fromStop, String toStop) {
+  // O(n) single pass (was O(n^2) nested loops, inside the BFS cost
+  // function): for each `toStop` occurrence the shortest span ending
+  // there starts at the LATEST `fromStop` before it.
   int bestFrom = -1;
   int bestTo = -1;
   int bestLen = 1 << 30;
-  for (int f = 0; f < stops.length; f++) {
-    if (stops[f] != fromStop) continue;
-    for (int t = f + 1; t < stops.length; t++) {
-      if (stops[t] == toStop && (t - f) < bestLen) {
-        bestLen = t - f;
-        bestFrom = f;
-        bestTo = t;
+  int lastFrom = -1;
+  for (int i = 0; i < stops.length; i++) {
+    if (stops[i] == fromStop) lastFrom = i;
+    if (stops[i] == toStop && lastFrom >= 0 && lastFrom < i) {
+      final len = i - lastFrom;
+      if (len < bestLen) {
+        bestLen = len;
+        bestFrom = lastFrom;
+        bestTo = i;
       }
     }
   }
@@ -797,14 +1073,45 @@ const int kTransferPenaltyMinutes = 5;
 /// of the haversine distances between CONSECUTIVE stops on that leg (not
 /// the straight-line endpoint distance that [calculatePathDistance]
 /// reports, which understates winding routes).
+// Leg-distance memo, keyed by the route OBJECT (Expando entries die
+// with the route, so a data reload cannot serve stale distances; a
+// reversed route is a different object with its own entry). The BFS
+// cost function and the plan-sort comparator re-ask for the same legs
+// thousands of times per search.
+final Expando<Map<String, double>> _legDistanceCache =
+    Expando<Map<String, double>>('legDistanceKm');
+
 double _legDistanceKm(PathStep step) {
+  final cache = _legDistanceCache[step.route] ??= <String, double>{};
+  final key = '${step.fromStop}>${step.toStop}';
+  final hit = cache[key];
+  if (hit != null) return hit;
+  final result = _legDistanceKmUncached(step);
+  cache[key] = result;
+  return result;
+}
+
+double _legDistanceKmUncached(PathStep step) {
   final detailed = step.route.stopsDetailed;
-  final span = _legSpan(
-    detailed.map((s) => s.nameMm).toList(),
-    step.fromStop,
-    step.toStop,
-  );
-  if (span == null) {
+  // Shortest forward span over the detailed stops, without allocating
+  // a parallel name list per call.
+  int bestFrom = -1;
+  int bestTo = -1;
+  int bestLen = 1 << 30;
+  int lastFrom = -1;
+  for (int i = 0; i < detailed.length; i++) {
+    final name = detailed[i].nameMm;
+    if (name == step.fromStop) lastFrom = i;
+    if (name == step.toStop && lastFrom >= 0 && lastFrom < i) {
+      final len = i - lastFrom;
+      if (len < bestLen) {
+        bestLen = len;
+        bestFrom = lastFrom;
+        bestTo = i;
+      }
+    }
+  }
+  if (bestFrom < 0) {
     // Fall back to the endpoint distance using the first detailed
     // occurrence of each endpoint.
     BusStop? from;
@@ -819,7 +1126,7 @@ double _legDistanceKm(PathStep step) {
     return 0;
   }
   var total = 0.0;
-  for (int i = span.$1; i < span.$2; i++) {
+  for (int i = bestFrom; i < bestTo; i++) {
     total += getDistance(
       detailed[i].lat,
       detailed[i].lng,
@@ -844,12 +1151,18 @@ double estimatePlanDistanceKm(List<PathStep> steps) {
 double legDistanceKm(PathStep step) => _legDistanceKm(step);
 
 /// Number of stops ridden along a plan (sum of per-leg stop spans).
+/// Memoised by steps-list identity: sort comparators ask repeatedly.
+final Expando<int> _planStopCountCache = Expando<int>('planStopCount');
+
 int planStopCount(List<PathStep> steps) {
+  final hit = _planStopCountCache[steps];
+  if (hit != null) return hit;
   var total = 0;
   for (final step in steps) {
     final span = _legSpan(step.route.stops, step.fromStop, step.toStop);
     total += span == null ? 1 : (span.$2 - span.$1);
   }
+  _planStopCountCache[steps] = total;
   return total;
 }
 
@@ -864,7 +1177,17 @@ int planStopCount(List<PathStep> steps) {
 /// ([kTransferPenaltyMinutes] each) and walking time are added as before.
 /// Falls back to [SearchResult.totalDistance] when no leg distance is
 /// available at all (e.g. routes without coordinates in tests).
+final Expando<int> _travelMinutesCache = Expando<int>('travelMinutes');
+
 int estimateTravelMinutes(SearchResult result) {
+  final hit = _travelMinutesCache[result];
+  if (hit != null) return hit;
+  final minutes = _estimateTravelMinutesUncached(result);
+  _travelMinutesCache[result] = minutes;
+  return minutes;
+}
+
+int _estimateTravelMinutesUncached(SearchResult result) {
   var busDistance = 0.0;
   var trainMinutes = 0;
   for (final step in result.steps) {
@@ -907,13 +1230,22 @@ int comparePlansByScore(SearchResult a, SearchResult b) {
   if (c != 0) return c;
   c = planWalkDistanceKm(a.steps).compareTo(planWalkDistanceKm(b.steps));
   if (c != 0) return c;
-  return a.totalDistance.compareTo(b.totalDistance);
+  c = a.totalDistance.compareTo(b.totalDistance);
+  if (c != 0) return c;
+  // Final deterministic tie-break: Dart's List.sort is NOT stable, so
+  // fully-tied plans (same minutes/transfers/stops/walk/distance, e.g.
+  // two lines over the same corridor) could swap order between runs
+  // and flip the "recommended" card. Route-id signature is stable.
+  return _planSignature(a).compareTo(_planSignature(b));
 }
 
 /// Removes duplicate plans (same routes + endpoints + direction).
 List<SearchResult> dedupePlans(List<SearchResult> results) {
   final seen = <String>{};
-  return [for (final r in results) if (seen.add(_planSignature(r))) r];
+  return [
+    for (final r in results)
+      if (seen.add(_planSignature(r))) r,
+  ];
 }
 
 String _planSignature(SearchResult r) => r.steps

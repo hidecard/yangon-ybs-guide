@@ -101,7 +101,6 @@ class DataRepository {
   }
 
   Future<void> _loadInternal({bool forceReload = false}) async {
-
     // 0) Downloaded data override (newer than the bundled data). Any
     // failure falls through to cache/bundle — an update can never leave
     // the app without data.
@@ -561,7 +560,9 @@ class DataRepository {
   }) async {
     final start = startName.trim();
     final end = endName.trim();
-    if (start.isEmpty || end.isEmpty) return const [];
+    // Same origin/destination is not a ride (a loop route listing the
+    // stop twice would otherwise "serve" it). Matches performBFS.
+    if (start.isEmpty || end.isEmpty || start == end) return const [];
 
     // Prefer the SQLite JOIN query (keyed by stop group = name + township).
     // The directional query resolves same-name / same-road opposite-platform
@@ -624,21 +625,45 @@ class DataRepository {
     for (final r in routes) {
       final startIdxs = <int>[];
       final endIdxs = <int>[];
-      for (int i = 0; i < r.stopsDetailed.length; i++) {
-        final s = r.stopsDetailed[i];
-        if (_stopMatches(s, start, effectiveStart)) startIdxs.add(i);
-        if (_stopMatches(s, end, effectiveEnd)) endIdxs.add(i);
+      if (r.stopsDetailed.isNotEmpty) {
+        for (int i = 0; i < r.stopsDetailed.length; i++) {
+          final s = r.stopsDetailed[i];
+          if (_stopMatches(s, start, effectiveStart)) startIdxs.add(i);
+          if (_stopMatches(s, end, effectiveEnd)) endIdxs.add(i);
+        }
+      } else {
+        // Route without detailed stops (partial/old cache entry): fall
+        // back to the plain stop-name sequence instead of silently
+        // never matching. Coordinate disambiguation is unavailable,
+        // so name order alone decides direction.
+        for (int i = 0; i < r.stops.length; i++) {
+          if (r.stops[i] == start) startIdxs.add(i);
+          if (r.stops[i] == end) endIdxs.add(i);
+        }
       }
       if (startIdxs.isEmpty || endIdxs.isEmpty) continue;
+      // Shortest forward span in one pass: for each end occurrence the
+      // best start is the latest start before it.
       int bestGap = 1 << 30;
-      for (final f in startIdxs) {
-        for (final t in endIdxs) {
-          if (t > f && (t - f) < bestGap) bestGap = t - f;
+      var si = 0;
+      int? lastStart;
+      for (final t in endIdxs) {
+        while (si < startIdxs.length && startIdxs[si] < t) {
+          lastStart = startIdxs[si];
+          si++;
+        }
+        if (lastStart != null && (t - lastStart) < bestGap) {
+          bestGap = t - lastStart;
         }
       }
       if (bestGap != 1 << 30) scored.add((route: r, gap: bestGap));
     }
-    scored.sort((a, b) => a.gap.compareTo(b.gap));
+    scored.sort((a, b) {
+      final c = a.gap.compareTo(b.gap);
+      // Deterministic tie-break (unstable sort): equal-gap lines keep
+      // a stable order between searches.
+      return c != 0 ? c : a.route.id.compareTo(b.route.id);
+    });
     return scored.map((e) => e.route).toList();
   }
 
