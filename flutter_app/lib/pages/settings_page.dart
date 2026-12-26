@@ -1081,11 +1081,12 @@ class _VibrationSectionState extends State<_VibrationSection> {
 
   Future<void> _load() async {
     final value = await LocalStore.instance.vibrationEnabled();
-    if (mounted)
+    if (mounted) {
       setState(() {
         _enabled = value;
         _loading = false;
       });
+    }
   }
 
   Future<void> _setEnabled(bool value) async {
@@ -1355,8 +1356,9 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
             child: TextButton.icon(
               onPressed: () async {
                 await VoiceService.instance.clearCache();
-                if (mounted)
+                if (mounted) {
                   setState(() => _packResult = 'အသံ cache ရှင်းပြီးပါပြီ။');
+                }
                 _refreshCache();
               },
               icon: const Icon(Icons.delete_outline, size: 16),
