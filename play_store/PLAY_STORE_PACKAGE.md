@@ -6,18 +6,18 @@
 |---|---|
 | App name | **YBS AI - Yangon Bus Guide** |
 | In-app label | **YBS AI** |
-| Package name | `net.arkaryan.ybs_guide` |
+| Package name | `net.arkaryan.ybs_ai` |
 | Current release | `3.3.4` (`versionCode 9`) |
 | App type | App, not a game |
 | Suggested category | Travel & Local |
 | Suggested tags | Maps & Navigation, Public Transport, Travel |
 | Ads declaration | **No ads** — confirm this remains true in the production build |
 | Login requirement | No login required |
-| Privacy policy URL | `https://YOUR-DOMAIN.example/privacy` — replace with a live HTTPS URL before submission |
+| Privacy policy URL | `https://arkaryan.net/ybs-ai/privacy/` — replace with a live HTTPS URL before submission |
 | Support email | `info@arkaryan.net` — confirm that this inbox is monitored |
 | Developer relationship note | Independent Yangon YBS guide; not an official YRTC/Yangon Bus Service app |
 
-The package name is already established as `net.arkaryan.ybs_guide`; do not change it after creating the Play Console app. The production upload must use a properly signed AAB and Play App Signing/upload-key configuration.
+The package name is already established as `net.arkaryan.ybs_ai`; do not change it after creating the Play Console app. The production upload must use a properly signed AAB and Play App Signing/upload-key configuration.
 
 ## 2. Burmese store listing
 
@@ -144,7 +144,7 @@ Paste the following into the reviewer-access or additional-instructions field if
 
 ## 8. Privacy policy publication template
 
-Recommended public URL: `https://YOUR-DOMAIN.example/privacy`.
+Recommended public URL: `https://arkaryan.net/ybs-ai/privacy/`.
 
 Publish the repository file `flutter_app/PRIVACY_POLICY.md` at that URL without changing it to claim data practices that the production build does not implement. Keep the same URL active after submission and update both the public page and in-app privacy section whenever the data flow changes.
 
@@ -152,7 +152,7 @@ Publish the repository file `flutter_app/PRIVACY_POLICY.md` at that URL without 
 
 | Status | Task |
 |---|---|
-| [ ] | Create the Play Console app with the permanent package name `net.arkaryan.ybs_guide`. |
+| [ ] | Confirm the existing Play Console app package is net.arkaryan.ybs_ai (do not create a second app). |
 | [ ] | Configure Play App Signing and upload-key secrets in the release workflow. |
 | [ ] | Build a production-signed AAB; do not upload the current debug-signed artifact. |
 | [ ] | Confirm `targetSdk = 36` and the Play Console target-API notice for the submission date. |

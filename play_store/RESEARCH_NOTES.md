@@ -1,6 +1,6 @@
 # Google Play research notes
 
-Prepared for Yangon YBS Guide V3 (`net.arkaryan.ybs_guide`, version `3.3.4+9`).
+Prepared for Yangon YBS Guide V3 (`net.arkaryan.ybs_guide` (superseded: shipped applicationId is net.arkaryan.ybs_ai), version `3.3.4+9`).
 
 ## Official requirements used
 
@@ -18,7 +18,7 @@ Prepared for Yangon YBS Guide V3 (`net.arkaryan.ybs_guide`, version `3.3.4+9`).
 ## App-specific facts to keep consistent
 
 - Product name: YBS AI / Yangon YBS Guide.
-- Package: `net.arkaryan.ybs_guide`.
+- Package: `net.arkaryan.ybs_guide` (superseded: shipped applicationId is net.arkaryan.ybs_ai).
 - Current release: `3.3.4+9`.
 - Light theme only; the former theme switch is intentionally removed.
 - YBS New is temporarily hidden for this Play Store release.
