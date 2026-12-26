@@ -82,7 +82,6 @@ class AppTheme {
         ),
       ),
       chipTheme: base.chipTheme.copyWith(
-        materialTapTargetSize: MaterialTapTargetSize.padded,
         labelStyle: const TextStyle(fontSize: 13, color: AppColors.text),
       ),
       listTileTheme: const ListTileThemeData(
