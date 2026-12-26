@@ -136,9 +136,14 @@ MyanmarHoliday? upcomingHoliday(DateTime today, {int withinDays = 3}) {
 /// Banner wording — deliberately non-specific about service changes.
 String holidayBannerMm(MyanmarHoliday h, DateTime today) {
   final d = DateTime(today.year, today.month, today.day);
+  final daysUntil = h.start.difference(d).inDays;
   final when = h.contains(d)
       ? 'ဒီနေ့ ${h.nameMm} ရုံးပိတ်ရက် ဖြစ်ပါတယ်။'
-      : '${h.nameMm} ရုံးပိတ်ရက် နီးလာပါပြီ။';
+      : daysUntil <= 3
+      ? '${h.nameMm} ရုံးပိတ်ရက် နီးလာပါပြီ။'
+      // Settings looks 60 days ahead; calling that "near" misleads,
+      // so name the date instead.
+      : '${h.nameMm} ရုံးပိတ်ရက်က ${h.start.month}/${h.start.day} မှာ ဖြစ်ပါတယ်။';
   return '$when ကား/ရထား အချိန်ဇယား ကွာနိုင်ပါတယ်။ '
       'ခရီးမစခင် စစ်ဆေးပါ။ (ရက်စွဲ အနီးစပ်ဆုံး)';
 }

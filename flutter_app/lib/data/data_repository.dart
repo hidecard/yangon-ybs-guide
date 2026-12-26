@@ -76,8 +76,31 @@ class DataRepository {
     return Color(0xFF000000 | c);
   }
 
+  Future<void>? _loadInFlight;
+
+  /// Loads route data. Concurrent calls share one in-flight load
+  /// (startup init + a retry tap + a data-update reload could
+  /// otherwise race each other over [routes]/[stops]/SQLite); a
+  /// forced reload requested mid-load runs once the current load
+  /// finishes, so it still sees the newest stored override.
   Future<void> load({bool forceReload = false}) async {
     if (loaded && !forceReload) return;
+    final inFlight = _loadInFlight;
+    if (inFlight != null) {
+      await inFlight;
+      if (!forceReload) return;
+      return load(forceReload: true);
+    }
+    final future = _loadInternal(forceReload: forceReload);
+    _loadInFlight = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_loadInFlight, future)) _loadInFlight = null;
+    }
+  }
+
+  Future<void> _loadInternal({bool forceReload = false}) async {
 
     // 0) Downloaded data override (newer than the bundled data). Any
     // failure falls through to cache/bundle — an update can never leave

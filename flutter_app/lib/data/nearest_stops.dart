@@ -27,6 +27,7 @@ List<NearestStop> nearestStops(
   double lng, {
   int limit = 5,
 }) {
+  if (limit <= 0) return const [];
   final seen = <String>{};
   final scored = <NearestStop>[];
   for (final stop in stops) {
