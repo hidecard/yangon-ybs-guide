@@ -420,15 +420,11 @@ class VoiceService {
   @visibleForTesting
   VoiceService.forTesting({
     required Directory cacheDirectory,
-    VoiceBytesDownloader? downloader,
-    VoiceClipPlayer? clipPlayer,
-    VoiceDeviceSpeaker? deviceSpeaker,
-    bool? deviceReliable,
-  }) : _cacheDirOverride = cacheDirectory,
-       _downloader = downloader,
-       _clipPlayer = clipPlayer,
-       _deviceSpeaker = deviceSpeaker,
-       _deviceReliable = deviceReliable;
+    this._downloader,
+    this._clipPlayer,
+    this._deviceSpeaker,
+    this._deviceReliable,
+  }) : _cacheDirOverride = cacheDirectory;
 
   static final VoiceService instance = VoiceService._();
 
@@ -675,7 +671,7 @@ class VoiceService {
         if (cached != null) return cached;
         for (final host in voiceHosts) {
           final bytes = await _downloadFromHost(host, chunk);
-          if (bytes != null) return _writeCache(chunk, bytes);
+          if (bytes != null) return await _writeCache(chunk, bytes);
         }
         return null;
       } catch (e, st) {
