@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.6.3
+
+- Voice fixed end-to-end: reliable Myanmar voice detection (installed
+  voice data, not just language listing), verified playback, fallback
+  cached clip -> online voice (both hosts) -> forced device TTS,
+  chunking for long announcements, corrupt-cache recovery, serialized
+  announcements, exact announcement phrases in offline pack/prefetch.
+- Floating bottom nav + trip bar: proper floating spacing/shadow,
+  compact trip card, hidden while keyboard open, overlay window no
+  longer blocks touches, stop/end state cannot resurrect, overlay
+  permission race and settings toggle fixed.
+- Full regression audit fixes: reverse-direction plans, data-load race,
+  startup splash timeout, data-update stuck state, emergency dial
+  visibility, dead settings button, holiday/nearest guards.
+
 ## 3.6.2
 
 - Route search accuracy (Find Route + Assistant): recommended plan is now
