@@ -55,9 +55,7 @@ class AppState extends ChangeNotifier {
         store.savedTrips(),
       ]);
       final repoFuture = repo.load();
-      final prefs = await prefsFuture.timeout(
-        const Duration(seconds: 20),
-      );
+      final prefs = await prefsFuture.timeout(const Duration(seconds: 20));
       language = prefs[0] as String;
       favRoutes = prefs[1] as Set<String>;
       favStops = prefs[2] as Set<int>;
@@ -101,11 +99,15 @@ class AppState extends ChangeNotifier {
   /// rebuild immediately; pages that only read it pick the change up the
   /// next time they are built (at the latest, on the next app start).
   Future<void> setLanguage(String value) async {
-    language = value == LocalStore.languageEnglish
+    final next = value == LocalStore.languageEnglish
         ? LocalStore.languageEnglish
         : LocalStore.languageBurmese;
-    await store.setLanguage(language);
+    if (next == language) return;
+    language = next;
+    // Notify before the disk write: the UI switch must feel instant,
+    // not wait on SharedPreferences.
     notifyListeners();
+    await store.setLanguage(language);
   }
 
   bool isFavRoute(String id) => favRoutes.contains(id);
@@ -117,8 +119,9 @@ class AppState extends ChangeNotifier {
     } else {
       favRoutes.add(id);
     }
-    await store.setFavRoutes(favRoutes);
+    // Optimistic notify (star fills instantly), persist after.
     notifyListeners();
+    await store.setFavRoutes(favRoutes);
   }
 
   Future<void> toggleFavStop(int id) async {
@@ -127,8 +130,8 @@ class AppState extends ChangeNotifier {
     } else {
       favStops.add(id);
     }
-    await store.setFavStops(favStops);
     notifyListeners();
+    await store.setFavStops(favStops);
   }
 
   Future<void> saveTrip(List<PathStep> steps) async {
@@ -139,19 +142,33 @@ class AppState extends ChangeNotifier {
       createdAt: DateTime.now().millisecondsSinceEpoch,
     );
     await store.saveTrip(trip);
-    savedTrips = await store.savedTrips();
+    // Mirror LocalStore.saveTrip in memory (newest first, same-id
+    // replaced) instead of re-reading + re-parsing the whole stored
+    // list after every mutation.
+    savedTrips = [trip, ...savedTrips.where((t) => t.id != trip.id)];
     notifyListeners();
   }
 
   Future<void> deleteTrip(String id) async {
     await store.deleteTrip(id);
-    savedTrips = await store.savedTrips();
+    savedTrips = savedTrips.where((t) => t.id != id).toList();
     notifyListeners();
   }
 
   Future<void> renameTrip(String id, String name) async {
     await store.renameTrip(id, name);
-    savedTrips = await store.savedTrips();
+    final trimmed = name.trim();
+    savedTrips = [
+      for (final t in savedTrips)
+        t.id == id
+            ? FavoriteTrip(
+                id: t.id,
+                steps: t.steps,
+                createdAt: t.createdAt,
+                name: trimmed.isEmpty ? null : trimmed,
+              )
+            : t,
+    ];
     notifyListeners();
   }
 
@@ -163,13 +180,30 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // stop name -> serving routes, identity-cached on the routes list.
+  // Home's nearest-stop rows call routesForStop per row per build; the
+  // old version scanned every route's full stop list each time.
+  List<BusRoute>? _routesByStopSource;
+  Map<String, List<BusRoute>>? _routesByStopCache;
+
   List<BusRoute> routesForStop(String stopName, {int? limit}) {
-    final list = routes.where((r) => r.stops.contains(stopName)).toList();
+    if (!identical(_routesByStopSource, routes) || _routesByStopCache == null) {
+      _routesByStopSource = routes;
+      final index = <String, List<BusRoute>>{};
+      for (final r in routes) {
+        for (final name in r.stops.toSet()) {
+          index.putIfAbsent(name, () => []).add(r);
+        }
+      }
+      _routesByStopCache = index;
+    }
+    final list = _routesByStopCache![stopName] ?? const <BusRoute>[];
     if (limit != null && list.length > limit) return list.sublist(0, limit);
-    return list;
+    return List.of(list);
   }
 
   void setPendingSearch(String start, String end) {
+    if (pendingSearchStart == start && pendingSearchEnd == end) return;
     pendingSearchStart = start;
     pendingSearchEnd = end;
     notifyListeners();
@@ -177,6 +211,11 @@ class AppState extends ChangeNotifier {
 
   (String?, String?) getPendingSearchAndClear() {
     final result = (pendingSearchStart, pendingSearchEnd);
+    if (pendingSearchStart == null && pendingSearchEnd == null) {
+      // Nothing pending: do not notify — every watcher (all tabs)
+      // would rebuild for a no-op check on tab entry.
+      return result;
+    }
     pendingSearchStart = null;
     pendingSearchEnd = null;
     notifyListeners();
