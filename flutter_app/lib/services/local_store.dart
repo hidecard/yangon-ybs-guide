@@ -164,6 +164,17 @@ class LocalStore {
     return true;
   }
 
+  /// Undoes a claim when the announcement definitively never played
+  /// (no voice route at all), so a later tick may retry it once a
+  /// route exists. Never call this after audio may have played:
+  /// that would break the once-only rule.
+  Future<void> releaseAnnouncementClaim(String key) async {
+    final p = await _p;
+    await p.reload();
+    final keys = p.getStringList(_announcedKeysKey) ?? <String>[];
+    if (keys.remove(key)) await p.setStringList(_announcedKeysKey, keys);
+  }
+
   /// One voice at a time across isolates: succeeds when no other
   /// isolate holds a fresh lock. A lock older than 20 s is stale
   /// (holder died mid-announcement) and may be taken over.

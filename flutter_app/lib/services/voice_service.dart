@@ -243,13 +243,13 @@ class VoiceTestResult {
     VoiceOutcome.played => switch (route) {
       'device' => 'အသံ ထွက်ပါတယ် — ဖုန်းထဲက မြန်မာအသံကို သုံးထားပါတယ်။',
       'cached' => 'အသံ ထွက်ပါတယ် — ကြိုဒေါင်းထားတဲ့ မြန်မာအသံကို သုံးထားပါတယ်။',
-      _ => 'အသံ ထွက်ပါတယ် — online မြန်မာအသံကို သုံးထားပါတယ်။',
+      _ => 'အသံ ထွက်ပါတယ် — Online မြန်မာအသံကို သုံးထားပါတယ်။',
     },
     VoiceOutcome.unverified =>
       'အသံ မထွက်ပါ — ဖွင့်လိုက်ပေမယ့် အသံ တကယ် ထွက်တာ အတည်မပြုနိုင်ပါ။ '
           'Media volume တင်ပြီး ထပ်စမ်းကြည့်ပါ။',
     VoiceOutcome.noVoiceAvailable =>
-      'အသံ မထွက်ပါ — ဒီဖုန်းမှာ မြန်မာအသံ မရှိဘဲ online အသံလည်း '
+      'အသံ မထွက်ပါ — ဒီဖုန်းမှာ မြန်မာအသံ မရှိဘဲ Online အသံလည်း '
           'ဒေါင်းလို့ မရပါ။ Internet ဖွင့်ပြီး ထပ်စမ်းပါ၊ '
           'သို့မဟုတ် Offline အသံ pack ကို ကြိုဒေါင်းထားပါ။',
     VoiceOutcome.playbackFailed =>
@@ -652,19 +652,20 @@ class VoiceService {
   /// Downloads [text] (every chunk of it) into the cache if not already
   /// there. Returns the first chunk's file, or null when any chunk
   /// could not be fetched from either host.
-  Future<File?> ensureCached(String text) async {
+  Future<File?> ensureCached(String text, {bool Function()? cancelled}) async {
     final chunks = chunkTextForVoice(text);
     if (chunks.isEmpty) return null;
     File? first;
     for (final chunk in chunks) {
-      final file = await _ensureChunkCached(chunk);
+      if (cancelled?.call() ?? false) return null;
+      final file = await _ensureChunkCached(chunk, cancelled: cancelled);
       if (file == null) return null;
       first ??= file;
     }
     return first;
   }
 
-  Future<File?> _ensureChunkCached(String chunk) {
+  Future<File?> _ensureChunkCached(String chunk, {bool Function()? cancelled}) {
     final inFlight = _ensureInFlight[chunk];
     if (inFlight != null) return inFlight;
     final future = () async {
@@ -672,6 +673,10 @@ class VoiceService {
         final cached = await _cachedFileFor(chunk);
         if (cached != null) return cached;
         for (final host in voiceHosts) {
+          // Pack cancel: do not start the second host's download
+          // (up to 12 s) after the user already tapped stop. An
+          // in-flight request still finishes; it cannot be aborted.
+          if (cancelled?.call() ?? false) return null;
           final bytes = await _downloadFromHost(host, chunk);
           if (bytes != null) return await _writeCache(chunk, bytes);
         }
@@ -1002,36 +1007,57 @@ class VoiceService {
   );
 
   /// Speaks [phrases] as ONE announcement, at most once ever for
-  /// [dedupeKey] — across the UI and background isolates. The key is
-  /// claimed in persisted storage before speaking, and a cross-isolate
-  /// speaking lock keeps two different announcements from overlapping;
-  /// if another isolate is still speaking after ~8 s this announcement
-  /// is stale and is skipped instead of piling up. Returns false when
-  /// skipped as a duplicate/stale.
+  /// [dedupeKey] — across the UI and background isolates.
+  ///
+  /// Order matters. The cross-isolate speaking lock is taken FIRST
+  /// and the dedupe key claimed only once this isolate actually holds
+  /// the floor: the old claim-first order permanently lost an
+  /// announcement whenever the other isolate was still speaking
+  /// (arrived+next easily takes >8 s with downloads), because the key
+  /// was already claimed when the lock wait gave up. Waiting is
+  /// bounded (~30 s, past the 20 s stale-lock takeover, so a holder
+  /// that died mid-announcement cannot block this one forever), and
+  /// the holder heartbeats the lock while speaking so a long
+  /// announcement is never mistaken for a dead holder and overlapped.
+  /// Returns false when skipped as a duplicate or when the floor
+  /// never freed up (unclaimed, so a later tick may retry).
   Future<bool> speakOncePhrases(
     List<String> phrases, {
     required String dedupeKey,
   }) async {
     if (phrases.isEmpty) return false;
-    if (!await LocalStore.instance.claimAnnouncement(dedupeKey)) {
-      logInfo('VoiceService.speakOnce', 'duplicate skipped: $dedupeKey');
-      return false;
-    }
     final owner = 'voice:${identityHashCode(this)}:$dedupeKey';
     var locked = false;
-    for (var i = 0; i < 32 && !locked; i++) {
+    for (var i = 0; i < 120 && !locked; i++) {
       locked = await LocalStore.instance.tryAcquireSpeakingLock(owner);
       if (!locked) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
     }
     if (!locked) {
-      logInfo('VoiceService.speakOnce', 'stale skipped: $dedupeKey');
+      logInfo('VoiceService.speakOnce', 'floor busy, deferred: $dedupeKey');
       return false;
     }
+    final heartbeat = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => unawaited(
+        LocalStore.instance
+            .tryAcquireSpeakingLock(owner)
+            .catchError((_) => false),
+      ),
+    );
     try {
+      if (!await LocalStore.instance.claimAnnouncement(dedupeKey)) {
+        logInfo('VoiceService.speakOnce', 'duplicate skipped: $dedupeKey');
+        return false;
+      }
+      var anyPlayed = false;
+      var allNoVoice = true;
       for (final phrase in phrases) {
         final result = await speakWithResult(phrase);
+        anyPlayed = anyPlayed || result.ok;
+        allNoVoice =
+            allNoVoice && result.outcome == VoiceOutcome.noVoiceAvailable;
         if (!result.ok) {
           logInfo(
             'VoiceService.speakOnce',
@@ -1039,8 +1065,20 @@ class VoiceService {
           );
         }
       }
+      if (!anyPlayed && allNoVoice) {
+        // Definitively silent (offline, nothing cached, no device
+        // voice): release the claim so a later tick can retry, e.g.
+        // destination-near once internet is back. Any outcome that
+        // might have produced audio keeps the claim — once-only.
+        await LocalStore.instance.releaseAnnouncementClaim(dedupeKey);
+        logInfo(
+          'VoiceService.speakOnce',
+          'no voice, claim released: $dedupeKey',
+        );
+      }
       return true;
     } finally {
+      heartbeat.cancel();
       await LocalStore.instance.releaseSpeakingLock(owner);
     }
   }
@@ -1127,7 +1165,14 @@ class VoiceService {
     Future<void> worker() async {
       while (index < unique.length && !cancelled()) {
         final phrase = unique[index++];
-        final file = await ensureCached(phrase);
+        final file = await ensureCached(phrase, cancelled: cancelled);
+        if (file == null && cancelled()) {
+          // The user's own cancel cut this item off: it is neither
+          // done nor failed. Counting it made the result claim a
+          // download error (and inflated the saved count) for a
+          // plain stop tap.
+          continue;
+        }
         if (file == null) {
           failed++;
         } else {
@@ -1140,7 +1185,9 @@ class VoiceService {
       }
     }
 
-    await Future.wait([for (var i = 0; i < concurrency; i++) worker()]);
+    await Future.wait([
+      for (var i = 0; i < concurrency.clamp(1, 4); i++) worker(),
+    ]);
     final result = VoicePackProgress(done, unique.length, failed, bytes);
     onProgress(result);
     return result;
