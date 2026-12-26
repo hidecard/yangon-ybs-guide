@@ -84,7 +84,15 @@ class DataUpdateService {
   /// otherwise the bundled data.
   Future<int> currentDataVersion() async {
     final repoVersion = DataRepository.instance.activeDataVersion;
-    final stored = await DataRepository.storedOverrideVersion();
+    var stored = await DataRepository.storedOverrideVersion();
+    // A stored version whose override file is gone (cleared storage,
+    // failed write) must not count as current: the app is running
+    // bundled data, and counting it would suppress the very update
+    // that would restore the newer data.
+    if (stored != null &&
+        !await (await DataRepository.overrideFile()).exists()) {
+      stored = null;
+    }
     final candidates = [
       AppConfig.bundledDataVersion,
       repoVersion,

@@ -2,11 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:vibration/vibration.dart';
 import '../data/daily_tips.dart';
-import '../util/app_log.dart' show logError, notificationIdFor;
+import '../util/app_log.dart' show logError, logInfo, notificationIdFor;
 import 'local_store.dart';
 import 'voice_service.dart';
 
@@ -18,7 +17,10 @@ class NotifyService {
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
-  final FlutterTts _tts = FlutterTts();
+  // No FlutterTts here on purpose: constructing one steals the shared
+  // 'flutter_tts' method handler from VoiceService (the sole owner of
+  // the device voice) and its setup used to reset the language/rate
+  // VoiceService had chosen.
   bool _inited = false;
   bool _dailyTipsChecked = false;
   Future<void>? _initFuture;
@@ -108,7 +110,6 @@ class NotifyService {
     } catch (e, st) {
       logError('NotifyService.deleteLegacyChannel', e, st);
     }
-    await setupBurmeseTts(_tts);
     _inited = true;
   }
 
@@ -119,8 +120,10 @@ class NotifyService {
   Future<bool> requestPermission() async {
     await init();
     try {
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       final granted = await android?.requestNotificationsPermission();
       await _plugin
           .resolvePlatformSpecificImplementation<
@@ -138,8 +141,10 @@ class NotifyService {
   Future<bool> notificationsEnabled() async {
     await init();
     try {
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       return await android?.areNotificationsEnabled() ?? true;
     } catch (e, st) {
       logError('NotifyService.notificationsEnabled', e, st);
@@ -151,8 +156,9 @@ class NotifyService {
   /// after the user denied POST_NOTIFICATIONS once).
   Future<bool> openNotificationSettings() async {
     try {
-      await const MethodChannel('net.arkaryan.ybs_ai/app_settings')
-          .invokeMethod<void>('openNotificationSettings');
+      await const MethodChannel(
+        'net.arkaryan.ybs_ai/app_settings',
+      ).invokeMethod<void>('openNotificationSettings');
       return true;
     } catch (e, st) {
       logError('NotifyService.openNotificationSettings', e, st);
@@ -161,14 +167,14 @@ class NotifyService {
   }
 
   Future<void> speak(String text) async {
-    await init();
+    // Voice does not depend on notification init; awaiting it here
+    // used to delay (or, when init hung, swallow) announcements.
     await VoiceService.instance.speak(text);
   }
 
   /// Speaks the test sentence and returns the verified outcome so
   /// Settings can tell the user honestly whether audio played.
-  Future<VoiceTestResult> speakTest() async {
-    await init();
+  Future<VoiceTestResult> speakTest() {
     return VoiceService.instance.testVoice();
   }
 
@@ -183,8 +189,10 @@ class NotifyService {
   Future<bool> scheduleDailyTips() async {
     await init();
     try {
-      final android = _plugin.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
+      final android = _plugin
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       final granted = await android?.areNotificationsEnabled() ?? true;
       if (!granted) return false;
       await cancelDailyTips();
@@ -272,7 +280,20 @@ class NotifyService {
       logError('NotifyService.showNotification', e, st);
     }
     if (useSound && await LocalStore.instance.voiceAnnouncementsEnabled()) {
-      speak(message);
+      // Fire-and-forget is intended (notification/vibration already
+      // fired), but log the verified outcome instead of dropping it:
+      // VoiceService serializes announcements, so back-to-back alerts
+      // queue instead of cutting each other off.
+      unawaited(
+        VoiceService.instance.speakWithResult(message).then((result) {
+          if (!result.ok) {
+            logInfo(
+              'NotifyService.triggerArrival.voice',
+              'not played: ${result.outcome} via ${result.route}',
+            );
+          }
+        }),
+      );
     }
   }
 }

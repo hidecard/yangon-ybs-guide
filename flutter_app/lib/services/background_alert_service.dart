@@ -6,11 +6,10 @@ import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart'
     hide NotificationVisibility;
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:vibration/vibration.dart';
 
-import '../util/app_log.dart' show logError, notificationIdFor;
+import '../util/app_log.dart' show logError, logInfo, notificationIdFor;
 import 'local_store.dart';
 import 'voice_service.dart';
 
@@ -76,13 +75,15 @@ void onStart(ServiceInstance service) async {
     await service.setAsForegroundService();
     service.setForegroundNotificationInfo(
       title: 'YBS AI သတိပေး အလုပ်လုပ်နေသည်',
-      content:
-          'မှတ်တိုင်အနီးရောက်လျှင် အလိုအလျောက် သတိပေးပါမည်',
+      content: 'မှတ်တိုင်အနီးရောက်လျှင် အလိုအလျောက် သတိပေးပါမည်',
     );
   }
 
   final plugin = FlutterLocalNotificationsPlugin();
-  final tts = FlutterTts();
+  // No FlutterTts here: VoiceService is the sole owner of the device
+  // voice in this isolate. A second instance steals the shared
+  // 'flutter_tts' method handler and its setup reset the language
+  // VoiceService had chosen.
   try {
     // Explicitly use the launcher icon (the logo) as the default small icon.
     await plugin.initialize(
@@ -93,8 +94,6 @@ void onStart(ServiceInstance service) async {
   } catch (e, st) {
     logError('BackgroundAlert.initNotifications', e, st);
   }
-  await setupBurmeseTts(tts);
-
 
   Future<void> vibrateStrong() async {
     try {
@@ -185,14 +184,19 @@ void onStart(ServiceInstance service) async {
     } catch (e, st) {
       logError('BackgroundAlert.showNotification', e, st);
     }
-    if (useSound &&
-        await LocalStore.instance.voiceAnnouncementsEnabled()) {
+    if (useSound && await LocalStore.instance.voiceAnnouncementsEnabled()) {
       try {
-        await VoiceService.instance.speak(
+        final voice = await VoiceService.instance.speakWithResult(
           preAlert
               ? '$stopName မှတ်တိုင် ၂ မှတ်တိုင်အလိုမှာ ရောက်နေပါပြီ၊ ပြင်ဆင်ထားပါ'
               : '$stopName မှတ်တိုင်အနီးရောက်ပါပြီ',
         );
+        if (!voice.ok) {
+          logInfo(
+            'BackgroundAlert.speak',
+            'not played: ${voice.outcome} via ${voice.route}',
+          );
+        }
       } catch (e, st) {
         logError('BackgroundAlert.speak', e, st);
       }
@@ -249,10 +253,15 @@ void onStart(ServiceInstance service) async {
     } catch (e, st) {
       logError('BackgroundAlert.tripShowNotification', e, st);
     }
-    if (useSound &&
-        await LocalStore.instance.voiceAnnouncementsEnabled()) {
+    if (useSound && await LocalStore.instance.voiceAnnouncementsEnabled()) {
       try {
-        await VoiceService.instance.speak(body);
+        final voice = await VoiceService.instance.speakWithResult(body);
+        if (!voice.ok) {
+          logInfo(
+            'BackgroundAlert.tripSpeak',
+            'not played: ${voice.outcome} via ${voice.route}',
+          );
+        }
       } catch (e, st) {
         logError('BackgroundAlert.tripSpeak', e, st);
       }
@@ -310,8 +319,10 @@ void onStart(ServiceInstance service) async {
         if (mode != LocalStore.alertModeVibration &&
             await LocalStore.instance.voiceAnnouncementsEnabled()) {
           try {
-            // Let the arrival alert's own speech start first.
-            await Future.delayed(const Duration(seconds: 3));
+            // VoiceService serializes announcements, so this queues
+            // after the arrival alert's speech instead of needing a
+            // fixed delay (which also risked the service stopping
+            // before the line was spoken).
             await VoiceService.instance.speak('ခရီးစဉ် ပြီးဆုံးပါပြီ');
           } catch (e, st) {
             logError('BackgroundAlert.tripCompleteSpeak', e, st);
@@ -319,10 +330,7 @@ void onStart(ServiceInstance service) async {
         }
         await LocalStore.instance.clearTripState();
         await _pushOverlayData(LocalStore.tripOverlayInactivePayload);
-        service.invoke(
-          'tripProgress',
-          LocalStore.tripOverlayInactivePayload,
-        );
+        service.invoke('tripProgress', LocalStore.tripOverlayInactivePayload);
         restoreAlertNotification();
         return;
       }
@@ -518,21 +526,18 @@ void onStart(ServiceInstance service) async {
     if (await LocalStore.instance.arrivalBatterySaver()) {
       seconds = math.min(math.max(chosen * 3, 90), 180);
     }
-    pollTimer = Timer(
-      Duration(seconds: seconds),
-      () async {
-        // Guard the tick so one unexpected failure can neither kill the
-        // polling loop nor leave an unhandled async error (the old
-        // Timer.periodic kept firing after a throwing tick; preserve
-        // that resilience here).
-        try {
-          await pollTick();
-        } catch (e, st) {
-          logError('BackgroundAlert.pollTick', e, st);
-        }
-        await schedulePoll();
-      },
-    );
+    pollTimer = Timer(Duration(seconds: seconds), () async {
+      // Guard the tick so one unexpected failure can neither kill the
+      // polling loop nor leave an unhandled async error (the old
+      // Timer.periodic kept firing after a throwing tick; preserve
+      // that resilience here).
+      try {
+        await pollTick();
+      } catch (e, st) {
+        logError('BackgroundAlert.pollTick', e, st);
+      }
+      await schedulePoll();
+    });
   }
 
   await schedulePoll();
@@ -591,7 +596,6 @@ Future<void> initBackgroundAlertService() async {
         ),
       );
 
-
   await service.configure(
     androidConfiguration: AndroidConfiguration(
       onStart: onStart,
@@ -646,12 +650,14 @@ Future<void> startBackgroundAlertQueue(
   }
 }
 
-/// Stops the background service and clears the persisted alert.
+/// Clears the persisted alert, and stops the background service unless a
+/// trip is still being tracked. Trip tracking and the arrival-alert queue
+/// share this one service: stopping it for the alert alone (leaving the
+/// plan page, final-stop arrival) froze the trip bar/overlay and the trip
+/// never completed. Mirrors the guard in [stopTripTracking].
 Future<void> stopBackgroundAlert() async {
   await LocalStore.instance.clearBackgroundAlert();
-  // Stop the foreground service when there is no active arrival alert. This
-  // keeps GPS, wake-lock, and foreground-notification work opt-in and avoids
-  // draining the battery while the user is not tracking a trip.
+  if (await LocalStore.instance.getTripState() != null) return;
   final service = FlutterBackgroundService();
   if (await service.isRunning()) {
     service.invoke('stopService');
