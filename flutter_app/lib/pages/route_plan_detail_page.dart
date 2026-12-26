@@ -87,6 +87,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
     _animTo = target;
     _markerAnim.forward(from: 0);
   }
+
   int _activeStep = 0;
   bool _arrivalEnabled = false;
   int _arrivalDistanceMeters = 200;
@@ -245,13 +246,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
     // Pre-download this trip's announcements so the voice works offline
     // even on phones without a Myanmar TTS voice.
     final announcements = <String>[
-      for (final stop in tripStops) ...[
-        '${stop['name']} မှတ်တိုင် ရောက်ပါပြီ',
-        '${stop['name']} မှတ်တိုင် နီးပါပြီ',
-        '${stop['name']} မှတ်တိုင်အနီးရောက်ပါပြီ',
-      ],
-      'သင်ဆင်းရမည့်မှတ်တိုင် ${steps.last.toStop} ရောက်ခါနီးပါပြီ',
-      'ခရီးစဉ် ပြီးဆုံးပါပြီ',
+      for (final stop in tripStops)
+        ...VoiceService.announcementPhrasesForStop('${stop['name']}'),
+      ...VoiceService.packExtraPhrases,
     ];
     unawaited(VoiceService.instance.prefetch(announcements));
     await _startWatch();
@@ -311,13 +308,14 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
         }
       }
       if (!granted) return;
-      await showTripOverlay();
+      // The permission dialog / system settings can take a while: if the
+      // trip ended meanwhile, showing the overlay now would leave it
+      // stuck on its "waiting" text (the inactive push already happened
+      // before this window existed).
       final trip = await LocalStore.instance.getTripState();
-      if (trip != null) {
-        await FlutterOverlayWindow.shareData(
-          LocalStore.tripOverlayPayload(trip),
-        );
-      }
+      if (trip == null) return;
+      await showTripOverlay();
+      await FlutterOverlayWindow.shareData(LocalStore.tripOverlayPayload(trip));
     } catch (e, st) {
       logError('RoutePlanDetail.overlayOffer', e, st);
     }
@@ -377,10 +375,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                 strings.stopsRemaining(remaining),
                 if (distanceLabel.isNotEmpty) distanceLabel,
               ].join(' • '),
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppColors.slate600,
-              ),
+              style: const TextStyle(fontSize: 12, color: AppColors.slate600),
             ),
           ],
           const SizedBox(height: 10),
@@ -929,7 +924,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
   void _centerOnLiveLocation() {
     if (_livePos == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('GPS ဖွင့်ပြီးမှ လက်ရှိနေရာကို ပြနိုင်ပါမည်')),
+        const SnackBar(
+          content: Text('GPS ဖွင့်ပြီးမှ လက်ရှိနေရာကို ပြနိုင်ပါမည်'),
+        ),
       );
       return;
     }
@@ -991,9 +988,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
       lines.add(
         st.isTrain
             ? '${i + 1}) ရထား ${trainRouteTitle(st.route)}: ${_stopLabel(_stopsByName[st.fromStop], st.fromStop)} မှ '
-                '${_stopLabel(_stopsByName[st.toStop], st.toStop)} အထိ စီးပါ'
+                  '${_stopLabel(_stopsByName[st.toStop], st.toStop)} အထိ စီးပါ'
             : '${i + 1}) YBS ${st.route.id}: ${_stopLabel(_stopsByName[st.fromStop], st.fromStop)} မှ '
-                '${_stopLabel(_stopsByName[st.toStop], st.toStop)} အထိ စီးပါ',
+                  '${_stopLabel(_stopsByName[st.toStop], st.toStop)} အထိ စီးပါ',
       );
     }
     return lines.join('\n');
@@ -1004,7 +1001,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('လမ်းကြောင်းအစီအစဉ်ကို ကူးယူပြီးပါပြီ — ကြိုက်တဲ့နေရာမှာ paste လုပ်ပြီး မျှဝေနိုင်ပါတယ်'),
+        content: Text(
+          'လမ်းကြောင်းအစီအစဉ်ကို ကူးယူပြီးပါပြီ — ကြိုက်တဲ့နေရာမှာ paste လုပ်ပြီး မျှဝေနိုင်ပါတယ်',
+        ),
       ),
     );
   }
@@ -1020,20 +1019,14 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
     );
     final distance = estimatePlanDistanceKm(steps);
     final items = <(IconData, String)>[
-      (
-        Icons.schedule,
-        strings.summaryMinutes(estimateTravelMinutes(result)),
-      ),
+      (Icons.schedule, strings.summaryMinutes(estimateTravelMinutes(result))),
       (
         Icons.swap_horiz,
         steps.length <= 1
             ? strings.summaryDirect
             : strings.summaryTransfers(steps.length - 1),
       ),
-      (
-        Icons.signpost_outlined,
-        strings.summaryStops(planStopCount(steps)),
-      ),
+      (Icons.signpost_outlined, strings.summaryStops(planStopCount(steps))),
       if (distance > 0)
         (Icons.route_outlined, '${distance.toStringAsFixed(1)} km'),
     ];
@@ -1296,9 +1289,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
               RouteBadge(
                 // Train legs show the short title (ဇ-၂), never the raw
                 // synthetic id (train:za-2).
-                routeId: st.isTrain
-                    ? trainRouteTitle(st.route)
-                    : st.route.id,
+                routeId: st.isTrain ? trainRouteTitle(st.route) : st.route.id,
                 color: st.route.color,
                 small: true,
               ),
@@ -1557,7 +1548,10 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
             children: [
               const Icon(Icons.alt_route, size: 18, color: AppColors.brand),
               const SizedBox(width: 8),
-              Text('ရောက်မည့်မှတ်တိုင်များ (${between.length})', style: UI.label),
+              Text(
+                'ရောက်မည့်မှတ်တိုင်များ (${between.length})',
+                style: UI.label,
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -1613,7 +1607,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                   ),
                 ),
                 if (!last)
-                  Expanded(child: Container(width: 2, color: AppColors.slate200)),
+                  Expanded(
+                    child: Container(width: 2, color: AppColors.slate200),
+                  ),
               ],
             ),
           ),
@@ -1621,7 +1617,10 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
             child: Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
                 decoration: BoxDecoration(
                   color: active
                       ? AppColors.roseLight
@@ -1670,7 +1669,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 14,
-                          fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
+                          fontWeight: highlight
+                              ? FontWeight.w800
+                              : FontWeight.w600,
                           color: active ? AppColors.rose : AppColors.text,
                         ),
                       ),

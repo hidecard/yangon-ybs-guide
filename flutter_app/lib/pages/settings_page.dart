@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../config.dart';
 import '../state/app_state.dart';
@@ -122,7 +123,7 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       const Color(0xFFF59E0B),
-      "What's New in V3.6.2",
+      "What's New in V3.6.3",
       'ဗားရှင်းသစ် အချက်အလက်များ',
       const _WhatsNewSection(),
     ),
@@ -343,10 +344,7 @@ Widget _step(int n, String title, String desc) => Padding(
           children: [
             Text(
               title,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-              ),
+              style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 2),
             Text(
@@ -484,8 +482,9 @@ class _DataSectionState extends State<_DataSection> {
     final manifest = _updateCheck?.manifest;
     if (manifest == null) return;
     setState(() => _applying = true);
-    final (ok, message) =
-        await DataUpdateService.instance.downloadAndApply(manifest);
+    final (ok, message) = await DataUpdateService.instance.downloadAndApply(
+      manifest,
+    );
     if (!mounted) return;
     if (ok) {
       // Refresh app-wide state so every page sees the new data.
@@ -649,7 +648,9 @@ class _DataSectionState extends State<_DataSection> {
                             )
                           : const Icon(Icons.cloud_download_outlined),
                       label: Text(
-                        _checking ? 'စစ်နေပါတယ်...' : 'Data အသစ် ရှိမရှိ စစ်ရန်',
+                        _checking
+                            ? 'စစ်နေပါတယ်...'
+                            : 'Data အသစ် ရှိမရှိ စစ်ရန်',
                       ),
                     ),
                   ),
@@ -762,9 +763,9 @@ class _NotifSetupSection extends StatelessWidget {
                   await NotifyService.instance.requestPermission();
                   final result = await NotifyService.instance.speakTest();
                   if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(result.messageMm)),
-                    );
+                    ScaffoldMessenger.of(
+                      context,
+                    ).showSnackBar(SnackBar(content: Text(result.messageMm)));
                   }
                 },
                 icon: const Icon(Icons.record_voice_over, size: 18),
@@ -778,10 +779,20 @@ class _NotifSetupSection extends StatelessWidget {
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.slate700,
                 ),
-                onPressed: () => launchUrl(
-                  Uri.parse('app-settings:'),
-                  mode: LaunchMode.externalApplication,
-                ),
+                // 'app-settings:' is an iOS-only scheme and silently did
+                // nothing on Android; use the native notification
+                // settings channel (same as the daily-tip section).
+                onPressed: () async {
+                  final ok =
+                      await NotifyService.instance.openNotificationSettings();
+                  if (!ok && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Settings ဖွင့်မရပါ'),
+                      ),
+                    );
+                  }
+                },
                 icon: const Icon(Icons.settings, size: 18),
                 label: const Text('Setting ကို ဖွင့်မည်'),
               ),
@@ -858,6 +869,15 @@ class _ArrivalAlertPreferencesSectionState
   Future<void> _setOverlayEnabled(bool value) async {
     setState(() => _overlayEnabled = value);
     await LocalStore.instance.setOverlayEnabled(value);
+    if (!value) {
+      // Turning it off must also dismiss an overlay already on screen;
+      // previously it stayed floating until the trip ended.
+      try {
+        await FlutterOverlayWindow.closeOverlay();
+      } catch (_) {
+        // Overlay unavailable (web/iOS/no permission): nothing to close.
+      }
+    }
   }
 
   Future<void> _setDistance(int? value) async {
@@ -978,9 +998,7 @@ class _ArrivalAlertPreferencesSectionState
                   _voiceEnabled
                       ? Icons.record_voice_over
                       : Icons.voice_over_off,
-                  color: _voiceEnabled
-                      ? AppColors.emerald
-                      : AppColors.slate500,
+                  color: _voiceEnabled ? AppColors.emerald : AppColors.slate500,
                 ),
                 title: const Text(
                   'အသံဖြင့် ကြေညာချက်',
@@ -1063,7 +1081,11 @@ class _VibrationSectionState extends State<_VibrationSection> {
 
   Future<void> _load() async {
     final value = await LocalStore.instance.vibrationEnabled();
-    if (mounted) setState(() { _enabled = value; _loading = false; });
+    if (mounted)
+      setState(() {
+        _enabled = value;
+        _loading = false;
+      });
   }
 
   Future<void> _setEnabled(bool value) async {
@@ -1130,7 +1152,6 @@ class _VibrationSectionState extends State<_VibrationSection> {
   }
 }
 
-
 // ---------------- Voice test + offline pack ----------------
 class _VoiceTestAndPack extends StatefulWidget {
   const _VoiceTestAndPack();
@@ -1193,8 +1214,14 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
     final state = context.read<AppState>();
     final stopNames = state.stops.map((s) => s.nameMm).toSet();
     final phrases = <String>[
-      for (final name in stopNames)
+      for (final name in stopNames) ...[
         ...VoiceService.announcementPhrasesForStop(name),
+        // The other two forms trip mode actually speaks (background
+        // pre-alert + next-stop announcement); without these the pack
+        // claimed offline coverage it did not have.
+        '$name မှတ်တိုင် ၂ မှတ်တိုင်အလိုမှာ ရောက်နေပါပြီ၊ ပြင်ဆင်ထားပါ',
+        'နောက် မှတ်တိုင် $name ပါ',
+      ],
       ...VoiceService.packExtraPhrases,
     ];
     setState(() {
@@ -1249,9 +1276,7 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
         SizedBox(
           width: double.infinity,
           child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.brand,
-            ),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.brand),
             onPressed: _testing ? null : _runTest,
             icon: _testing
                 ? const SizedBox(
@@ -1285,10 +1310,7 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
         const SizedBox(height: 16),
         Text(
           _cacheLabel,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-          ),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
         if (_downloading && progress != null) ...[
           const SizedBox(height: 10),
@@ -1333,7 +1355,8 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
             child: TextButton.icon(
               onPressed: () async {
                 await VoiceService.instance.clearCache();
-                if (mounted) setState(() => _packResult = 'အသံ cache ရှင်းပြီးပါပြီ။');
+                if (mounted)
+                  setState(() => _packResult = 'အသံ cache ရှင်းပြီးပါပြီ။');
                 _refreshCache();
               },
               icon: const Icon(Icons.delete_outline, size: 16),
@@ -1345,7 +1368,6 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
   }
 }
 
-
 // ---------------- Emergency numbers (36) ----------------
 class _EmergencySection extends StatelessWidget {
   const _EmergencySection();
@@ -1353,9 +1375,9 @@ class _EmergencySection extends StatelessWidget {
   Future<void> _dial(BuildContext context, EmergencyNumber e) async {
     final opened = await launchUrl(e.dialUri);
     if (!opened && context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('ဖုန်းခေါ် app ဖွင့်မရပါ')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('ဖုန်းခေါ် app ဖွင့်မရပါ')));
     }
   }
 
@@ -1470,8 +1492,7 @@ class _DailyTipSectionState extends State<_DailyTipSection>
     });
     if (value) {
       final granted = await NotifyService.instance.requestPermission();
-      final ok = granted &&
-          await NotifyService.instance.scheduleDailyTips();
+      final ok = granted && await NotifyService.instance.scheduleDailyTips();
       await LocalStore.instance.setDailyTipEnabled(ok);
       if (!mounted) return;
       setState(() {
@@ -1559,7 +1580,6 @@ class _DailyTipSectionState extends State<_DailyTipSection>
     );
   }
 }
-
 
 class _LanguageSection extends StatelessWidget {
   const _LanguageSection();
@@ -1884,14 +1904,14 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               const Color(0xFFF59E0B),
-              "What's New in V3.6.2",
+              "What's New in V3.6.3",
               'ဗားရှင်းသစ် အချက်အလက်များ',
             ),
             const SizedBox(height: 16),
             _feature(
-              'v3.6.2 ပြင်ဆင်ချက်များ',
-              'လမ်းကြောင်းရှာ တိကျမှု ပြင်ထားပြီး (အကောင်းဆုံးက တကယ် အမြန်ဆုံး၊ အကွာအဝေး အကုန် တူ) card တွေ ပိုရှင်း ပိုလှအောင် '
-                  'ပြင်ထားပြီး မလိုတဲ့ feature တွေ ဖြုတ်ထားပါတယ်။',
+              'v3.6.3 ပြင်ဆင်ချက်များ',
+              'အသံ ကြေညာချက် အလုပ်မလုပ်တာ ပြင်ထားပြီး၊ floating nav/trip bar '
+                  'တွေ ရှင်းအောင် ပြင်ထားပါတယ်။ Feature အကုန် ပြန်စစ်ထားပါတယ်။',
             ),
             _feature(
               'အသံ စမ်းရန်',
@@ -1984,7 +2004,6 @@ class _WhatsNewSection extends StatelessWidget {
     );
   }
 }
-
 
 // ---------------- App icon choices (48) ----------------
 class _AppIconSection extends StatefulWidget {
@@ -2405,7 +2424,6 @@ class _DonationSection extends StatelessWidget {
   }
 }
 
-
 /// Checks GitHub for the newest release and compares it with the running
 /// version. Needs internet; failures are reported plainly.
 Future<void> _checkForUpdate(BuildContext context) async {
@@ -2462,10 +2480,7 @@ Future<void> _checkForUpdate(BuildContext context) async {
         ),
       );
       if (open == true && url.isNotEmpty) {
-        await launchUrl(
-          Uri.parse(url),
-          mode: LaunchMode.externalApplication,
-        );
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
       }
     } else {
       messenger.showSnackBar(

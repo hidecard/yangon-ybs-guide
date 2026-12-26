@@ -240,6 +240,40 @@ class _FindRoutePageState extends State<FindRoutePage> {
       for (final route in directReturn) {
         addDirect(route, isReturn: true);
       }
+      // Mirror a plan found by the reverse search (end -> start over
+      // reversed bus routes) back into a start -> end plan: steps in
+      // reverse order, endpoints swapped, bus routes un-reversed so
+      // each leg is a forward span of its route. The old mapping set
+      // EVERY step's endpoints to start/end, which destroyed transfer
+      // stops and inflated distance/stop counts on multi-leg plans.
+      // A walk attached to original step i+1 becomes the pre-ride walk
+      // of mirrored step i. Train routes were never reversed, so their
+      // legs keep the bundled route (endpoint-distance fallback).
+      List<PathStep> mirrorReversePlan(List<PathStep> steps) {
+        return [
+          for (var i = steps.length - 1; i >= 0; i--)
+            PathStep(
+              route: steps[i].isTrain
+                  ? steps[i].route
+                  : reversedBusRoute(steps[i].route),
+              fromStop: steps[i].toStop,
+              toStop: steps[i].fromStop,
+              isReturn: true,
+              isTrain: steps[i].isTrain,
+              walkFromStop: i + 1 < steps.length && steps[i + 1].hasWalkLeg
+                  ? steps[i + 1].fromStop
+                  : null,
+              walkDistanceKm: i + 1 < steps.length
+                  ? steps[i + 1].walkDistanceKm
+                  : 0,
+            ),
+        ];
+      }
+
+      String planKey(List<PathStep> steps) => steps
+          .map((st) => '${st.route.id}:${st.fromStop}>${st.toStop}')
+          .join('|');
+
       if (_includeReturn && directReturn.isEmpty) {
         // Return search: bus routes are reversed, train routes stay in
         // their bundled direction (see reversedRoutesForSearch) — the
@@ -251,18 +285,11 @@ class _FindRoutePageState extends State<FindRoutePage> {
           reversedRoutesForSearch(searchRoutes),
           searchStops,
         )).where((result) => result.transferCount == 0);
+        final existingKeys = found.map((r) => planKey(r.steps)).toSet();
         for (final result in reverseDirect) {
-          final plan = result.steps
-              .map((step) => PathStep(
-                    route: step.route,
-                    fromStop: _start.trim(),
-                    toStop: _end.trim(),
-                    isReturn: true,
-                    isTrain: step.isTrain,
-                    walkFromStop: step.walkFromStop,
-                    walkDistanceKm: step.walkDistanceKm,
-                  ))
-              .toList();
+          final plan = mirrorReversePlan(result.steps);
+          // A mirrored plan identical to a forward plan adds nothing.
+          if (!existingKeys.add(planKey(plan))) continue;
           found.add(
             SearchResult(
               steps: plan,
@@ -288,25 +315,19 @@ class _FindRoutePageState extends State<FindRoutePage> {
             reversedRoutesForSearch(searchRoutes),
             searchStops,
           );
-          bfsResults.addAll(
-            reverse.map(
-              (result) => SearchResult(
-                steps: result.steps
-                    .map((step) => PathStep(
-                          route: step.route,
-                          fromStop: _start.trim(),
-                          toStop: _end.trim(),
-                          isReturn: true,
-                          isTrain: step.isTrain,
-                          walkFromStop: step.walkFromStop,
-                          walkDistanceKm: step.walkDistanceKm,
-                        ))
-                    .toList(),
+          final forwardKeys =
+              bfsResults.map((r) => planKey(r.steps)).toSet();
+          for (final result in reverse) {
+            final plan = mirrorReversePlan(result.steps);
+            if (!forwardKeys.add(planKey(plan))) continue;
+            bfsResults.add(
+              SearchResult(
+                steps: plan,
                 transferCount: result.transferCount,
-                totalDistance: result.totalDistance,
+                totalDistance: calculatePathDistance(plan, searchStops),
               ),
-            ),
-          );
+            );
+          }
         }
         // Present up to 3 DISTINCT alternative plans (fewest transfers /
         // fewest stops ridden / shortest estimated time) instead of a
