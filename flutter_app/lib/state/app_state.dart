@@ -27,7 +27,21 @@ class AppState extends ChangeNotifier {
   List<BusRoute> get routes => repo.routes;
   List<BusStop> get stops => repo.stops;
 
-  Future<void> init() async {
+  Future<void>? _initInFlight;
+
+  /// Startup init, de-duplicated: the retry button (or a second
+  /// caller) while an init is still running shares that init instead
+  /// of racing it. A hung prefs/SQLite/bundle load times out into
+  /// the error screen instead of leaving the splash up forever.
+  Future<void> init() {
+    final inFlight = _initInFlight;
+    if (inFlight != null) return inFlight;
+    final future = _init().whenComplete(() => _initInFlight = null);
+    _initInFlight = future;
+    return future;
+  }
+
+  Future<void> _init() async {
     loading = true;
     initError = null;
     notifyListeners();
@@ -41,12 +55,14 @@ class AppState extends ChangeNotifier {
         store.savedTrips(),
       ]);
       final repoFuture = repo.load();
-      final prefs = await prefsFuture;
+      final prefs = await prefsFuture.timeout(
+        const Duration(seconds: 20),
+      );
       language = prefs[0] as String;
       favRoutes = prefs[1] as Set<String>;
       favStops = prefs[2] as Set<int>;
       savedTrips = prefs[3] as List<FavoriteTrip>;
-      await repoFuture;
+      await repoFuture.timeout(const Duration(seconds: 20));
       if (!repo.loaded) {
         throw StateError('Route data could not be loaded');
       }
