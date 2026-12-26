@@ -107,8 +107,9 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
       if (d < _arrivalThresholdKm && !_alerted.contains(key)) {
         _alerted.add(key);
         final msg = 'နောက်မှတ်တိုင် ကတော့ ${next.nameMm} ပါ';
+        // Banner only: voice announcements come from the background
+        // tracker/alert exactly once — speaking here too overlapped.
         setState(() => _arrivalMessage = msg);
-        NotifyService.instance.triggerArrival(msg);
       }
     }
     if (active >= 0 && active != _prevArriveIdx) {
@@ -116,7 +117,6 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
       final stop = _stops[active];
       final msg = '${stop.nameMm} မှတ်တိုင် ရောက်ပါပီ';
       setState(() => _arrivalMessage = msg);
-      NotifyService.instance.triggerArrival(msg);
     }
   }
 
@@ -597,58 +597,67 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
         borderRadius: BorderRadius.circular(12),
         child: ListTile(
           onTap: () => Nav.openStop(context, s),
-        leading: CircleAvatar(
-          backgroundColor: isActive
-              ? AppColors.emerald
-              : isFirst
-              ? Colors.green
-              : isLast
-              ? Colors.red
-              : Colors.blueGrey,
-          child: Text(
-            '${idx + 1}',
-            style: const TextStyle(color: Colors.white, fontSize: 12),
-          ),
-        ),
-        title: Text(
-          s.nameMm,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${s.roadMm}လမ်း၊ ${s.townshipMm}မြို့နယ်',
-              style: const TextStyle(fontSize: 12),
+          leading: CircleAvatar(
+            backgroundColor: isActive
+                ? AppColors.emerald
+                : isFirst
+                ? Colors.green
+                : isLast
+                ? Colors.red
+                : Colors.blueGrey,
+            child: Text(
+              '${idx + 1}',
+              style: const TextStyle(color: Colors.white, fontSize: 12),
             ),
-            if (isFirst)
-              Container(
-                margin: const EdgeInsets.only(top: 4),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.green.shade100,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                child: const Text(
-                  'အစမှတ်တိုင်',
-                  style: TextStyle(fontSize: 11, color: AppColors.emeraldDark),
-                ),
+          ),
+          title: Text(
+            s.nameMm,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${s.roadMm}လမ်း၊ ${s.townshipMm}မြို့နယ်',
+                style: const TextStyle(fontSize: 12),
               ),
-            if (isLast)
-              Container(
-                margin: const EdgeInsets.only(top: 4),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.red.shade100,
-                  borderRadius: BorderRadius.circular(4),
+              if (isFirst)
+                Container(
+                  margin: const EdgeInsets.only(top: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.green.shade100,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Text(
+                    'အစမှတ်တိုင်',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppColors.emeraldDark,
+                    ),
+                  ),
                 ),
-                child: const Text(
-                  'ဆင်းရမည့်မှတ်တိုင်',
-                  style: TextStyle(fontSize: 11, color: AppColors.rose),
+              if (isLast)
+                Container(
+                  margin: const EdgeInsets.only(top: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.red.shade100,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: const Text(
+                    'ဆင်းရမည့်မှတ်တိုင်',
+                    style: TextStyle(fontSize: 11, color: AppColors.rose),
+                  ),
                 ),
-              ),
-          ],
-        ),
+            ],
+          ),
           trailing: isActive
               ? const Pill(
                   'လက်ရှိရောက်နေပါပြီ',

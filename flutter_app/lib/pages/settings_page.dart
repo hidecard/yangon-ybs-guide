@@ -123,7 +123,7 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       const Color(0xFFF59E0B),
-      "What's New in V3.6.3",
+      "What's New in V3.6.4",
       'ဗားရှင်းသစ် အချက်အလက်များ',
       const _WhatsNewSection(),
     ),
@@ -783,13 +783,11 @@ class _NotifSetupSection extends StatelessWidget {
                 // nothing on Android; use the native notification
                 // settings channel (same as the daily-tip section).
                 onPressed: () async {
-                  final ok =
-                      await NotifyService.instance.openNotificationSettings();
+                  final ok = await NotifyService.instance
+                      .openNotificationSettings();
                   if (!ok && context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Settings ဖွင့်မရပါ'),
-                      ),
+                      const SnackBar(content: Text('Settings ဖွင့်မရပါ')),
                     );
                   }
                 },
@@ -1215,14 +1213,10 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
     final state = context.read<AppState>();
     final stopNames = state.stops.map((s) => s.nameMm).toSet();
     final phrases = <String>[
-      for (final name in stopNames) ...[
+      // Exactly the three spoken forms per stop: arrived, next,
+      // destination near. Nothing else is ever announced.
+      for (final name in stopNames)
         ...VoiceService.announcementPhrasesForStop(name),
-        // The other two forms trip mode actually speaks (background
-        // pre-alert + next-stop announcement); without these the pack
-        // claimed offline coverage it did not have.
-        '$name မှတ်တိုင် ၂ မှတ်တိုင်အလိုမှာ ရောက်နေပါပြီ၊ ပြင်ဆင်ထားပါ',
-        'နောက် မှတ်တိုင် $name ပါ',
-      ],
       ...VoiceService.packExtraPhrases,
     ];
     setState(() {
@@ -1906,14 +1900,15 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               const Color(0xFFF59E0B),
-              "What's New in V3.6.3",
+              "What's New in V3.6.4",
               'ဗားရှင်းသစ် အချက်အလက်များ',
             ),
             const SizedBox(height: 16),
             _feature(
-              'v3.6.3 ပြင်ဆင်ချက်များ',
-              'အသံ ကြေညာချက် အလုပ်မလုပ်တာ ပြင်ထားပြီး၊ floating nav/trip bar '
-                  'တွေ ရှင်းအောင် ပြင်ထားပါတယ်။ Feature အကုန် ပြန်စစ်ထားပါတယ်။',
+              'v3.6.4 အသံ ကြေညာချက်',
+              'အသံ ထပ်နေ/ထပ်ပြောနေတာ ပြင်ထားပါတယ်။ အခုဆို ရောက်တဲ့ '
+                  'မှတ်တိုင်၊ နောက် မှတ်တိုင်၊ ကိုယ်ဆင်းမည့် မှတ်တိုင် '
+                  'ရောက်ခါနီးချိန်မှာပဲ တစ်ခါစီ ပြောပါမယ်။',
             ),
             _feature(
               'အသံ စမ်းရန်',

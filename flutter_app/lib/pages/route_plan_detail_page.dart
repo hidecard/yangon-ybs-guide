@@ -90,10 +90,6 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
 
   int _activeStep = 0;
   bool _arrivalEnabled = false;
-  int _arrivalDistanceMeters = 200;
-  final Set<String> _alerted = {};
-  String _prevStopKey = '';
-  String _backgroundAlertKey = '';
   String _lastMapFitKey = '';
 
   bool _tripSaved = false;
@@ -116,7 +112,6 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
         _stopsByName.putIfAbsent(s.nameMm, () => s);
       }
     }
-    _loadAlertPreferences();
     _loadTripState();
     _tripTimer = Timer.periodic(
       const Duration(seconds: 5),
@@ -391,11 +386,6 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
     );
   }
 
-  Future<void> _loadAlertPreferences() async {
-    final meters = await LocalStore.instance.arrivalAlertDistanceMeters();
-    if (mounted) setState(() => _arrivalDistanceMeters = meters);
-  }
-
   @override
   void dispose() {
     _posSub?.cancel();
@@ -421,7 +411,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
       setState(() => _livePos = pos);
       _animateMarkerTo(pos);
       _recomputeActive();
-      _checkArrival();
+      // Announcements come only from the background trip tracker
+      // (arrived+next, destination near) — the UI used to announce
+      // near/arrived too, so voices overlapped and repeated.
     });
   }
 
@@ -429,7 +421,6 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
     await _posSub?.cancel();
     _posSub = null;
     await stopBackgroundAlert();
-    _backgroundAlertKey = '';
     if (mounted) {
       _markerAnim.stop();
       setState(() {
@@ -491,70 +482,6 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
       next: currentIndex + 1 < sub.length ? sub[currentIndex + 1] : null,
       currentDistance: currentDistance,
     );
-  }
-
-  Future<void> _syncBackgroundAlert(BusStop? next) async {
-    if (!_arrivalEnabled || next == null) return;
-    final key = '$_activeStep:${next.nameMm}:${next.lat}:${next.lng}';
-    if (key == _backgroundAlertKey) return;
-    final active = steps[_activeStep];
-    final detailed = active.route.stopsDetailed;
-    final leg = _findLeg(detailed, active.fromStop, active.toStop);
-    if (leg == null) return;
-    final sub = detailed.sublist(leg.$1, leg.$2 + 1);
-    var nextIndex = sub.indexWhere((s) => s.nameMm == next.nameMm);
-    if (nextIndex < 0) return;
-    // Stops on a train leg are stations (ဘူတာ), not bus stops (မှတ်တိုင်).
-    final stopWord = active.isTrain ? 'ဘူတာ' : 'မှတ်တိုင်';
-    final queue = sub
-        .skip(nextIndex)
-        .map(
-          (stop) => <String, dynamic>{
-            'stopName': stop.nameMm,
-            'lat': stop.lat,
-            'lng': stop.lng,
-            'detail': stop.nameMm == active.toStop
-                ? 'သင်ဆင်းရမည့်$stopWord ရောက်ခါနီးပါပြီ'
-                : 'နောက်$stopWord ရောက်ခါနီးပါပြီ',
-          },
-        )
-        .toList();
-    _backgroundAlertKey = key;
-    await startBackgroundAlertQueue(queue);
-  }
-
-  void _checkArrival() {
-    if (!_arrivalEnabled || _livePos == null || steps.isEmpty) return;
-    final progress = _progressForActive();
-    if (progress == null) return;
-    _syncBackgroundAlert(progress.next);
-    // Stops on a train leg are stations (ဘူတာ), not bus stops (မှတ်တိုင်).
-    final stopWord = steps[_activeStep].isTrain ? 'ဘူတာ' : 'မှတ်တိုင်';
-
-    final next = progress.next;
-    if (next != null) {
-      final d = getDistance(_livePos!.lat, _livePos!.lng, next.lat, next.lng);
-      final key = 'next-$_activeStep-${next.nameMm}';
-      if (d <= _arrivalDistanceMeters / 1000 && !_alerted.contains(key)) {
-        _alerted.add(key);
-        final msg =
-            _activeStep == steps.length - 1 && next.nameMm == steps.last.toStop
-            ? 'သင်ဆင်းရမည့်$stopWord ${next.nameMm} ရောက်ခါနီးပါပြီ'
-            : '${next.nameMm} $stopWord နီးပါပြီ';
-        NotifyService.instance.triggerArrival(msg);
-      }
-    }
-
-    final arrivedKey = 'arrive-$_activeStep-${progress.current.nameMm}';
-    if (arrivedKey != _prevStopKey && progress.currentDistance <= 0.12) {
-      _prevStopKey = arrivedKey;
-      final msg =
-          '${progress.current.nameMm} $stopWord ရောက်ပါပြီ။ နောက်ရောက်မည့်$stopWordက ${progress.next?.nameMm ?? 'မရှိတော့ပါ'} ပါ';
-      NotifyService.instance.triggerArrival(msg);
-      if (progress.next == null) {
-        stopBackgroundAlert();
-      }
-    }
   }
 
   @override
