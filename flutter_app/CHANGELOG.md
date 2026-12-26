@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.6.4
+
+- Voice announcements no longer overlap or repeat: exactly three
+  announcements, each once per stop — arrived at stop X, next stop Y
+  (same announcement), and destination-near warning once. Removed
+  prepare/pre-alert, near-every-stop and trip-complete lines. One
+  announcer only (background trip tracker); plan/route pages no
+  longer speak too. Persisted dedupe keys + cross-isolate speaking
+  lock so UI/background can never speak at the same time.
+
 ## 3.6.3
 
 - Voice fixed end-to-end: reliable Myanmar voice detection (installed
