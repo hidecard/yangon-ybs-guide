@@ -4,6 +4,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:ybs_guide/services/local_store.dart';
 import 'package:ybs_guide/services/voice_service.dart';
 
 /// A plausible MP3 clip: valid MPEG frame header (FF F3, as the online
@@ -273,7 +274,8 @@ void main() {
           return uri.host == 'translate.google.com' ? null : fakeMp3();
         },
         clipPlayer: (source) async {
-          expect(source, isA<BytesSource>());
+          // Online clips play from the cache file, not BytesSource.
+          expect(source, isA<DeviceFileSource>());
           return VoiceOutcome.played;
         },
         deviceSpeaker: (_) async => VoiceOutcome.playbackFailed,
@@ -353,6 +355,30 @@ void main() {
       expect(order, ['start:ပထမ', 'end:ပထမ', 'start:ဒုတိယ', 'end:ဒုတိယ']);
     });
 
+    test('hung speak hits watchdog; chain stays alive', () async {
+      var calls = 0;
+      final service = VoiceService.forTesting(
+        cacheDirectory: dir,
+        speakTimeout: const Duration(milliseconds: 300),
+        downloader: (_) async => fakeMp3(),
+        clipPlayer: (_) async {
+          calls++;
+          if (calls == 1) {
+            // Wedged platform playback: never returns.
+            await Future<void>.delayed(const Duration(seconds: 30));
+          }
+          return VoiceOutcome.played;
+        },
+        deviceSpeaker: (_) async => VoiceOutcome.playbackFailed,
+      );
+      final first = await service.speakWithResult('ပထမ ကြေညာချက်');
+      expect(first.ok, isFalse);
+      expect(first.route, 'timeout');
+      // The next announcement is not queued behind the hung one.
+      final second = await service.speakWithResult('ဒုတိယ ကြေညာချက်');
+      expect(second.ok, isTrue);
+    });
+
     test('ensureCached caches every chunk of a long phrase', () async {
       final text = [
         for (var i = 0; i < 20; i++) 'မြန်မာဘာသာ အသံစမ်းသပ်မှု $i ဖြစ်ပါတယ်။',
@@ -367,6 +393,43 @@ void main() {
       expect(file, isNotNull);
       final stats = await service.cacheStats();
       expect(stats.$1, chunkTextForVoice(text).length);
+    });
+  });
+
+  group('speaking lock policy', () {
+    const now = 1000000;
+    bool can({String? holder, int at = now, bool force = false}) =>
+        LocalStore.canAcquireSpeakingLock(
+          holderOwner: holder,
+          holderAtMs: at,
+          nowMs: now,
+          owner: 'me',
+          force: force,
+        );
+
+    test('free / own / corrupt lock acquires', () {
+      expect(can(holder: null), isTrue);
+      expect(can(holder: 'me'), isTrue);
+    });
+
+    test('fresh lock held by another isolate blocks', () {
+      expect(can(holder: 'other', at: now - 1000), isFalse);
+      expect(
+        can(holder: 'other', at: now - LocalStore.speakingLockStaleMs + 1),
+        isFalse,
+      );
+    });
+
+    test('stale lock is taken over (dead/hung holder)', () {
+      expect(
+        can(holder: 'other', at: now - LocalStore.speakingLockStaleMs),
+        isTrue,
+      );
+      expect(can(holder: 'other', at: 0), isTrue);
+    });
+
+    test('force takeover always acquires', () {
+      expect(can(holder: 'other', at: now, force: true), isTrue);
     });
   });
 }
