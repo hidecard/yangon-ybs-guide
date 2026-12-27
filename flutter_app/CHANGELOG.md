@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.6.6
+
+- Voice silent again -- bulletproof fix: hard watchdog on the
+  serialized speak chain (one hung platform call queued every later
+  announcement and the Settings test behind it forever); every TTS /
+  player platform call time-boxed; speaking-lock heartbeat capped,
+  stale takeover at 12 s, bounded wait then force-takeover, stale
+  lock cleared on app start (a hung holder's heartbeat kept the lock
+  fresh forever, deferring -- i.e. losing -- every announcement);
+  background isolate reloads voice/mode/distance/vibration settings
+  (toggle changes were invisible to it); clips and device TTS back
+  on media volume (navigation-guidance stream can be muted while
+  media volume is up); online clips played from the cache file, not
+  BytesSource; Settings voice test shows route + reason diagnostic;
+  definitively-silent announcements release their once-only claim
+  for retry. Announcement rule unchanged: arrived+next and
+  destination-near only, once each.
+
 ## 3.6.5
 
 - Polish of existing features only (no new features): UI consistency,
