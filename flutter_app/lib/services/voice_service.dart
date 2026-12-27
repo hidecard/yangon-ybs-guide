@@ -441,9 +441,8 @@ class VoiceService {
     this._clipPlayer,
     this._deviceSpeaker,
     this._deviceReliable,
-    Duration? speakTimeout,
-  }) : _cacheDirOverride = cacheDirectory,
-       _speakTimeout = speakTimeout;
+    this._speakTimeout,
+  }) : _cacheDirOverride = cacheDirectory;
 
   static final VoiceService instance = VoiceService._();
 
