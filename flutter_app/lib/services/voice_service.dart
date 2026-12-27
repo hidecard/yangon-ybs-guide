@@ -119,29 +119,29 @@ Future<bool> setupBurmeseTts(FlutterTts tts) {
 }
 
 Future<void> _applyTtsSettings(FlutterTts tts) async {
+  // Every platform call is time-boxed: a wedged TTS engine that never
+  // answers one of these used to hang the serialized speak chain
+  // forever, silencing every later announcement AND the Settings
+  // test (they all queue behind the same chain).
+  Future<void> boxed(Future<dynamic> call) async {
+    try {
+      await call.timeout(const Duration(seconds: 2));
+    } catch (_) {}
+  }
   // flutter_tts maps rates differently per platform: Android takes the
   // rate as-is (1.0 = normal), iOS uses 0..1 with 0.5 = normal, so the
   // old flat 0.9 was near-normal on Android but very fast on iOS.
   final isIos = !kIsWeb && Platform.isIOS;
-  try {
-    await tts.setSpeechRate(isIos ? 0.5 : 0.9);
-  } catch (_) {}
-  try {
-    await tts.setVolume(1.0);
-  } catch (_) {}
-  try {
-    await tts.setPitch(1.0);
-  } catch (_) {}
-  // Navigation-guidance audio attributes (speech content, ducks other
-  // audio instead of fighting it). Android-only in the plugin; other
-  // platforms throw, which is fine. Without this the engine uses plain
-  // media attributes and announcements lose to whatever else is playing.
-  try {
-    await tts.setAudioAttributesForNavigation();
-  } catch (_) {}
-  try {
-    await tts.awaitSpeakCompletion(true);
-  } catch (_) {}
+  await boxed(tts.setSpeechRate(isIos ? 0.5 : 0.9));
+  await boxed(tts.setVolume(1.0));
+  await boxed(tts.setPitch(1.0));
+  // Deliberately NOT setAudioAttributesForNavigation(): navigation-
+  // guidance usage routes to its own volume stream on many phones
+  // (MIUI included), which can sit at zero while media volume is up --
+  // announcements then "play" verified but inaudible, and the
+  // media-volume advice in Settings cannot help. Default media
+  // attributes keep voice on the volume the user actually controls.
+  await boxed(tts.awaitSpeakCompletion(true));
 }
 
 Future<bool> _setupBurmeseTts(FlutterTts tts) async {
@@ -234,12 +234,26 @@ class VoiceTestResult {
 
   /// Whether a reliable offline Burmese device voice is known to exist.
   final bool deviceVoiceFound;
-  const VoiceTestResult(this.outcome, this.route, this.deviceVoiceFound);
+
+  /// Machine-readable reason trail (route attempts, HTTP status,
+  /// timeout...) shown under the Settings test result so a silent
+  /// phone can be diagnosed from a screenshot.
+  final String detail;
+  const VoiceTestResult(
+    this.outcome,
+    this.route,
+    this.deviceVoiceFound, {
+    this.detail = '',
+  });
 
   bool get ok => outcome == VoiceOutcome.played;
 
-  /// Burmese, user-facing explanation.
-  String get messageMm => switch (outcome) {
+  /// Burmese, user-facing explanation, plus a diagnostic line.
+  String get messageMm => '$_messageMm\n'
+      '(Route: $route · Device voice: ${deviceVoiceFound ? 'ရှိ' : 'မရှိ'}'
+      '${detail.isEmpty ? '' : ' · $detail'})';
+
+  String get _messageMm => switch (outcome) {
     VoiceOutcome.played => switch (route) {
       'device' => 'အသံ ထွက်ပါတယ် — ဖုန်းထဲက မြန်မာအသံကို သုံးထားပါတယ်။',
       'cached' => 'အသံ ထွက်ပါတယ် — ကြိုဒေါင်းထားတဲ့ မြန်မာအသံကို သုံးထားပါတယ်။',
@@ -417,7 +431,8 @@ class VoiceService {
     : _cacheDirOverride = null,
       _downloader = null,
       _clipPlayer = null,
-      _deviceSpeaker = null;
+      _deviceSpeaker = null,
+      _speakTimeout = null;
 
   @visibleForTesting
   VoiceService.forTesting({
@@ -426,7 +441,9 @@ class VoiceService {
     this._clipPlayer,
     this._deviceSpeaker,
     this._deviceReliable,
-  }) : _cacheDirOverride = cacheDirectory;
+    Duration? speakTimeout,
+  }) : _cacheDirOverride = cacheDirectory,
+       _speakTimeout = speakTimeout;
 
   static final VoiceService instance = VoiceService._();
 
@@ -441,6 +458,10 @@ class VoiceService {
   final VoiceBytesDownloader? _downloader;
   final VoiceClipPlayer? _clipPlayer;
   final VoiceDeviceSpeaker? _deviceSpeaker;
+  final Duration? _speakTimeout;
+
+  /// Last online-download failure reason, for the diagnostic line.
+  String _lastDownloadError = '';
 
   // Lazily built so tests (and isolates that never speak) never touch
   // the platform channels. There must be exactly one FlutterTts per
@@ -610,7 +631,11 @@ class VoiceService {
     final downloader = _downloader;
     if (downloader != null) {
       final bytes = await downloader(uri);
-      return (bytes != null && isValidMp3Bytes(bytes)) ? bytes : null;
+      if (bytes == null || !isValidMp3Bytes(bytes)) {
+        _lastDownloadError = '$host: no clip';
+        return null;
+      }
+      return bytes;
     }
     for (var attempt = 0; attempt < 2; attempt++) {
       try {
@@ -629,6 +654,9 @@ class VoiceService {
         if (response.statusCode == 200 && isValidMp3Bytes(response.bodyBytes)) {
           return response.bodyBytes;
         }
+        _lastDownloadError =
+            '$host: HTTP ${response.statusCode} '
+            '(${response.bodyBytes.length}B)';
         logInfo(
           'VoiceService.download',
           '$host -> HTTP ${response.statusCode}, '
@@ -642,6 +670,7 @@ class VoiceService {
         }
         return null;
       } catch (e) {
+        _lastDownloadError = '$host: $e';
         logInfo('VoiceService.download', '$host failed: $e');
         return null;
       }
@@ -713,14 +742,18 @@ class VoiceService {
 
   static AudioContext get _audioContext => AudioContext(
     android: const AudioContextAndroid(
-      // Speech on the navigation-guidance usage: ducks music/other
-      // audio, and stayAwake holds a partial wake lock so a clip
-      // started from the background service with the screen off is not
-      // frozen mid-playback when the CPU sleeps. Explicit mediaPlayer
-      // mode below matters too: lowLatency (SoundPool) silently drops
-      // clips of this size on many phones.
+      // Speech content on the MEDIA usage: navigation-guidance usage
+      // has its own volume stream on many phones (MIUI included) and
+      // can be muted while media volume is up, making verified
+      // playback inaudible. Media usage ducks other audio, follows
+      // the volume the user controls, and stayAwake holds a partial
+      // wake lock so a clip started from the background service with
+      // the screen off is not frozen mid-playback when the CPU
+      // sleeps. Explicit mediaPlayer mode below matters too:
+      // lowLatency (SoundPool) silently drops clips of this size on
+      // many phones.
       contentType: AndroidContentType.speech,
-      usageType: AndroidUsageType.assistanceNavigationGuidance,
+      usageType: AndroidUsageType.media,
       audioFocus: AndroidAudioFocus.gainTransientMayDuck,
       stayAwake: true,
     ),
@@ -743,7 +776,9 @@ class VoiceService {
       try {
         await _player.stop().timeout(const Duration(seconds: 3));
       } catch (_) {}
-      await _player.setReleaseMode(ReleaseMode.stop);
+      await _player
+          .setReleaseMode(ReleaseMode.stop)
+          .timeout(const Duration(seconds: 3));
 
       final completed = Completer<void>();
       var maxPosition = Duration.zero;
@@ -769,7 +804,10 @@ class VoiceService {
             mode: PlayerMode.mediaPlayer,
           )
           .timeout(const Duration(seconds: 10));
-      duration ??= await _player.getDuration().catchError((_) => null);
+      duration ??= await _player
+          .getDuration()
+          .timeout(const Duration(seconds: 3))
+          .catchError((_) => null);
 
       final maxWait = Duration(
         seconds: (20 + textLength * 0.3).clamp(20, 45).round(),
@@ -835,7 +873,11 @@ class VoiceService {
       try {
         await _tts.stop().timeout(const Duration(seconds: 2));
       } catch (_) {}
-      await _tts.awaitSpeakCompletion(true);
+      try {
+        await _tts
+            .awaitSpeakCompletion(true)
+            .timeout(const Duration(seconds: 2));
+      } catch (_) {}
 
       _ttsStarted = false;
       final error = Completer<void>();
@@ -895,9 +937,10 @@ class VoiceService {
 
   // ---- Speak pipeline ----
 
-  Future<({VoiceOutcome outcome, String route})> _speakChunk(
+  Future<({VoiceOutcome outcome, String route, String detail})> _speakChunk(
     String chunk,
   ) async {
+    final trail = <String>[];
     // 1. Cached clip.
     final cached = await _cachedFileFor(chunk);
     if (cached != null) {
@@ -906,10 +949,11 @@ class VoiceService {
         chunk.length,
       );
       if (outcome == VoiceOutcome.played) {
-        return (outcome: outcome, route: 'cached');
+        return (outcome: outcome, route: 'cached', detail: trail.join(', '));
       }
       // A clip that will not play must not stay cached: delete it and
       // fall through to a fresh download.
+      trail.add('cached:$outcome');
       logInfo(
         'VoiceService.speak',
         'cached clip failed ($outcome), re-downloading',
@@ -917,27 +961,32 @@ class VoiceService {
       await cached.delete().catchError((_) => cached);
     }
 
-    // 2. Stream/download from both hosts. Play from bytes first; only
-    // a verified play earns a place in the cache.
+    // 2. Download from both hosts, write the validated clip to the
+    // cache file FIRST and play from that file. BytesSource playback
+    // goes through a plugin temp-file path that silently fails on
+    // some phones (MIUI); DeviceFileSource is the same path the
+    // cached route already proves. A clip that will not play is
+    // deleted again so it cannot poison the cache.
     var sawDownload = false;
     for (final host in voiceHosts) {
       final bytes = await _downloadFromHost(host, chunk);
-      if (bytes == null) continue;
+      if (bytes == null) {
+        trail.add(_lastDownloadError);
+        continue;
+      }
       sawDownload = true;
+      final file = await _writeCache(chunk, bytes);
       final outcome = await _playSource(
-        BytesSource(bytes, mimeType: 'audio/mpeg'),
+        file != null
+            ? DeviceFileSource(file.path, mimeType: 'audio/mpeg')
+            : BytesSource(bytes, mimeType: 'audio/mpeg'),
         chunk.length,
       );
       if (outcome == VoiceOutcome.played) {
-        // Await the cache write: playback is already finished, the
-        // write is a small local file, and returning before it lands
-        // races the next announcement (and app shutdown) against the
-        // rename -- the verified clip must actually be cached for
-        // offline reuse when speak completes. _writeCache swallows
-        // its own errors, so this cannot fail the announcement.
-        await _writeCache(chunk, bytes);
-        return (outcome: outcome, route: 'online');
+        return (outcome: outcome, route: 'online', detail: trail.join(', '));
       }
+      trail.add('$host clip:$outcome');
+      if (file != null) await file.delete().catchError((_) => file);
       logInfo(
         'VoiceService.speak',
         'clip from $host failed to play ($outcome), trying next route',
@@ -947,18 +996,24 @@ class VoiceService {
     // 3. Forced device TTS.
     final deviceOutcome = await _speakDevice(chunk);
     if (deviceOutcome == VoiceOutcome.played) {
-      return (outcome: deviceOutcome, route: 'device');
+      return (outcome: deviceOutcome, route: 'device', detail: trail.join(', '));
     }
+    trail.add('device:$deviceOutcome');
     if (!sawDownload && _deviceReliable != true) {
       // Nothing could be fetched and there is no reliable device
       // voice: that is "no voice available", not a playback error.
-      return (outcome: VoiceOutcome.noVoiceAvailable, route: 'online');
+      return (
+        outcome: VoiceOutcome.noVoiceAvailable,
+        route: 'online',
+        detail: trail.join(', '),
+      );
     }
     return (
       outcome: deviceOutcome == VoiceOutcome.unverified
           ? VoiceOutcome.unverified
           : VoiceOutcome.playbackFailed,
       route: sawDownload ? 'online' : 'device',
+      detail: trail.join(', '),
     );
   }
 
@@ -972,14 +1027,17 @@ class VoiceService {
       );
     }
     final routes = <String>{};
+    var detail = '';
     for (final chunk in chunks) {
       final result = await _speakChunk(chunk);
       routes.add(result.route);
+      if (result.detail.isNotEmpty) detail = result.detail;
       if (result.outcome != VoiceOutcome.played) {
         return VoiceTestResult(
           result.outcome,
           result.route,
           _deviceReliable ?? false,
+          detail: result.detail,
         );
       }
     }
@@ -987,6 +1045,7 @@ class VoiceService {
       VoiceOutcome.played,
       routes.length == 1 ? routes.single : 'mixed',
       _deviceReliable ?? false,
+      detail: detail,
     );
   }
 
@@ -995,9 +1054,48 @@ class VoiceService {
   /// happened. Calls are serialized so announcements queue instead of
   /// cutting each other off.
   Future<VoiceTestResult> speakWithResult(String text) {
-    final run = _speakChain.then((_) => _speakNow(text));
+    final run = _speakChain.then((_) => _speakGuarded(text));
     _speakChain = run.then<void>((_) {}, onError: (_) {});
     return run;
+  }
+
+  /// Hard watchdog around one announcement. Every route inside is
+  /// time-boxed, but a platform call that never returns must still
+  /// not deadlock the serialized chain: one hung speak used to queue
+  /// every later announcement and the Settings test behind it
+  /// forever (total silence, spinner never ends). On timeout the
+  /// player/TTS are stopped best-effort and the chain moves on.
+  Future<VoiceTestResult> _speakGuarded(String text) async {
+    final limit =
+        _speakTimeout ??
+        Duration(seconds: (45 + text.length * 0.2).clamp(45, 75).round());
+    try {
+      return await _speakNow(text).timeout(limit);
+    } on TimeoutException {
+      logError(
+        'VoiceService.speakWatchdog',
+        TimeoutException('speak exceeded $limit'),
+        StackTrace.current,
+      );
+      // Test seams have no real player/engine to stop (and touching
+      // the lazy platform objects in tests is pointless).
+      if (_clipPlayer == null) {
+        try {
+          await _player.stop().timeout(const Duration(seconds: 2));
+        } catch (_) {}
+      }
+      if (_deviceSpeaker == null) {
+        try {
+          await _tts.stop().timeout(const Duration(seconds: 2));
+        } catch (_) {}
+      }
+      return VoiceTestResult(
+        VoiceOutcome.playbackFailed,
+        'timeout',
+        _deviceReliable ?? false,
+        detail: 'watchdog ${limit.inSeconds}s',
+      );
+    }
   }
 
   /// Settings voice test: speaks a Burmese line through the same
@@ -1014,13 +1112,19 @@ class VoiceService {
   /// the floor: the old claim-first order permanently lost an
   /// announcement whenever the other isolate was still speaking
   /// (arrived+next easily takes >8 s with downloads), because the key
-  /// was already claimed when the lock wait gave up. Waiting is
-  /// bounded (~30 s, past the 20 s stale-lock takeover, so a holder
-  /// that died mid-announcement cannot block this one forever), and
-  /// the holder heartbeats the lock while speaking so a long
-  /// announcement is never mistaken for a dead holder and overlapped.
-  /// Returns false when skipped as a duplicate or when the floor
-  /// never freed up (unclaimed, so a later tick may retry).
+  /// was already claimed when the lock wait gave up.
+  ///
+  /// The lock can never silence voice permanently:
+  /// - a lock older than LocalStore.speakingLockStaleMs (12 s) is
+  ///   taken over (holder died);
+  /// - the heartbeat that keeps a live holder fresh is CAPPED, so a
+  ///   holder hung mid-speak (its timer still running) goes stale
+  ///   instead of blocking every later announcement forever -- that
+  ///   was the v3.6.5 total-silence trap;
+  /// - after a bounded ~14 s wait this announcement force-takes the
+  ///   floor rather than being dropped (trip index advances whether
+  ///   or not it spoke, so deferring = losing it).
+  /// Returns false only when skipped as a duplicate.
   Future<bool> speakOncePhrases(
     List<String> phrases, {
     required String dedupeKey,
@@ -1028,52 +1132,70 @@ class VoiceService {
     if (phrases.isEmpty) return false;
     final owner = 'voice:${identityHashCode(this)}:$dedupeKey';
     var locked = false;
-    for (var i = 0; i < 120 && !locked; i++) {
+    for (var i = 0; i < 56 && !locked; i++) {
       locked = await LocalStore.instance.tryAcquireSpeakingLock(owner);
       if (!locked) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
       }
     }
     if (!locked) {
-      logInfo('VoiceService.speakOnce', 'floor busy, deferred: $dedupeKey');
-      return false;
+      // Floor never freed: holder is hung or its heartbeat is wedged.
+      // Force-take it -- this announcement must not be lost.
+      locked = await LocalStore.instance.tryAcquireSpeakingLock(
+        owner,
+        force: true,
+      );
+      logInfo('VoiceService.speakOnce', 'floor force-taken: $dedupeKey');
     }
-    final heartbeat = Timer.periodic(
-      const Duration(seconds: 5),
-      (_) => unawaited(
+    var beats = 0;
+    final heartbeat = Timer.periodic(const Duration(seconds: 4), (timer) {
+      // Cap the heartbeat (~24 s): past that this holder is either
+      // done, hung, or speaking something pathologically long, and
+      // the lock must be allowed to go stale for the next announcer.
+      if (++beats > 6) {
+        timer.cancel();
+        return;
+      }
+      unawaited(
         LocalStore.instance
             .tryAcquireSpeakingLock(owner)
             .catchError((_) => false),
-      ),
-    );
+      );
+    });
     try {
       if (!await LocalStore.instance.claimAnnouncement(dedupeKey)) {
         logInfo('VoiceService.speakOnce', 'duplicate skipped: $dedupeKey');
         return false;
       }
       var anyPlayed = false;
-      var allNoVoice = true;
+      var allDefinitelySilent = true;
       for (final phrase in phrases) {
         final result = await speakWithResult(phrase);
         anyPlayed = anyPlayed || result.ok;
-        allNoVoice =
-            allNoVoice && result.outcome == VoiceOutcome.noVoiceAvailable;
+        // noVoiceAvailable / playbackFailed (incl. watchdog timeout)
+        // definitively produced no audio; unverified might have.
+        allDefinitelySilent =
+            allDefinitelySilent &&
+            result.outcome != VoiceOutcome.unverified &&
+            !result.ok;
         if (!result.ok) {
           logInfo(
             'VoiceService.speakOnce',
-            'not played: ${result.outcome} via ${result.route} for "$phrase"',
+            'not played: ${result.outcome} via ${result.route} '
+            '(${result.detail}) for "$phrase"',
           );
         }
       }
-      if (!anyPlayed && allNoVoice) {
+      if (!anyPlayed && allDefinitelySilent) {
         // Definitively silent (offline, nothing cached, no device
-        // voice): release the claim so a later tick can retry, e.g.
-        // destination-near once internet is back. Any outcome that
-        // might have produced audio keeps the claim — once-only.
+        // voice, or a wedged route): release the claim so a later
+        // tick can retry, e.g. destination-near once internet is
+        // back. Any outcome that might have produced audio keeps
+        // the claim -- once-only.
         await LocalStore.instance.releaseAnnouncementClaim(dedupeKey);
         logInfo(
           'VoiceService.speakOnce',
-          'no voice, claim released: $dedupeKey',
+          'silent, claim released: $dedupeKey',
         );
       }
       return true;

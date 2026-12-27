@@ -82,6 +82,7 @@ class LocalStore {
 
   Future<int> arrivalAlertDistanceMeters() async {
     final p = await _p;
+    await p.reload();
     return p.getInt(_arrivalDistanceKey) ?? 200;
   }
 
@@ -92,6 +93,7 @@ class LocalStore {
 
   Future<String> arrivalAlertMode() async {
     final p = await _p;
+    await p.reload();
     return p.getString(_arrivalModeKey) ?? alertModeBoth;
   }
 
@@ -120,6 +122,7 @@ class LocalStore {
 
   Future<bool> vibrationEnabled() async {
     final p = await _p;
+    await p.reload();
     return p.getBool(_vibrationEnabledKey) ?? true;
   }
 
@@ -134,6 +137,11 @@ class LocalStore {
   /// Spoken next-stop announcements during a trip (default on).
   Future<bool> voiceAnnouncementsEnabled() async {
     final p = await _p;
+    // Reload: the background isolate caches SharedPreferences, so a
+    // voice toggle flipped in the UI isolate was invisible here until
+    // the service restarted -- announcements stayed silent (or kept
+    // speaking) against the user's setting.
+    await p.reload();
     return p.getBool(_voiceEnabledKey) ?? true;
   }
 
@@ -175,10 +183,35 @@ class LocalStore {
     if (keys.remove(key)) await p.setStringList(_announcedKeysKey, keys);
   }
 
+  /// A speaking lock older than this is stale: its holder died or hung
+  /// mid-announcement and must never block voice forever. Short on
+  /// purpose -- a live holder heartbeats well inside this window, and
+  /// the heartbeat itself is capped (see VoiceService.speakOncePhrases)
+  /// so even a hung-but-alive holder goes stale.
+  static const speakingLockStaleMs = 12000;
+
+  /// Pure lock decision, unit-tested: acquire when free, ours, stale,
+  /// corrupt, or forced. [force] is the last-resort takeover after a
+  /// bounded wait -- a possibly-overlapping announcement beats a
+  /// permanently silent one.
+  static bool canAcquireSpeakingLock({
+    required String? holderOwner,
+    required int holderAtMs,
+    required int nowMs,
+    required String owner,
+    bool force = false,
+  }) {
+    if (force) return true;
+    if (holderOwner == null || holderOwner == owner) return true;
+    return nowMs - holderAtMs >= speakingLockStaleMs;
+  }
+
   /// One voice at a time across isolates: succeeds when no other
-  /// isolate holds a fresh lock. A lock older than 20 s is stale
-  /// (holder died mid-announcement) and may be taken over.
-  Future<bool> tryAcquireSpeakingLock(String owner) async {
+  /// isolate holds a fresh lock (see [canAcquireSpeakingLock]).
+  Future<bool> tryAcquireSpeakingLock(
+    String owner, {
+    bool force = false,
+  }) async {
     final p = await _p;
     await p.reload();
     final raw = p.getString(_speakingLockKey);
@@ -187,7 +220,15 @@ class LocalStore {
       try {
         final m = Map<String, dynamic>.from(json.decode(raw) as Map);
         final at = (m['at'] as num?)?.toInt() ?? 0;
-        if (m['owner'] != owner && now - at < 20000) return false;
+        if (!canAcquireSpeakingLock(
+          holderOwner: m['owner']?.toString(),
+          holderAtMs: at,
+          nowMs: now,
+          owner: owner,
+          force: force,
+        )) {
+          return false;
+        }
       } catch (_) {
         // Corrupt lock: take over below.
       }
@@ -197,6 +238,26 @@ class LocalStore {
       json.encode({'owner': owner, 'at': now}),
     );
     return true;
+  }
+
+  /// App-start cleanup: drop a speaking lock left stale by a killed /
+  /// hung previous process so the first announcement is never deferred
+  /// behind a dead holder. A fresh lock (background service speaking
+  /// right now) is left alone.
+  Future<void> clearStaleSpeakingLock() async {
+    final p = await _p;
+    await p.reload();
+    final raw = p.getString(_speakingLockKey);
+    if (raw == null) return;
+    try {
+      final m = Map<String, dynamic>.from(json.decode(raw) as Map);
+      final at = (m['at'] as num?)?.toInt() ?? 0;
+      if (DateTime.now().millisecondsSinceEpoch - at >= speakingLockStaleMs) {
+        await p.remove(_speakingLockKey);
+      }
+    } catch (_) {
+      await p.remove(_speakingLockKey);
+    }
   }
 
   Future<void> releaseSpeakingLock(String owner) async {
