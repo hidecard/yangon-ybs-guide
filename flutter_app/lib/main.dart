@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'config.dart';
 import 'l10n/app_strings.dart';
 import 'state/app_state.dart';
+import 'services/local_store.dart';
 import 'services/notify_service.dart';
 import 'services/background_alert_service.dart';
 import 'util/app_log.dart' show logError;
@@ -54,6 +55,15 @@ void overlayMain() {
 Future<void> _initializePlatformServices() async {
   // Service initialization is best-effort: notifications/background execution
   // can be unavailable on web or denied by the user, but must not block startup.
+  try {
+    // Drop a speaking lock left stale by a killed/hung previous
+    // process so the first announcement is never deferred behind it.
+    await LocalStore.instance.clearStaleSpeakingLock().timeout(
+      const Duration(seconds: 3),
+    );
+  } catch (e, st) {
+    logError('main.clearStaleSpeakingLock', e, st);
+  }
   try {
     await NotifyService.instance.init().timeout(const Duration(seconds: 8));
   } catch (e, st) {
