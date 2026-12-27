@@ -123,7 +123,7 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       AppColors.brandHover,
-      "What's New in V3.6.5",
+      "What's New in V3.6.6",
       'ဗားရှင်းသစ် အချက်အလက်များ',
       const _WhatsNewSection(),
     ),
@@ -1232,11 +1232,12 @@ class _VoiceTestAndPackState extends State<_VoiceTestAndPack> {
     VoiceTestResult result;
     try {
       result = await VoiceService.instance.testVoice();
-    } catch (_) {
-      result = const VoiceTestResult(
+    } catch (e) {
+      result = VoiceTestResult(
         VoiceOutcome.playbackFailed,
         'online',
         false,
+        detail: '$e',
       );
     }
     if (!mounted) return;
@@ -1975,10 +1976,16 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               AppColors.brandHover,
-              "What's New in V3.6.5",
+              "What's New in V3.6.6",
               'ဗားရှင်းသစ် အချက်အလက်များ',
             ),
             const SizedBox(height: 16),
+            _feature(
+              'v3.6.6 အသံ ပြန်ပြင်ချက်',
+              'အသံ မထွက်တော့တဲ့ ပြဿနာ ပြင်ထားပါတယ် — အသံ လမ်းကြောင်း '
+                  'တစ်ခုခု ရပ်နေရင်လည်း ကျန်တာ ဆက်အလုပ်လုပ်ပြီး '
+                  'Settings အသံ စမ်းရန်မှာ Route/အကြောင်းရင်း ပြပေးပါတယ်။',
+            ),
             _feature(
               'v3.6.5 ပိုကောင်းအောင် ပြင်ဆင်ချက်',
               'Feature အသစ် မဟုတ်ပါ — ရှိပြီးသားတွေကို ပိုမြန်၊ ပိုရှင်း၊ '
