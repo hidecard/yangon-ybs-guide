@@ -2,7 +2,9 @@
 
 A comprehensive bus route guide application for Yangon, Myanmar, featuring interactive maps, an AI-powered route assistant, real-time user updates, and offline functionality.
 
-> This repository contains both the React web app on `main` and the cross-platform Flutter app on `V3`. The Flutter implementation is documented in [`flutter_app/README.md`](flutter_app/README.md), with release notes in [`flutter_app/CHANGELOG.md`](flutter_app/CHANGELOG.md).
+> **Latest release: v3.6.6** (Android AAB build 36; package `net.arkaryan.ybs_ai`). Voice announcements fire once each for arrived / next stop / destination-near. Play Store submission of build 36 and phone retest are still owed — the store listing may not show v3.6.6 yet.
+> This repository contains the React web app and the Flutter app (`flutter_app/`, documented in [`flutter_app/README.md`](flutter_app/README.md), release notes in [`flutter_app/CHANGELOG.md`](flutter_app/CHANGELOG.md)). The v3.6.6 release is cut from `main` (284283c); older `V3`-branch references below are historical.
+GitHub Actions validates the Flutter project automatically through `.github/workflows/flutter.yml`.
 
 ## Flutter app
 
@@ -339,6 +341,11 @@ The assistant uses a **custom keyword extractor** for Myanmar language:
 - **admin-feedback.ts** — paginated feedback management
 
 ## 📊 Version History
+
+### v3.6.6
+
+- 🔊 Voice announcement fixes: silence watchdog, lock/media-volume handling and diagnostics; announcements once-only (arrived + next + destination-near)
+- 📦 Android AAB build 36 prepared for Play Store submission (submission + phone retest owed)
 
 ### v3.3
 - 👥 **Group Trip Sharing** — share your route with friends via link
