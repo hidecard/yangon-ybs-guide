@@ -46,6 +46,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
   bool _searching = false;
   bool _hasSearched = false;
   bool _locating = false;
+  ({double lat, double lng})? _myPos;
   bool _includeReturn = true;
 
   /// Include the Yangon city train routes in the search (default on).
@@ -421,6 +422,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
       ).showSnackBar(const SnackBar(content: Text('တည်နေရာ မရနိုင်ပါ')));
       return;
     }
+    _myPos = (lat: p.latitude, lng: p.longitude);
     BusStop nearest = stops.first;
     double minD = getDistance(
       p.latitude,
@@ -536,6 +538,8 @@ class _FindRoutePageState extends State<FindRoutePage> {
                 label: s.originLabel,
                 value: _startOpt,
                 options: options,
+                nearLat: _myPos?.lat,
+                nearLng: _myPos?.lng,
                 indicator: AppColors.emerald,
                 onChanged: (o) => _setStop(true, o),
                 onTextChanged: (text) => _onStopTextChanged(true, text),
@@ -593,6 +597,10 @@ class _FindRoutePageState extends State<FindRoutePage> {
                 label: s.destinationLabel,
                 value: _endOpt,
                 options: options,
+                // Same-named destinations rank nearest to the origin
+                // (or to me) first.
+                nearLat: _startStop?.lat ?? _myPos?.lat,
+                nearLng: _startStop?.lng ?? _myPos?.lng,
                 indicator: AppColors.rose,
                 onChanged: (o) => _setStop(false, o),
                 onTextChanged: (text) => _onStopTextChanged(false, text),
@@ -1189,6 +1197,8 @@ class _StopField extends StatefulWidget {
   final ValueChanged<StopOption?> onChanged;
   final ValueChanged<String>? onTextChanged;
   final Widget? trailing;
+  final double? nearLat;
+  final double? nearLng;
   const _StopField({
     required this.label,
     required this.value,
@@ -1197,6 +1207,8 @@ class _StopField extends StatefulWidget {
     required this.onChanged,
     this.onTextChanged,
     this.trailing,
+    this.nearLat,
+    this.nearLng,
   });
 
   @override
@@ -1274,7 +1286,12 @@ class _StopFieldState extends State<_StopField> {
             // Option display strings carry "road · township", so results
             // show the township alongside the name and same-named stops
             // stay distinguishable.
-            return searchStopOptions(t.text, widget.options);
+            return searchStopOptions(
+              t.text,
+              widget.options,
+              nearLat: widget.nearLat,
+              nearLng: widget.nearLng,
+            );
           },
           onSelected: (o) => widget.onChanged(o),
           optionsViewBuilder: (context, onSelected, opts) {
@@ -1299,12 +1316,31 @@ class _StopFieldState extends State<_StopField> {
                       final o = opts.elementAt(i);
                       return ListTile(
                         minTileHeight: 48,
-                        title: Text(
-                          o.display,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13),
+                        leading: const Icon(
+                          Icons.place_outlined,
+                          size: 18,
+                          color: AppColors.brand,
                         ),
+                        title: Text(
+                          o.raw,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: o.subtitle.isEmpty
+                            ? null
+                            : Text(
+                                o.subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.slate600,
+                                ),
+                              ),
                         onTap: () => onSelected(o),
                       );
                     },

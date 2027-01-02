@@ -34,6 +34,7 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
   final Set<String> _alerted = {};
   int _prevArriveIdx = -1;
   double _mapZoom = 12;
+  LatLngBounds? _mapBounds;
   int? _selectedStopIdx;
 
   /// Arrival threshold (km) for the in-app watcher. Loaded from the
@@ -149,46 +150,79 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
         final activeUnique = active >= 0 && active < _stops.length
             ? uniqueStops.indexWhere((s) => s.nameMm == _stops[active].nameMm)
             : -1;
+
+        // Turnaround terminus (farthest stop from the start in the
+        // RAW sequence), mapped onto the unique list. uniqueStops.last
+        // is a return-leg stop back near the start (YBS 30: ၃၅ next
+        // to ရုံးရှေ့) -- using it as "the end" overlapped the start
+        // label and garbled the stats row.
+        final rawPoints = [for (final s in _stops) LatLng(s.lat, s.lng)];
+        final terminusRaw = turnaroundIndex(rawPoints);
+        final terminusUnique = terminusRaw >= 0
+            ? uniqueStops.indexWhere(
+                (s) => s.nameMm == _stops[terminusRaw].nameMm,
+              )
+            : uniqueStops.length - 1;
+        final endIdx = terminusUnique >= 0
+            ? terminusUnique
+            : uniqueStops.length - 1;
+
         // Label only ends + current/next/selected at low zoom, denser
-        // as the user zooms in (mapLabelIndices). Labelling all 116
-        // stops was an unreadable overlapping pile.
+        // as the user zooms in (mapLabelIndices), then place labels
+        // with edge-flip + collision hiding (mapLabelPlacements).
+        final priority = <int>{
+          0,
+          endIdx,
+          if (activeUnique >= 0) activeUnique,
+          if (activeUnique >= 0) activeUnique + 1,
+          if (_selectedStopIdx != null) _selectedStopIdx!,
+        };
         final labelled = mapLabelIndices(
           count: uniqueStops.length,
           zoom: _mapZoom,
-          priority: {
-            if (activeUnique >= 0) activeUnique,
-            if (activeUnique >= 0) activeUnique + 1,
-            if (_selectedStopIdx != null) _selectedStopIdx!,
-          },
+          priority: priority,
+          ends: {0, endIdx},
         );
-        var labelSideFlip = false;
+        final uniquePoints = [
+          for (final s in uniqueStops) LatLng(s.lat, s.lng),
+        ];
+        final placements = uniquePoints.isEmpty
+            ? const <int, LabelSide>{}
+            : mapLabelPlacements(
+                points: uniquePoints,
+                labelled: labelled,
+                bounds:
+                    _mapBounds ??
+                    (uniquePoints.length >= 2
+                        ? LatLngBounds.fromPoints(uniquePoints)
+                        : LatLngBounds.fromPoints([
+                            uniquePoints.first,
+                            uniquePoints.first,
+                          ])),
+                priority: priority,
+              );
         for (int i = 0; i < uniqueStops.length; i++) {
           final stop = uniqueStops[i];
           final isFirst = i == 0;
-          final isLast = i == uniqueStops.length - 1;
-          final showLabel = labelled.contains(i);
-          final side = (isFirst || isLast || i == activeUnique)
-              ? LabelSide.above
-              : (labelSideFlip = !labelSideFlip)
-              ? LabelSide.right
-              : LabelSide.left;
+          final isEnd = i == endIdx;
+          final side = placements[i];
           markers.add(
             dotMarker(
               LatLng(stop.lat, stop.lng),
               color: isFirst
                   ? AppColors.emerald
-                  : isLast
+                  : isEnd
                   ? AppColors.rose
                   : i == activeUnique
                   ? AppColors.brand
                   : Colors.white,
-              border: isFirst || isLast || i == activeUnique
+              border: isFirst || isEnd || i == activeUnique
                   ? Colors.white
                   : route.color,
-              size: isFirst || isLast || i == activeUnique ? 14 : 8,
-              label: showLabel ? stop.nameMm : null,
-              labelSide: side,
-              labelBold: isFirst || isLast || i == activeUnique,
+              size: isFirst || isEnd || i == activeUnique ? 14 : 8,
+              label: side != null ? stop.nameMm : null,
+              labelSide: side ?? LabelSide.above,
+              labelBold: isFirst || isEnd || i == activeUnique,
             ),
           );
         }
@@ -197,14 +231,15 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
           markers.add(livePositionMarker(LatLng(_livePos!.lat, _livePos!.lng)));
         }
 
-        final polylines = <Polyline>[
-          if (uniqueStops.isNotEmpty)
-            Polyline(
-              points: uniqueStops.map((s) => LatLng(s.lat, s.lng)).toList(),
-              color: route.color,
-              strokeWidth: 4,
-            ),
-        ];
+        // Polyline from the RAW stop sequence (out + return legs),
+        // split on large gaps. The old line joined the
+        // name-deduplicated list, drawing a 17-39 km straight
+        // diagonal from the terminus to a return-leg stop.
+        final polylines = routePolylines(
+          rawPoints,
+          color: route.color,
+          strokeWidth: 4,
+        );
 
         return Scaffold(
           appBar: AppBar(
@@ -261,6 +296,10 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                           ? LatLng(_stops.first.lat, _stops.first.lng)
                           : const LatLng(16.8, 96.15),
                       zoom: 12,
+                      // First frame fits the whole route with label
+                      // padding (was: centred on stop 1 at zoom 12,
+                      // most of the route + labels off-screen).
+                      fitPoints: rawPoints,
                       markers: markers,
                       polylines: polylines,
                       onPositionChanged: (camera, _) {
@@ -268,7 +307,12 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                         // changes, not on every pan frame.
                         if (camera.zoom.floor() != _mapZoom.floor() &&
                             mounted) {
-                          setState(() => _mapZoom = camera.zoom);
+                          setState(() {
+                            _mapZoom = camera.zoom;
+                            _mapBounds = camera.visibleBounds;
+                          });
+                        } else {
+                          _mapBounds = camera.visibleBounds;
                         }
                       },
                       onTap: (_, point) {
@@ -351,61 +395,7 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                         children: [
                           if (_tracking && _livePos != null)
                             _guidanceCard(uniqueStops, activeUnique),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'စုစုပေါင်းမှတ်တိုင်',
-                                    style: UI.label,
-                                  ),
-                                  Text(
-                                    '${uniqueStops.length}',
-                                    style: const TextStyle(
-                                      fontSize: 24,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const Spacer(),
-                              Flexible(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Text(
-                                      uniqueStops.isNotEmpty
-                                          ? uniqueStops.first.nameMm
-                                          : '—',
-                                      textAlign: TextAlign.end,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                    Container(
-                                      width: 1,
-                                      height: 12,
-                                      color: AppColors.slate200,
-                                      margin: const EdgeInsets.symmetric(
-                                        vertical: 4,
-                                      ),
-                                    ),
-                                    Text(
-                                      uniqueStops.isNotEmpty
-                                          ? uniqueStops.last.nameMm
-                                          : '—',
-                                      textAlign: TextAlign.end,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w500,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
+                          _statsCard(uniqueStops, endIdx),
                           const Divider(height: 24),
                           if (_arrivalMessage != null) _arrivalBanner(),
                           const SizedBox(height: 8),
@@ -415,12 +405,8 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                           ),
                           const SizedBox(height: 8),
                           ...uniqueStops.asMap().entries.map(
-                            (e) => _stopTile(
-                              e.key,
-                              e.value,
-                              activeUnique,
-                              uniqueStops.length,
-                            ),
+                            (e) =>
+                                _stopTile(e.key, e.value, activeUnique, endIdx),
                           ),
                           const SizedBox(height: 8),
                         ],
@@ -433,6 +419,67 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
           ),
         );
       },
+    );
+  }
+
+  /// Total stops + direction ends. The old row put the count on the
+  /// left and start/end names stacked at the right edge, where the
+  /// (wrong) end name wrapped into a garbled column at phone width.
+  /// Three equal cells, labels above values, ellipsis throughout.
+  Widget _statsCard(List<BusStop> stops, int endIdx) {
+    Widget cell(String label, String value, {bool big = false}) {
+      return Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: UI.label,
+            ),
+            const SizedBox(height: 3),
+            Text(
+              value,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: big ? 24 : 15,
+                height: 1.25,
+                fontWeight: FontWeight.w800,
+                color: AppColors.text,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: AppColors.brandLight,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.borderLight),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          cell('စုစုပေါင်းမှတ်တိုင်', '${stops.length}', big: true),
+          const SizedBox(width: 12),
+          cell('အစမှတ်တိုင်', stops.isNotEmpty ? stops.first.nameMm : '—'),
+          const Padding(
+            padding: EdgeInsets.only(top: 22, right: 12),
+            child: Icon(Icons.arrow_forward, size: 16, color: AppColors.brand),
+          ),
+          cell(
+            'ဂိတ်ဆုံးမှတ်တိုင်',
+            stops.isNotEmpty && endIdx >= 0 && endIdx < stops.length
+                ? stops[endIdx].nameMm
+                : '—',
+          ),
+        ],
+      ),
     );
   }
 
@@ -608,9 +655,9 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
     );
   }
 
-  Widget _stopTile(int idx, BusStop s, int active, int total) {
+  Widget _stopTile(int idx, BusStop s, int active, int endIdx) {
     final isFirst = idx == 0;
-    final isLast = idx == total - 1;
+    final isLast = idx == endIdx;
     final isActive = idx == active;
 
     return Container(
@@ -688,7 +735,7 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                     borderRadius: BorderRadius.circular(4),
                   ),
                   child: const Text(
-                    'ဆင်းရမည့်မှတ်တိုင်',
+                    'ဂိတ်ဆုံးမှတ်တိုင်',
                     style: TextStyle(fontSize: 11, color: Color(0xFFBE123C)),
                   ),
                 ),

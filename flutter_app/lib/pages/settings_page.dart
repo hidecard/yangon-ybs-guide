@@ -124,7 +124,7 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       AppColors.brandHover,
-      "What's New in V3.7.1",
+      "What's New in V3.7.2",
       'ဗားရှင်းသစ် အချက်အလက်များ',
       const _WhatsNewSection(),
     ),
@@ -1982,12 +1982,21 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               AppColors.brandHover,
-              "What's New in V3.7.1",
+              "What's New in V3.7.2",
               'ဗားရှင်းသစ် အချက်အလက်များ',
             ),
             const SizedBox(height: 8),
             const Center(child: Mascot(pose: MascotPose.cool, size: 104)),
             const SizedBox(height: 8),
+            _feature(
+              'v3.7.2 မြေပုံနှင့် မှတ်တိုင်ရှာဖွေမှု ပြင်ချက်',
+              'မြေပုံ မီးခိုးရောင် ဖြစ်နေတာ ပြင်ပြီး လမ်းကြောင်း တစ်ခုလုံး '
+                  'တစ်ခါတည်း မြင်ရပါမယ်၊ မှတ်တိုင်အမည် label များ '
+                  'မထပ်/မပြတ်တော့ပါ၊ လမ်းကြောင်းမျဉ်း ထောင့်ဖြတ် '
+                  'ဆွဲထားတာ မရှိတော့ပါ၊ မှတ်တိုင်ရှာရာတွင် အမည် '
+                  'အပိုင်းအစ/နေရာလွတ်/အင်္ဂလိပ်အမည်ဖြင့်ပါ ရှာနိုင်ပြီး '
+                  'အနီးဆုံးနှင့် အမှန်ဆုံး ရလဒ် အရင် ပြပါမယ်။',
+            ),
             _feature(
               'v3.7.1 UI/UX နှင့် လမ်းကြောင်း တိကျမှု ပြင်ချက်',
               'အနီးဆုံးမှတ်တိုင် ကတ်များ ကျစ်လျစ်ပြီး ထပ်နေတဲ့ မှတ်တိုင် '

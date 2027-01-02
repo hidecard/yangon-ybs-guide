@@ -92,6 +92,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
 
   int _activeStep = 0;
   double _mapZoom = 13;
+  LatLngBounds? _mapBounds;
   bool _arrivalEnabled = false;
   String _lastMapFitKey = '';
 
@@ -591,23 +592,10 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
       uniqueVisible.add(s);
     }
 
-    // Role labels for the whole plan: boarding, each transfer, and the final
-    // alighting stop.
-    final roleByStop = <String, String>{};
-    if (steps.isNotEmpty) {
-      roleByStop[steps.first.fromStop] = 'စီးရမည့်မှတ်တိုင်';
-      for (int i = 1; i < steps.length; i++) {
-        roleByStop[steps[i].fromStop] = 'ကားပြောင်းစီးရမည့်မှတ်တိုင်';
-      }
-      roleByStop[steps.last.toStop] = 'ဆင်းရမည့်မှတ်တိုင်';
-    }
-
-    // Show each stop marker only once, even when names are duplicated along the
-    // forward/backward leg.
-    final markerNames = <String>{};
     // Label density by zoom (mapLabelIndices): ends + trip current/next
-    // always, intermediates appear as the user zooms in. Labelling every
-    // stop overlapped the live-position marker and neighbouring labels.
+    // always, intermediates appear as the user zooms in; placement
+    // flips labels inward at map edges and hides collisions
+    // (mapLabelPlacements).
     final tripPayload = _tripState == null
         ? null
         : LocalStore.tripOverlayPayload(_tripState!);
@@ -619,69 +607,95 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
       if ((tripPayload?['nextStop'] as String? ?? '').isNotEmpty)
         tripPayload!['nextStop'] as String,
     };
+    final priorityIdx = <int>{
+      0,
+      uniqueVisible.length - 1,
+      for (var i = 0; i < uniqueVisible.length; i++)
+        if (priorityNames.contains(uniqueVisible[i].nameMm)) i,
+    };
     final labelled = mapLabelIndices(
       count: uniqueVisible.length,
       zoom: _mapZoom,
-      priority: {
-        for (var i = 0; i < uniqueVisible.length; i++)
-          if (priorityNames.contains(uniqueVisible[i].nameMm)) i,
-      },
+      priority: priorityIdx,
     );
-    var labelIndex = 0;
+    final uniquePoints = [for (final s in uniqueVisible) LatLng(s.lat, s.lng)];
+    final placements = uniquePoints.isEmpty
+        ? const <int, LabelSide>{}
+        : mapLabelPlacements(
+            points: uniquePoints,
+            labelled: labelled,
+            bounds:
+                _mapBounds ??
+                (uniquePoints.length >= 2
+                    ? LatLngBounds.fromPoints(uniquePoints)
+                    : LatLngBounds.fromPoints([
+                        uniquePoints.first,
+                        uniquePoints.first,
+                      ])),
+            priority: priorityIdx,
+          );
+    // Boarding/destination markers sit on the ACTUAL leg endpoints
+    // (visible.first / visible.last). The old loop marked the first
+    // same-named stop in the deduplicated list, so the red
+    // destination dot could sit detached from the route end when
+    // the destination name also occurred earlier on the leg.
+    final markerNames = <String>{};
     for (var i = 0; i < uniqueVisible.length; i++) {
       final s = uniqueVisible[i];
-      final isFrom = s.nameMm == active.fromStop;
-      final isTo = s.nameMm == active.toStop;
-      if (markerNames.contains(s.nameMm)) continue;
-      markerNames.add(s.nameMm);
+      if (s.nameMm == active.fromStop || s.nameMm == active.toStop) {
+        continue; // drawn below at the exact leg endpoints
+      }
+      if (!markerNames.add(s.nameMm)) continue;
       final (displayName, _) = getDisambiguatedStopDisplay(s, state.stops);
-      final side = (isFrom || isTo)
-          ? LabelSide.above
-          : (labelIndex++).isEven
-          ? LabelSide.right
-          : LabelSide.left;
+      final side = placements[i];
       markers.add(
         dotMarker(
           LatLng(s.lat, s.lng),
-          color: isFrom
-              ? AppColors.emerald
-              : isTo
-              ? AppColors.rose
-              : Colors.white,
-          border: isFrom || isTo ? Colors.white : AppColors.primary,
-          size: isFrom || isTo ? 16 : 10,
-          label: labelled.contains(i) ? displayName : null,
-          labelSide: side,
-          labelBold: isFrom || isTo,
+          color: Colors.white,
+          border: AppColors.primary,
+          size: 10,
+          label: side != null ? displayName : null,
+          labelSide: side ?? LabelSide.above,
         ),
       );
     }
-
-    // Also label boarding / transfer / alighting points that belong to other
-    // steps of the plan (outside the active leg) so they show on the map too.
-    for (final entry in roleByStop.entries) {
-      if (markerNames.contains(entry.key)) continue;
-      final st = _stopsByName[entry.key];
-      if (st == null) continue;
-      markerNames.add(entry.key);
-      final color = entry.value == 'ဆင်းရမည့်မှတ်တိုင်'
-          ? AppColors.rose
-          : entry.value == 'စီးရမည့်မှတ်တိုင်'
-          ? AppColors.emerald
-          : AppColors.amber;
+    if (visible.isNotEmpty) {
+      final from = visible.first;
+      final to = visible.last;
+      markerNames.addAll([active.fromStop, active.toStop]);
       markers.add(
         dotMarker(
-          LatLng(st.lat, st.lng),
-          color: color,
+          LatLng(from.lat, from.lng),
+          color: AppColors.emerald,
           border: Colors.white,
-          size: 18,
-          label: st.nameMm,
+          size: 16,
+          label: from.nameMm,
+          labelBold: true,
         ),
       );
+      if (to.nameMm != from.nameMm ||
+          to.lat != from.lat ||
+          to.lng != from.lng) {
+        markers.add(
+          dotMarker(
+            LatLng(to.lat, to.lng),
+            color: AppColors.rose,
+            border: Colors.white,
+            size: 16,
+            label: to.nameMm,
+            labelBold: true,
+          ),
+        );
+      }
     }
 
-    // Draw every leg of the plan. The active leg is emphasized while transfer
-    // legs remain visible, so a multi-leg result is understandable at a glance.
+    // Draw every leg of the plan from its RAW stop sequence, split
+    // on large gaps (no straight diagonal across a data jump). The
+    // active leg is emphasized while transfer legs remain visible.
+    // Role points (boarding/transfer/alighting of OTHER steps) come
+    // from those steps' leg endpoints -- not the first same-named
+    // stop in the whole database -- and are included in the fit so
+    // the destination marker is never outside the framed area.
     final allMapPoints = <LatLng>[];
     for (int idx = 0; idx < steps.length; idx++) {
       final step = steps[idx];
@@ -693,24 +707,41 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
       final raw = stepLeg == null
           ? step.route.stopsDetailed
           : step.route.stopsDetailed.sublist(stepLeg.$1, stepLeg.$2 + 1);
-      final seen = <String>{};
-      final points = <LatLng>[];
-      for (final stop in raw) {
-        final key =
-            '${stop.lat.toStringAsFixed(6)}:${stop.lng.toStringAsFixed(6)}';
-        if (seen.add(key)) points.add(LatLng(stop.lat, stop.lng));
-      }
+      final points = [for (final stop in raw) LatLng(stop.lat, stop.lng)];
       allMapPoints.addAll(points);
-      if (points.length > 1) {
-        polylines.add(
-          Polyline(
-            points: points,
-            color: step.route.color.withValues(
-              alpha: idx == _activeStep ? 1 : 0.55,
-            ),
-            strokeWidth: idx == _activeStep ? 6 : 4,
+      polylines.addAll(
+        routePolylines(
+          points,
+          color: step.route.color.withValues(
+            alpha: idx == _activeStep ? 1 : 0.55,
           ),
-        );
+          strokeWidth: idx == _activeStep ? 6 : 4,
+        ),
+      );
+      if (idx != _activeStep && raw.isNotEmpty) {
+        for (final (stop, role) in [
+          (
+            raw.first,
+            idx == 0 ? 'စီးရမည့်မှတ်တိုင်' : 'ကားပြောင်းစီးရမည့်မှတ်တိုင်',
+          ),
+          if (idx == steps.length - 1) (raw.last, 'ဆင်းရမည့်မှတ်တိုင်'),
+        ]) {
+          if (!markerNames.add(stop.nameMm)) continue;
+          markers.add(
+            dotMarker(
+              LatLng(stop.lat, stop.lng),
+              color: role == 'ဆင်းရမည့်မှတ်တိုင်'
+                  ? AppColors.rose
+                  : role == 'စီးရမည့်မှတ်တိုင်'
+                  ? AppColors.emerald
+                  : AppColors.amber,
+              border: Colors.white,
+              size: 18,
+              label: stop.nameMm,
+              labelBold: true,
+            ),
+          );
+        }
       }
     }
     _scheduleMapFit(allMapPoints);
@@ -773,11 +804,17 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                   controller: _mapController,
                   center: center,
                   zoom: 13,
+                  fitPoints: allMapPoints,
                   markers: markers,
                   polylines: polylines,
                   onPositionChanged: (camera, _) {
                     if (camera.zoom.floor() != _mapZoom.floor() && mounted) {
-                      setState(() => _mapZoom = camera.zoom);
+                      setState(() {
+                        _mapZoom = camera.zoom;
+                        _mapBounds = camera.visibleBounds;
+                      });
+                    } else {
+                      _mapBounds = camera.visibleBounds;
                     }
                   },
                 ),
@@ -899,7 +936,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
     _mapController.fitCamera(
       CameraFit.bounds(
         bounds: LatLngBounds.fromPoints(points),
-        padding: const EdgeInsets.fromLTRB(56, 56, 56, 56),
+        padding: kMapFitPadding,
         maxZoom: 15,
       ),
     );
