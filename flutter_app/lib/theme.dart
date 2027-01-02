@@ -8,9 +8,11 @@ class AppTheme {
       scaffoldBackgroundColor: AppColors.bg,
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.brand,
-        primary: AppColors.primary,
-        secondary: AppColors.brand,
+        primary: AppColors.brand,
+        onPrimary: Colors.white,
+        secondary: AppColors.amber,
         surface: AppColors.surface,
+        onSurface: AppColors.text,
       ),
       fontFamily: 'Roboto',
     );
@@ -25,23 +27,23 @@ class AppTheme {
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: AppColors.primary,
+          backgroundColor: AppColors.brand,
           foregroundColor: Colors.white,
           disabledBackgroundColor: AppColors.slate200,
           disabledForegroundColor: AppColors.slate600,
           minimumSize: const Size.fromHeight(48),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.primary,
+          foregroundColor: AppColors.brandHover,
           minimumSize: const Size.fromHeight(48),
           side: const BorderSide(color: AppColors.border),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
           ),
         ),
       ),
@@ -54,15 +56,15 @@ class AppTheme {
         ),
         hintStyle: const TextStyle(color: AppColors.slate500, fontSize: 14),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: AppColors.border),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: AppColors.border),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: AppColors.brand, width: 1.6),
         ),
       ),
@@ -86,10 +88,22 @@ class AppTheme {
       ),
       listTileTheme: const ListTileThemeData(
         minTileHeight: 48,
-        subtitleTextStyle: TextStyle(
-          fontSize: 12,
-          color: AppColors.slate600,
+        subtitleTextStyle: TextStyle(fontSize: 12, color: AppColors.slate600),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? Colors.white
+              : AppColors.slate500,
         ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? AppColors.brand
+              : AppColors.slate200,
+        ),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: AppColors.brand,
       ),
       snackBarTheme: const SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -102,10 +116,10 @@ class AppTheme {
 class UI {
   static BoxDecoration card({Color? color, Color? border}) => BoxDecoration(
     color: color ?? AppColors.surface,
-    borderRadius: BorderRadius.circular(16),
+    borderRadius: BorderRadius.circular(20),
     border: Border.all(color: border ?? AppColors.borderLight),
     boxShadow: const [
-      BoxShadow(color: Color(0x0A0F172A), blurRadius: 3, offset: Offset(0, 1)),
+      BoxShadow(color: Color(0x0D0F2036), blurRadius: 10, offset: Offset(0, 3)),
     ],
   );
 
@@ -125,9 +139,9 @@ class UI {
 
   // Corner-radius tokens: cards 16, controls (buttons/inputs) 12,
   // small badges/chips 8, pills fully round.
-  static const double radiusCard = 16;
-  static const double radiusControl = 12;
-  static const double radiusSmall = 8;
+  static const double radiusCard = 20;
+  static const double radiusControl = 14;
+  static const double radiusSmall = 10;
   static const double radiusPill = 999;
 
   // Type scale (Burmese body copy stays at 12+ for readability).
@@ -142,10 +156,7 @@ class UI {
     color: AppColors.text,
   );
   static const body = TextStyle(fontSize: 14, color: AppColors.text);
-  static const secondary = TextStyle(
-    fontSize: 13,
-    color: AppColors.slate600,
-  );
+  static const secondary = TextStyle(fontSize: 13, color: AppColors.slate600);
   static const caption = TextStyle(fontSize: 12, color: AppColors.slate600);
   static const micro = TextStyle(
     fontSize: 12,

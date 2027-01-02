@@ -20,6 +20,7 @@ import 'pages/train_pages.dart';
 import 'widgets/location_disclosure.dart';
 import 'widgets/trip_bar.dart';
 import 'widgets/trip_overlay.dart';
+import 'widgets/mascot.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -397,18 +398,7 @@ class _StartupErrorScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.roseLight,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: const Icon(
-                  Icons.cloud_off_outlined,
-                  size: 40,
-                  color: AppColors.rose,
-                ),
-              ),
+              const Mascot(pose: MascotPose.thinking, size: 112),
               const SizedBox(height: 18),
               const Text(
                 'YBS AI',
@@ -449,7 +439,7 @@ class _SplashScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _BouncingBus(),
+            Mascot(pose: MascotPose.wave, size: 128),
             SizedBox(height: 18),
             Text(
               'YBS AI',
@@ -477,43 +467,6 @@ class _SplashScreen extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _BouncingBus extends StatefulWidget {
-  const _BouncingBus();
-  @override
-  State<_BouncingBus> createState() => _BouncingBusState();
-}
-
-class _BouncingBusState extends State<_BouncingBus>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 700),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _c,
-      builder: (_, child) =>
-          Transform.translate(offset: Offset(0, -10 * _c.value), child: child),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: AppColors.primary,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: const Icon(Icons.directions_bus, size: 40, color: Colors.white),
       ),
     );
   }

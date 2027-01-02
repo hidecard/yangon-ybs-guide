@@ -6,7 +6,7 @@ class AppConfig {
   // uses only bundled/local data (routes.bin, SQLite, local JSON).
 
   /// Keep the user-facing version aligned with pubspec.yaml.
-  static const String appVersion = '3.6.6';
+  static const String appVersion = '3.7.0';
 
   // Stable bottom-navigation indices for quick actions and deep links.
   static const int homeTab = 0;
@@ -33,40 +33,42 @@ class AppConfig {
   static const String osmUserAgent = 'net.arkaryan.ybs_ai';
 }
 
-/// Color palette mirroring the web app's index.css.
+/// Color palette — v3.7.0 approved design: emerald primary, white /
+/// #F6F7F9 surfaces, ink text, amber only as a highlight.
 class AppColors {
-  static const Color bg = Color(0xFFF8FAFC);
+  static const Color bg = Color(0xFFF6F7F9);
   static const Color surface = Color(0xFFFFFFFF);
-  static const Color text = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF475569);
-  static const Color textMuted = Color(0xFF94A3B8);
-  static const Color border = Color(0xFFE2E8F0);
-  static const Color borderLight = Color(0xFFF1F5F9);
+  static const Color text = Color(0xFF0F2036); // ink
+  static const Color textSecondary = Color(0xFF43566B);
+  static const Color textMuted = Color(0xFF7C8DA0);
+  static const Color border = Color(0xFFDCE3EB);
+  static const Color borderLight = Color(0xFFE8EDF2);
 
-  /// The web "brand" accent = amber-600 (#d97706).
-  static const Color brand = Color(0xFFD97706);
-  static const Color brandLight = Color(0xFFFEF3C7);
-  static const Color brandHover = Color(0xFFB45309);
+  /// Emerald primary (#0A7E6B) and its darker pressed/text shade.
+  static const Color brand = Color(0xFF0A7E6B);
+  static const Color brandLight = Color(0xFFE4F2EE);
+  static const Color brandHover = Color(0xFF065F50);
 
-  /// Primary dark (slate-900).
-  static const Color primary = Color(0xFF0F172A);
+  /// Ink — dark chips, end-trip button, shadows.
+  static const Color primary = Color(0xFF0F2036);
 
-  static const Color emerald = Color(0xFF10B981);
-  static const Color emeraldDark = Color(0xFF047857);
-  static const Color emeraldLight = Color(0xFFECFDF5);
-  static const Color rose = Color(0xFFF43F5E);
+  static const Color emerald = Color(0xFF0A7E6B);
+  static const Color emeraldDark = Color(0xFF065F50);
+  static const Color emeraldLight = Color(0xFFE4F2EE);
+  static const Color rose = Color(0xFFE11D48);
   static const Color roseLight = Color(0xFFFFF1F2);
+  // Amber is a highlight only (stars, holiday banner, alerts).
   static const Color amber = Color(0xFFD97706);
   static const Color amberLight = Color(0xFFFEF3C7);
   static const Color blue = Color(0xFF2563EB);
   static const Color blueLight = Color(0xFFEFF6FF);
   static const Color violet = Color(0xFF7C3AED);
-  static const Color slate100 = Color(0xFFF1F5F9);
-  static const Color slate200 = Color(0xFFE2E8F0);
-  static const Color slate300 = Color(0xFFCBD5E1);
-  static const Color slate400 = Color(0xFF94A3B8);
-  static const Color slate500 = Color(0xFF64748B);
-  static const Color slate600 = Color(0xFF475569);
-  static const Color slate700 = Color(0xFF334155);
-  static const Color slate800 = Color(0xFF1E293B);
+  static const Color slate100 = Color(0xFFEEF1F5);
+  static const Color slate200 = Color(0xFFDCE3EB);
+  static const Color slate300 = Color(0xFFB9C6D4);
+  static const Color slate400 = Color(0xFF7C8DA0);
+  static const Color slate500 = Color(0xFF5B6F84);
+  static const Color slate600 = Color(0xFF43566B);
+  static const Color slate700 = Color(0xFF2C3E55);
+  static const Color slate800 = Color(0xFF1B2C42);
 }
