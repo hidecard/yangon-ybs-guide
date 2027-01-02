@@ -6,7 +6,7 @@ class AppConfig {
   // uses only bundled/local data (routes.bin, SQLite, local JSON).
 
   /// Keep the user-facing version aligned with pubspec.yaml.
-  static const String appVersion = '3.7.1';
+  static const String appVersion = '3.7.2';
 
   // Stable bottom-navigation indices for quick actions and deep links.
   static const int homeTab = 0;
@@ -27,9 +27,19 @@ class AppConfig {
       'https://raw.githubusercontent.com/hidecard/yangon-ybs-guide/main/'
       'flutter_app/assets/data/manifest.json';
 
-  /// OSM tile URL (same as web Leaflet).
+  /// Primary map tiles: OSM-DE. v3.7.1 used tile.openstreetmap.org
+  /// only and rendered plain grey on the user's phone (no fallback,
+  /// failed tiles cached). Both hosts below were verified to return
+  /// real Yangon tiles; CARTO basemaps return a placeholder tile to
+  /// non-browser clients and must not be used.
   static const String osmTileUrl =
-      'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+      'https://tile.openstreetmap.de/{z}/{x}/{y}.png';
+
+  /// Fallback tiles (Esri World Street Map, note {y}/{x} order),
+  /// used automatically when a primary tile fails to load.
+  static const String osmFallbackTileUrl =
+      'https://server.arcgisonline.com/ArcGIS/rest/services/'
+      'World_Street_Map/MapServer/tile/{z}/{y}/{x}';
   static const String osmUserAgent = 'net.arkaryan.ybs_ai';
 }
 

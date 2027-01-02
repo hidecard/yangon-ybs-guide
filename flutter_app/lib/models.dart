@@ -105,12 +105,14 @@ class BusRoute {
     operator: j['operator']?.toString(),
     lineName: j['line_name']?.toString(),
     qrPayment: j['qr_payment']?.toString(),
-    stops: (j['stops'] as List?)
+    stops:
+        (j['stops'] as List?)
             ?.map((e) => e?.toString() ?? '')
             .where((e) => e.isNotEmpty)
             .toList() ??
         <String>[],
-    stopsDetailed: (j['stops_detailed'] as List?)
+    stopsDetailed:
+        (j['stops_detailed'] as List?)
             ?.whereType<Map>()
             .map((e) => BusStop.fromJson(Map<String, dynamic>.from(e)))
             .toList() ??
@@ -243,7 +245,36 @@ class StopOption {
   final String display;
   final int? id;
 
-  const StopOption({required this.raw, required this.display, this.id});
+  /// Search context (v3.7.2): English name / road / township are
+  /// searchable even though the field shows the Burmese name, and
+  /// [lat]/[lng] let search rank the nearest same-named stop first
+  /// when the user's location (or the other trip end) is known.
+  final String nameEn;
+  final String road;
+  final String township;
+  final double? lat;
+  final double? lng;
+
+  const StopOption({
+    required this.raw,
+    required this.display,
+    this.id,
+    this.nameEn = '',
+    this.road = '',
+    this.township = '',
+    this.lat,
+    this.lng,
+  });
+
+  /// "road · township" line shown under the name in search results
+  /// so same-named stops in different areas stay distinguishable.
+  String get subtitle {
+    final parts = <String>[
+      if (road.isNotEmpty) road,
+      if (township.isNotEmpty && township != road) township,
+    ];
+    return parts.join(' · ');
+  }
 }
 
 class FavoriteTrip {
@@ -280,7 +311,8 @@ class FavoriteTrip {
     // Null-safe (previously hard casts): malformed steps are skipped
     // instead of failing the whole favorites list load.
     id: j['id']?.toString() ?? '',
-    steps: (j['steps'] as List?)
+    steps:
+        (j['steps'] as List?)
             ?.whereType<Map>()
             .map((e) => PathStep.fromJson(Map<String, dynamic>.from(e)))
             .toList() ??
