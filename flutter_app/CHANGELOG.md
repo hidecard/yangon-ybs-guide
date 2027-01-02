@@ -1,5 +1,71 @@
 # Changelog
 
+## 3.7.3
+
+- Map robustness (user: "မရပါ" after 3.7.2, then "take reference
+  from other YBS apps and fix everything in detail"): tiles now
+  rotate through five curl-verified sources as primary+fallback
+  pairs (OSM-DE/Esri, HOT/OSM.org, OpenTopoMap/OSM-DE) with an 8 s
+  per-request timeout (flutter_map's default client has none, so a
+  blocked host hung grey for minutes), error-tile eviction and a
+  session-remembered working pair. A schematic grid background
+  sits under the tiles; loading/switching/offline banners state
+  what still works, and offline keeps route polyline, stop dots
+  and labels visible with a retry button. Button zoom +/- and
+  fit-route on every interactive map. Bundling offline Yangon
+  tiles z11-14 was evaluated (~592 tiles / ~17 MB) and rejected
+  (size + OSM bulk-download policy); CARTO placeholder tiles and
+  Wikimedia 403 remain excluded. Android: INTERNET present, all
+  tile URLs HTTPS, cleartext explicitly disabled.
+- Stop search: picker rows show distance (from you / the other
+  trip end) and serving line badges (YBS n, +more); no-match shows
+  an explanation row instead of a dropdown that never appears;
+  typed-but-not-tapped text auto-resolves to the best-ranked stop
+  on search; same start/end is rejected with a message; hint
+  shows Burmese/English/digit examples.
+- Stop detail: map with labelled marker first, plus "start here /
+  go here" actions into Find Route (was raw coordinates only).
+- Route detail: taller map (260), stop-list tap centres the map
+  and highlights the stop (trailing button opens stop detail),
+  guidance card no longer falsely claims arrival at stop 1 when
+  far from the line, stop subtitle no longer garbles empty
+  road/township, location-permission denial explains itself.
+- Map picker: Yangon-centre first frame (was stop-average),
+  labels capped to the 8 nearest stops (was up to 40 overlapping),
+  same-name kerbs deduped in the list, pan updates debounced,
+  GPS failure explains the manual alternative.
+- Stop-search ranking probed against all 1,573 real options:
+  English name prefix beats road word-start (sule, kabar aye),
+  Burmese township names/aliases find their township (လှိုင်,
+  အင်းစိန်, မင်္ဂလာဒုံ/mingaladon), landmarks work (10 mile,
+  ဒဂုံတက္ကသိုလ်), airport/လေဆိပ် stays honestly empty instead
+  of fuzzy-matching လေတပ်, typo dalla finds ဒလ. Serving lines
+  are matched by name AND <=400 m proximity (same-named stops in
+  other townships no longer share the union of all lines), and
+  train services read ရထား ဂ-၃, never raw train:ga-3.
+- Terminus/line cards: turnaround distance is now precise
+  haversine -- latlong2 Distance.as(Kilometer) rounds to whole
+  km, so YBS 30 named ကွင်းကျောင်း (16.57 km) instead of သစ်တော
+  (17.18 km), both "17 km". Lines cards end at the turnaround
+  terminus, not the out-and-back last stop (was လှည်းကူးဈေး ->
+  လှည်းကူးဈေး). End-label dots sit on the real stop coordinate
+  (marker alignment), loading is a compact chip that no longer
+  covers the centred stop/terminus, and attribution moved
+  bottom-right so it cannot cover south-west terminus labels.
+- Full-page audit at 390x844 and 360x640 (text scale 1.3),
+  light and dark: bottom-nav Burmese labels overflowed their
+  fixed height, AppBar title overflowed at large text, map
+  picker bottom column overflowed on short screens, trip
+  summary chips overflowed their Wrap, and train/favorites/
+  settings ListTiles hid ink splashes inside decorated cards.
+  All fixed; 40 page-size-theme regression tests added.
+- Home: fourth quick action (Favorites) fills the grid; nearest
+  stops explain an empty result when far from Yangon. Lines
+  search hint names stop search too. Bottom-nav inactive labels
+  and trip-bar secondary text meet contrast; chips get 48 dp tap
+  targets. Emerald UI, Maung War mascot, voice/announcements
+  untouched; no Wear, no new backend.
+
 ## 3.7.2
 
 - Map tiles fixed: primary tile source switched from

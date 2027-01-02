@@ -1,7 +1,7 @@
 name: ybs_guide
 description: "Yangon YBS AI - Bus routes, route finding, live tracking."
 publish_to: 'none'
-version: 3.7.2+39
+version: 3.7.3+40
 
 environment:
   sdk: ^3.12.0
