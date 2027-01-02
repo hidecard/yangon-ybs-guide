@@ -2,8 +2,8 @@
 
 A comprehensive bus route guide application for Yangon, Myanmar, featuring interactive maps, an AI-powered route assistant, real-time user updates, and offline functionality.
 
-> **Latest release: v3.6.6** (Android AAB build 36; package `net.arkaryan.ybs_ai`). Voice announcements fire once each for arrived / next stop / destination-near. Play Store submission of build 36 and phone retest are still owed — the store listing may not show v3.6.6 yet.
-> This repository contains the React web app and the Flutter app (`flutter_app/`, documented in [`flutter_app/README.md`](flutter_app/README.md), release notes in [`flutter_app/CHANGELOG.md`](flutter_app/CHANGELOG.md)). The v3.6.6 release is cut from `main` (284283c); older `V3`-branch references below are historical.
+> **Latest release: v3.7.0** (Android AAB build 37; package `net.arkaryan.ybs_ai`). Emerald theme, and Maung War is back. Voice announcements fire once each for arrived / next stop / destination-near. Play Store submission of build 37 and phone retest are still owed — the store listing may not show v3.7.0 yet.
+> This repository contains the React web app and the Flutter app (`flutter_app/`, documented in [`flutter_app/README.md`](flutter_app/README.md), release notes in [`flutter_app/CHANGELOG.md`](flutter_app/CHANGELOG.md)). The v3.7.0 release is cut from `main`; older `V3`-branch references below are historical.
 GitHub Actions validates the Flutter project automatically through `.github/workflows/flutter.yml`.
 
 ## Flutter app
@@ -66,7 +66,7 @@ The Flutter source is maintained on the [`V3` branch](https://github.com/hidecar
 ### 📱 Responsive Design
 - **Mobile-first design** with bottom navigation
 - **Desktop interface** with sticky header navigation
-- **Modern UI** using Tailwind CSS with yellow accent theme
+- **Modern UI** using Tailwind CSS with emerald theme (Maung War is back)
 - **Touch-friendly** map pickers and selection modals
 
 ### 💾 Offline Capabilities
@@ -341,6 +341,8 @@ The assistant uses a **custom keyword extractor** for Myanmar language:
 - **admin-feedback.ts** — paginated feedback management
 
 ## 📊 Version History
+
+### v3.7.0 — 💚 Emerald theme; Maung War is back; 📦 Android AAB build 37 prepared for Play Store submission (submission + phone retest owed)
 
 ### v3.6.6
 
