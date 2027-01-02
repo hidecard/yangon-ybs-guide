@@ -483,7 +483,50 @@ BusStop? resolveStopByName(
 /// township stays a separate, township-labelled option. Each option
 /// carries its English name / road / township / coordinates so
 /// search can match English text and rank nearest-first.
-List<StopOption> buildDisambiguatedStops(List<BusStop> stops) {
+List<StopOption> buildDisambiguatedStops(
+  List<BusStop> stops, {
+  List<BusRoute> routes = const [],
+}) {
+  // Lines serving each stop for the picker rows, matched by name
+  // AND proximity (<=400 m): keying by name alone gave every
+  // same-named stop in another township the union of all lines.
+  // Labels are preformatted ("YBS 30"; non-numeric services keep
+  // their own name, never "YBS Dala - Twante").
+  final detailedByName = <String, List<(BusStop, String)>>{};
+  if (routes.isNotEmpty) {
+    for (final route in routes) {
+      final number = publicLineNumber(route.id);
+      final label = number != null
+          ? 'YBS $number'
+          : isTrainRouteId(route.id)
+          ? 'ရထား ${trainRouteTitle(route)}'
+          : route.id;
+      for (final stop in route.stopsDetailed) {
+        (detailedByName[stop.nameMm] ??= []).add((stop, label));
+      }
+    }
+  }
+  List<String> linesFor(BusStop stop) {
+    final entries = detailedByName[stop.nameMm];
+    if (entries == null) return const [];
+    final labels = <String>{};
+    for (final (detailed, label) in entries) {
+      if (getDistance(stop.lat, stop.lng, detailed.lat, detailed.lng) <= 0.4) {
+        labels.add(label);
+      }
+    }
+    final sorted = labels.toList()
+      ..sort((a, b) {
+        final na = int.tryParse(a.replaceFirst('YBS ', ''));
+        final nb = int.tryParse(b.replaceFirst('YBS ', ''));
+        if (na != null && nb != null && na != nb) return na - nb;
+        if (na != null) return -1;
+        if (nb != null) return 1;
+        return a.compareTo(b);
+      });
+    return sorted;
+  }
+
   final seen = <String>{};
   final options = <StopOption>[];
   final keptByName = <String, List<StopOption>>{};
@@ -514,6 +557,7 @@ List<StopOption> buildDisambiguatedStops(List<BusStop> stops) {
       township: township ?? '',
       lat: stop.lat,
       lng: stop.lng,
+      lines: linesFor(stop),
     );
     options.add(option);
     keptByName.putIfAbsent(stop.nameMm, () => []).add(option);
@@ -993,6 +1037,19 @@ List<StopOption> searchStopOptions(
   double? nearLng,
 }) {
   var q = _normalizeStopText(query);
+  // Landmark aliases (v3.7.3, from real-data probing): English
+  // "mile" stops are stored as (၁၀) မိုင် / "Sal Mile"; the Dagon
+  // University terminus is ရုံးရှေ့ on Dagon University road, so the
+  // Burmese university name must match the English road context;
+  // there is no airport stop in the data, so လေဆိပ် must return
+  // the honest empty state, not fuzzy-match လေတပ်.
+  q = q
+      .replaceAll('ဒဂုံတက္ကသိုလ်', 'dagonuniversity')
+      .replaceAll('လေဆိပ်', 'airport')
+      .replaceAll('mile', 'မိုင်')
+      // Township spelling variants in the bundled data itself.
+      .replaceAll('mingaladon', 'mingalardon')
+      .replaceAll('dagomseikkan', 'dagonseikkan');
   for (final suffix in const ['မှတ်တိုင်', 'ဂိတ်']) {
     if (q.endsWith(suffix) && q.length > suffix.length) {
       q = q.substring(0, q.length - suffix.length);
@@ -1005,14 +1062,16 @@ List<StopOption> searchStopOptions(
   // the same cached list object.
   final normalized = _normalizedOptionsFor(options);
 
-  bool wordStartsWith(String field) {
-    // Tokens split on anything that is not a letter/digit (spaces
-    // are already stripped by normalization, so also check the
-    // raw-ish separators that survive: ·, [, ], -, /, (, )).
+  // 3 = a whole token equals the query (township လှိုင်), 4 = a
+  // token merely starts with it (လှိုင်သာယာ for query လှိုင် -- a
+  // different township that must not outrank the exact one).
+  int? tokenTier(String field) {
+    var prefix = false;
     for (final token in field.split(RegExp(r'[·\[\]\-/(),]'))) {
-      if (token.startsWith(q)) return true;
+      if (token == q) return 3;
+      if (token.startsWith(q)) prefix = true;
     }
-    return false;
+    return prefix ? 4 : null;
   }
 
   final hits = <({int tier, int at, StopOption option})>[];
@@ -1024,15 +1083,20 @@ List<StopOption> searchStopOptions(
       tier = 0;
     } else if (f.raw.startsWith(q)) {
       tier = 1;
-    } else if (wordStartsWith(f.tokens)) {
+    } else if (f.nameEn == q || f.nameEn.startsWith(q)) {
+      // English name prefix beats road/township word-start: "sule"
+      // must surface ဆူးလေ… before a stop merely on Sule Pagoda Rd,
+      // "kabar aye" ကမ္ဘာအေးဘုရားလမ်း before (၁၀၆) on that road.
       tier = 2;
+    } else if (tokenTier(f.tokens) != null) {
+      tier = tokenTier(f.tokens);
     } else if (f.raw.contains(q)) {
-      tier = 3;
+      tier = 5;
       at = f.raw.indexOf(q);
     } else if (f.nameEn.contains(q) ||
         f.context.contains(q) ||
         f.display.contains(q)) {
-      tier = 4;
+      tier = 6;
     } else {
       tier = null;
     }
@@ -1051,6 +1115,12 @@ List<StopOption> searchStopOptions(
       final da = distanceOf(a.option);
       final db = distanceOf(b.option);
       if (da != db) return da.compareTo(db);
+      // Context/word-start tiers (township, road, landmark): the
+      // hub stop served by most lines first -- "ဒဂုံတက္ကသိုလ်"
+      // surfaced ၃၅ (shortest name) over the ရုံးရှေ့ terminus.
+      if (a.tier >= 3 && a.option.lines.length != b.option.lines.length) {
+        return b.option.lines.length - a.option.lines.length;
+      }
       final byLength = a.option.raw.length.compareTo(b.option.raw.length);
       return byLength != 0
           ? byLength
@@ -1067,18 +1137,25 @@ List<StopOption> searchStopOptions(
   for (var i = 0; i < options.length; i++) {
     final rawName = options[i].raw;
     if (scored.containsKey(rawName)) continue;
-    final n = normalized[i].raw;
-    if (n.isEmpty) {
-      scored[rawName] = 0;
-      continue;
+    double similarity(String n) {
+      if (n.isEmpty) return 0;
+      final minLen = q.length < n.length ? q.length : n.length;
+      final maxLen = q.length > n.length ? q.length : n.length;
+      if (minLen / maxLen < 0.55) return 0;
+      return n == q ? 1 : 1 - _levenshtein(q, n) / maxLen;
     }
-    final minLen = q.length < n.length ? q.length : n.length;
-    final maxLen = q.length > n.length ? q.length : n.length;
-    if (minLen / maxLen < 0.55) {
-      scored[rawName] = 0;
-      continue;
+
+    // Burmese name, English name and individual context tokens all
+    // count: "dalla" must find Dala stops (township token) even
+    // though no stop name resembles it.
+    var best = similarity(normalized[i].raw);
+    final byEn = similarity(normalized[i].nameEn);
+    if (byEn > best) best = byEn;
+    for (final token in normalized[i].tokens.split('·')) {
+      final byToken = similarity(token);
+      if (byToken > best) best = byToken;
     }
-    scored[rawName] = n == q ? 1 : 1 - _levenshtein(q, n) / maxLen;
+    scored[rawName] = best;
   }
   final names = scored.keys.where((n) => scored[n]! >= 0.55).toList()
     ..sort((a, b) {
@@ -1115,6 +1192,58 @@ String _normalizedTokens(String value) => value
     .map(_normalizeStopText)
     .join('·');
 
+/// Burmese township names for the English township values in the
+/// bundled data. Without these, typing လှိုင် / အင်းစိန် / တာမွေ
+/// (township names users actually type) matched nothing in context
+/// and fell through to fuzzy garbage (လှိုင် -> ဆီဆိုင်).
+const Map<String, String> _townshipMmAliases = {
+  'mingalardon': 'မင်္ဂလာဒုံ',
+  'mingaladon': 'မင်္ဂလာဒုံ',
+  'insein': 'အင်းစိန်',
+  'northdagon': 'ဒဂုံမြို့သစ်မြောက်ပိုင်း မြောက်ဒဂုံ',
+  'southdagon': 'ဒဂုံမြို့သစ်တောင်ပိုင်း တောင်ဒဂုံ',
+  'eastdagon': 'ဒဂုံမြို့သစ်အရှေ့ပိုင်း အရှေ့ဒဂုံ',
+  'thaketa': 'သာကေတ',
+  'shwepyithar': 'ရွှေပြည်သာ',
+  'mayangone': 'မရမ်းကုန်း',
+  'hlaingtharyar': 'လှိုင်သာယာ',
+  'hlaingtharya': 'လှိုင်သာယာ',
+  'northokkalapa': 'မြောက်ဥက္ကလာပ',
+  'southokkalapa': 'တောင်ဥက္ကလာပ',
+  'thanlyin': 'သန်လျင်',
+  'thingangyun': 'သင်္ဃန်းကျွန်း',
+  'bahan': 'ဗဟန်း',
+  'dagonseikkan': 'ဒဂုံဆိပ်ကမ်း',
+  'hlaing': 'လှိုင်',
+  'hmawbi': 'မှော်ဘီ',
+  'htaukkyant': 'ထောက်ကြန့်',
+  'mingalartaungnyunt': 'မင်္ဂလာတောင်ညွန့်',
+  'mingalataungnyunt': 'မင်္ဂလာတောင်ညွန့်',
+  'kyeemyindaing': 'ကြည့်မြင်တိုင်',
+  'ahlone': 'အလုံ',
+  'kamayut': 'ကမာရွတ်',
+  'tamwe': 'တာမွေ',
+  'pazundaung': 'ပုဇွန်တောင်',
+  'yankin': 'ရန်ကင်း',
+  'taikkyi': 'တိုက်ကြီး',
+  'sanchaung': 'စမ်းချောင်း',
+  'hlegu': 'လှည်းကူး',
+  'kyauktada': 'ကျောက်တံတား',
+  'botahtaung': 'ဗိုလ်တထောင်',
+  'dawbon': 'ဒေါပုံ',
+  'htantabin': 'ထန်းတပင်',
+  'phaunggyi': 'ဖောင်ကြီး',
+  'latha': 'လသာ',
+  'dala': 'ဒလ',
+  'pabedan': 'ပန်းဘဲတန်း',
+  'lanmadaw': 'လမ်းမတော်',
+  'kyauktan': 'ကျောက်တန်း',
+  'seikkan': 'ဆိပ်ကမ်း',
+  'kayan': 'ခရမ်း',
+  'twante': 'တွံတေး',
+  'dagon': 'ဒဂုံ',
+};
+
 List<StopOption>? _optionsIndexSource;
 List<_NormalizedOption>? _normalizedOptionsCache;
 
@@ -1128,12 +1257,20 @@ List<_NormalizedOption> _normalizedOptionsFor(List<StopOption> options) {
           raw: _normalizeStopText(o.raw),
           display: _normalizeStopText(o.display),
           nameEn: _normalizeStopText(o.nameEn),
-          context: _normalizeStopText('${o.road} ${o.township}'),
+          context: _normalizeStopText(
+            '${o.road} ${o.township} '
+            '${_townshipMmAliases[_normalizeStopText(o.township)] ?? ''}',
+          ),
           tokens: [
             _normalizedTokens(o.raw),
             _normalizedTokens(o.nameEn),
             _normalizedTokens(o.road),
-            _normalizedTokens(o.township),
+            // Township as ONE token: splitting "Hlaing Tharyar"
+            // made query "hlaing" an exact-token match there too.
+            _normalizeStopText(o.township),
+            _normalizedTokens(
+              _townshipMmAliases[_normalizeStopText(o.township)] ?? '',
+            ),
           ].join('·'),
         ),
     ];
