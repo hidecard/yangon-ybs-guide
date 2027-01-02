@@ -20,11 +20,14 @@ class RouteBadge extends StatelessWidget {
     final fg = color.computeLuminance() > 0.35
         ? AppColors.slate800
         : Colors.white;
+    // No `alignment:` here: Container+alignment expands to the widest
+    // constraint it is given, so a badge inside a Wrap/Column stretched
+    // into a full-width bar (home nearest-stops screenshot). Intrinsic
+    // width only: minWidth + horizontal padding around the text.
     final badge = Container(
       constraints: BoxConstraints(minWidth: small ? 36 : 52),
       height: small ? 28 : 40,
       padding: EdgeInsets.symmetric(horizontal: small ? 8 : 14),
-      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(10),
@@ -36,14 +39,18 @@ class RouteBadge extends StatelessWidget {
           ),
         ],
       ),
-      child: Text(
-        routeId,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: fg,
-          fontWeight: FontWeight.w800,
-          fontSize: small ? 12.5 : 15,
+      child: Center(
+        widthFactor: 1,
+        heightFactor: 1,
+        child: Text(
+          routeId,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: fg,
+            fontWeight: FontWeight.w800,
+            fontSize: small ? 12.5 : 15,
+          ),
         ),
       ),
     );

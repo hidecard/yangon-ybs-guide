@@ -61,7 +61,10 @@ class OsmMap extends StatelessWidget {
             tileProvider: _tileProvider,
           ),
           if (polylines.isNotEmpty) PolylineLayer(polylines: polylines),
-          if (markers.isNotEmpty) MarkerLayer(markers: markers),
+          if (markers.isNotEmpty)
+            // Counter-rotate markers: when the user pinch-rotates the
+            // map, stop labels must stay horizontal, not diagonal.
+            MarkerLayer(markers: markers, rotate: true),
         ],
       ),
     );
@@ -99,7 +102,7 @@ Marker dotMarker(
   }
 
   final labelBox = Container(
-    constraints: const BoxConstraints(maxWidth: 120),
+    constraints: const BoxConstraints(maxWidth: 104),
     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
     decoration: BoxDecoration(
       color: Colors.white.withValues(alpha: 0.92),
@@ -121,7 +124,7 @@ Marker dotMarker(
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: labelBold ? 12 : 11,
+            fontSize: labelBold ? 11.5 : 10.5,
             fontWeight: labelBold ? FontWeight.w800 : FontWeight.w600,
             color: AppColors.text,
           ),
@@ -178,6 +181,108 @@ Marker dotMarker(
           child: labelBox,
         ),
         dot,
+      ],
+    ),
+  );
+}
+
+/// Which stop indices get a name label at [zoom], for a route/plan with
+/// [count] stops. Labelling every stop of a 116-stop route produced an
+/// unreadable diagonal pile of overlapping labels; instead only the
+/// ends and [priority] indices (current/next/selected) are labelled at
+/// low zoom, with denser labels as the user zooms in. The result is
+/// capped so labels keep a minimum index spacing (collision avoidance
+/// by construction). Pure function -- unit-tested.
+Set<int> mapLabelIndices({
+  required int count,
+  required double zoom,
+  Set<int> priority = const {},
+}) {
+  if (count <= 0) return const {};
+  final labelled = <int>{
+    0,
+    count - 1,
+    for (final i in priority)
+      if (i >= 0 && i < count) i,
+  };
+  // Minimum index gap between non-priority labels at this zoom.
+  final gap = zoom >= 17
+      ? 1
+      : zoom >= 16
+      ? 2
+      : zoom >= 15
+      ? 3
+      : zoom >= 14
+      ? 6
+      : zoom >= 13
+      ? 12
+      : 1 << 30; // below 13: ends + priority only
+  if (gap < count) {
+    var last = -gap;
+    for (var i = 0; i < count; i++) {
+      if (labelled.contains(i)) {
+        last = i;
+        continue;
+      }
+      if (i - last >= gap && count - 1 - i >= gap ~/ 2) {
+        labelled.add(i);
+        last = i;
+      }
+    }
+  }
+  return labelled;
+}
+
+/// Compact live-position marker: small blue disc with the label BELOW
+/// it. The old 48dp disc + centred label covered the boarding-stop
+/// label it sat on top of.
+Marker livePositionMarker(LatLng point) {
+  return Marker(
+    point: point,
+    width: 84,
+    height: 62,
+    alignment: Alignment.topCenter,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: AppColors.blue,
+            shape: BoxShape.circle,
+            border: Border.all(color: Colors.white, width: 3),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x33000000),
+                blurRadius: 8,
+                offset: Offset(0, 2),
+              ),
+            ],
+          ),
+          child: const Icon(
+            Icons.directions_car,
+            size: 20,
+            color: Colors.white,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: AppColors.blue,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Text(
+            'မိမိ နေရာ',
+            maxLines: 1,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
       ],
     ),
   );
