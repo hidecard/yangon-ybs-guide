@@ -11,6 +11,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../config.dart';
 import '../data/combined_routes.dart';
 import '../data/route_finder.dart';
+import '../data/trip_progress.dart';
 import '../models.dart';
 import '../services/location_service.dart';
 import '../services/notify_service.dart';
@@ -90,6 +91,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
   }
 
   int _activeStep = 0;
+  double _mapZoom = 13;
   bool _arrivalEnabled = false;
   String _lastMapFitKey = '';
 
@@ -342,6 +344,10 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
         ? '~${distance.round()} m'
         : '~${(distance / 1000).toStringAsFixed(1)} km';
     final routeLabel = payload['routeLabel'] as String? ?? '';
+    final progressFraction = tripProgressView([
+      for (final stop in LocalStore.tripStopsOf(trip))
+        stop['name']?.toString() ?? '',
+    ], (trip['index'] as num?)?.toInt() ?? 0).fraction;
     // v3.7.0 trip hero (preview 4): emerald card under the map, giant
     // next-stop name, amber progress accent, arrived mascot. The plan
     // page itself stays mascot-free; only the active-trip hero has one.
@@ -421,12 +427,14 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
             ],
           ),
           const SizedBox(height: 12),
-          const ClipRRect(
-            borderRadius: BorderRadius.all(Radius.circular(999)),
+          ClipRRect(
+            borderRadius: const BorderRadius.all(Radius.circular(999)),
             child: LinearProgressIndicator(
+              // Real tracker progress, not an indeterminate bar.
+              value: progressFraction,
               minHeight: 6,
-              backgroundColor: Color(0xFF0B5C4D),
-              valueColor: AlwaysStoppedAnimation(Color(0xFFF5A623)),
+              backgroundColor: const Color(0xFF0B5C4D),
+              valueColor: const AlwaysStoppedAnimation(Color(0xFFF5A623)),
             ),
           ),
           const SizedBox(height: 12),
@@ -597,15 +605,36 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
     // Show each stop marker only once, even when names are duplicated along the
     // forward/backward leg.
     final markerNames = <String>{};
+    // Label density by zoom (mapLabelIndices): ends + trip current/next
+    // always, intermediates appear as the user zooms in. Labelling every
+    // stop overlapped the live-position marker and neighbouring labels.
+    final tripPayload = _tripState == null
+        ? null
+        : LocalStore.tripOverlayPayload(_tripState!);
+    final priorityNames = <String>{
+      active.fromStop,
+      active.toStop,
+      if (tripPayload?['currentStop'] is String)
+        tripPayload!['currentStop'] as String,
+      if ((tripPayload?['nextStop'] as String? ?? '').isNotEmpty)
+        tripPayload!['nextStop'] as String,
+    };
+    final labelled = mapLabelIndices(
+      count: uniqueVisible.length,
+      zoom: _mapZoom,
+      priority: {
+        for (var i = 0; i < uniqueVisible.length; i++)
+          if (priorityNames.contains(uniqueVisible[i].nameMm)) i,
+      },
+    );
     var labelIndex = 0;
-    for (final s in uniqueVisible) {
+    for (var i = 0; i < uniqueVisible.length; i++) {
+      final s = uniqueVisible[i];
       final isFrom = s.nameMm == active.fromStop;
       final isTo = s.nameMm == active.toStop;
       if (markerNames.contains(s.nameMm)) continue;
       markerNames.add(s.nameMm);
       final (displayName, _) = getDisambiguatedStopDisplay(s, state.stops);
-      // Every stop name stays visible; intermediate labels alternate
-      // left/right of the route line so neighbours do not overlap.
       final side = (isFrom || isTo)
           ? LabelSide.above
           : (labelIndex++).isEven
@@ -620,8 +649,8 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
               ? AppColors.rose
               : Colors.white,
           border: isFrom || isTo ? Colors.white : AppColors.primary,
-          size: isFrom || isTo ? 18 : 12,
-          label: displayName,
+          size: isFrom || isTo ? 16 : 10,
+          label: labelled.contains(i) ? displayName : null,
           labelSide: side,
           labelBold: isFrom || isTo,
         ),
@@ -688,67 +717,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
 
     final markerPos = _displayPos ?? _livePos;
     if (markerPos != null) {
-      markers.add(
-        Marker(
-          point: LatLng(markerPos.lat, markerPos.lng),
-          width: 120,
-          height: 64,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: AppColors.blue,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 3),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x33000000),
-                      blurRadius: 8,
-                      offset: Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.directions_car,
-                  size: 26,
-                  color: Colors.white,
-                ),
-              ),
-              Positioned(
-                bottom: 0,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.blue,
-                    borderRadius: BorderRadius.circular(8),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Color(0x33000000),
-                        blurRadius: 4,
-                        offset: Offset(0, 1),
-                      ),
-                    ],
-                  ),
-                  child: const Text(
-                    'မိမိ နေရာ',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
+      markers.add(livePositionMarker(LatLng(markerPos.lat, markerPos.lng)));
     }
 
     final center = uniqueVisible.isNotEmpty
@@ -806,6 +775,11 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                   zoom: 13,
                   markers: markers,
                   polylines: polylines,
+                  onPositionChanged: (camera, _) {
+                    if (camera.zoom.floor() != _mapZoom.floor() && mounted) {
+                      setState(() => _mapZoom = camera.zoom);
+                    }
+                  },
                 ),
                 Positioned(
                   top: 12,
@@ -1070,11 +1044,69 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
   }
 
   Widget _progressCard() {
+    // Single source of truth: when a trip is active the banner derives
+    // current/next from the SAME tracker index as the hero/overlay/
+    // notification (tripProgressView). It used to re-derive "arrived"
+    // from the nearest stop by GPS, contradicting the hero on the same
+    // screen (arrived boarding + next stop vs next=boarding, 10 left).
+    final trip = _tripState;
+    if (trip != null) {
+      final view = tripProgressView([
+        for (final stop in LocalStore.tripStopsOf(trip))
+          stop['name']?.toString() ?? '',
+      ], (trip['index'] as num?)?.toInt() ?? 0);
+      if (view.total == 0) return const SizedBox.shrink();
+      final stopWord = steps[_activeStep].isTrain ? 'ဘူတာ' : 'မှတ်တိုင်';
+      final isDestination = view.index == view.total - 1;
+      return Card(
+        margin: const EdgeInsets.only(bottom: 12),
+        color: isDestination ? AppColors.amberLight : AppColors.brandLight,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                view.currentStop == null
+                    ? 'စီးရမည့်$stopWord'
+                    : 'လက်ရှိ$stopWord',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.brandHover,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                view.currentStop == null
+                    ? '${view.nextStop} $stopWord သို့ သွားပါ'
+                    : '${view.currentStop} $stopWord ရောက်ပါပြီ',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                view.currentStop == null
+                    ? 'နောက်ရောက်မည့်$stopWord: ${view.nextStop} · ကျန် ${view.remaining} $stopWord'
+                    : isDestination
+                    ? 'သင်ဆင်းရမည့်$stopWord ${view.nextStop} ရောက်ခါနီးပါပြီ · ကျန် ${view.remaining} $stopWord'
+                    : 'နောက်ရောက်မည့်$stopWord: ${view.nextStop} · ကျန် ${view.remaining} $stopWord',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    // No active trip: only claim "arrived" when actually at the stop.
     final progress = _progressForActive();
-    if (progress == null) return const SizedBox.shrink();
+    if (progress == null || progress.currentDistance > 0.3) {
+      return const SizedBox.shrink();
+    }
     final destination = steps[_activeStep].toStop;
     final nearDestination = progress.next?.nameMm == destination;
-    // Stops on a train leg are stations (ဘူတာ), not bus stops (မှတ်တိုင်).
     final stopWord = steps[_activeStep].isTrain ? 'ဘူတာ' : 'မှတ်တိုင်';
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
@@ -1294,7 +1326,12 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
             ),
             const SizedBox(height: 10),
           ],
-          Row(
+          // Wrap, not Row+Spacer: badge + line name + status pills
+          // overflowed/clipped at phone width.
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               RouteBadge(
                 // Train legs show the short title (ဇ-၂), never the raw
@@ -1303,7 +1340,6 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                 color: st.route.color,
                 small: true,
               ),
-              const SizedBox(width: 8),
               if (st.isTrain)
                 Pill(
                   'ရထား',
@@ -1319,7 +1355,6 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                     fontWeight: FontWeight.w500,
                   ),
                 ),
-              const Spacer(),
               if (isTransfer)
                 const Pill(
                   'ကားပြောင်းစီးရမည့်မှတ်တိုင်',
@@ -1543,9 +1578,25 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
     }
     if (between.isEmpty) return const SizedBox.shrink();
 
-    final progress = _progressForActive();
-    final nextName = progress?.next?.nameMm;
-    final currentName = progress?.current.nameMm;
+    // Same tracker source as hero/banner when a trip is active;
+    // otherwise nearest-stop only counts as arrived within 300 m.
+    final trip = _tripState;
+    String? nextName;
+    String? currentName;
+    if (trip != null) {
+      final view = tripProgressView([
+        for (final stop in LocalStore.tripStopsOf(trip))
+          stop['name']?.toString() ?? '',
+      ], (trip['index'] as num?)?.toInt() ?? 0);
+      nextName = view.nextStop;
+      currentName = view.currentStop;
+    } else {
+      final progress = _progressForActive();
+      if (progress != null && progress.currentDistance <= 0.3) {
+        nextName = progress.next?.nameMm;
+        currentName = progress.current.nameMm;
+      }
+    }
 
     return Container(
       margin: const EdgeInsets.only(top: 4, bottom: 8),

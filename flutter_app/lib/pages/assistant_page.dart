@@ -523,21 +523,20 @@ class _AssistantPageState extends State<AssistantPage> {
     }
 
     final combined = await _combinedLists(state);
-    final List<SearchResult> found = directResults.isNotEmpty
-        ? directResults
-        // 2) Fall back to the BFS planner for transfer routes (on a
-        // background isolate so the chat UI never freezes mid-search).
-        // The planner runs over the combined bus + train lists, so a
-        // bus→train or train→bus plan can be found.
-        : await performBFSAsync(start, end, combined.routes, combined.stops);
+    // Always merge direct + BFS transfer plans (background isolate):
+    // a direct-only shortcut could label a slow direct line
+    // "recommended" while a faster transfer plan exists, and the raw
+    // BFS variant count ("12 routes") disagreed with Find Route's
+    // distinct alternatives. Same alternatives + ranking as Find Route.
+    final bfs = await performBFSAsync(
+      start,
+      end,
+      combined.routes,
+      combined.stops,
+    );
+    final found = buildAlternativePlans([...directResults, ...bfs]);
 
     if (found.isNotEmpty) {
-      // Same ranking as Find Route: recommended = best score, never the
-      // arbitrary first SQL/BFS result.
-      final ranked = dedupePlans(found)..sort(comparePlansByScore);
-      found
-        ..clear()
-        ..addAll(ranked);
       final directCount = found.where((r) => r.transferCount == 0).length;
       final transferCount = found.length - directCount;
       final best = found.first;
@@ -628,8 +627,14 @@ class _AssistantPageState extends State<AssistantPage> {
         chosen = (directs..sort(comparePlansByScore)).first;
         intentNote = 'တိုက်ရိုက် လမ်းကြောင်းကို ရွေးထားပါတယ်။';
       } else {
-        // buildAlternativePlans puts the fewest-transfer plan first.
-        chosen = alternatives.first;
+        // No direct plan: fewest transfers, then best score.
+        // (buildAlternativePlans puts the FASTEST first, not this.)
+        chosen =
+            ([...alternatives]..sort((a, b) {
+                  final t = a.transferCount.compareTo(b.transferCount);
+                  return t != 0 ? t : comparePlansByScore(a, b);
+                }))
+                .first;
         intentNote =
             'တိုက်ရိုက် လိုင်း မရှိပါဘူး။ အနည်းဆုံး ${chosen.transferCount} ကြိမ် '
             'ပြောင်းစီးရမည့် လမ်းကြောင်းကို ပြထားပါတယ်။';
@@ -1131,7 +1136,11 @@ class _AssistantPageState extends State<AssistantPage> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          '${res.transferCount == 0 ? 'တိုက်ရိုက်' : '${res.transferCount} ဆင့်ပြောင်း'} • ${res.totalDistance.toStringAsFixed(1)} km',
+                          res.totalDistance > 0
+                              ? '${res.transferCount == 0 ? 'တိုက်ရိုက်' : '${res.transferCount} ဆင့်ပြောင်း'} • ${res.totalDistance.toStringAsFixed(1)} km'
+                              : (res.transferCount == 0
+                                    ? 'တိုက်ရိုက်'
+                                    : '${res.transferCount} ဆင့်ပြောင်း'),
                           style: const TextStyle(
                             fontSize: 11,
                             color: AppColors.slate500,

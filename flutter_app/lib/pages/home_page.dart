@@ -655,71 +655,83 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
 
   Widget _stopRow(BuildContext context, AppState state, NearestStop entry) {
     final stop = entry.stop;
-    final passing = state.routesForStop(stop.nameMm, limit: 3);
+    final passing = state.routesForStop(stop.nameMm, limit: 6);
+    // Compact card: name + distance on the first line, line badges as
+    // small chips wrapping underneath. The old Row squeezed the name
+    // between the icon and a wide distance pill (truncating it) and the
+    // badges stretched into full-width bars.
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
         onTap: () => Nav.openStop(context, stop),
         child: Container(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
             color: AppColors.bg,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: AppColors.borderLight),
           ),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
-                Icons.location_on_outlined,
-                size: 18,
-                color: AppColors.rose,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 1),
+                    child: Icon(
+                      Icons.location_on_outlined,
+                      size: 18,
+                      color: AppColors.rose,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
                       stop.nameMm,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      maxLines: 2,
                       style: const TextStyle(
                         fontWeight: FontWeight.w600,
-                        fontSize: 13,
+                        fontSize: 14,
+                        height: 1.25,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 4,
-                      runSpacing: 4,
-                      children: passing.isEmpty
-                          ? [
-                              const Text(
-                                'ကားလိုင်း မတွေ့ပါ',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.slate500,
-                                ),
-                              ),
-                            ]
-                          : passing
-                                .map(
-                                  (r) => RouteBadge(
-                                    routeId: r.id,
-                                    color: r.color,
-                                    small: true,
-                                  ),
-                                )
-                                .toList(),
-                    ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  Pill(
+                    '${entry.distanceLabel} · လမ်းလျှောက် ${entry.walkMinutes} မိနစ်',
+                    bg: AppColors.rose.withValues(alpha: 0.12),
+                    fg: const Color(0xFFBE123C),
+                  ),
+                ],
               ),
-              Pill(
-                '${entry.distanceLabel} · လမ်းလျှောက် ${entry.walkMinutes} မိနစ်',
-                bg: AppColors.rose.withValues(alpha: 0.12),
-                fg: const Color(0xFFBE123C),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(left: 26),
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: passing.isEmpty
+                      ? [
+                          const Text(
+                            'ကားလိုင်း မတွေ့ပါ',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: AppColors.slate500,
+                            ),
+                          ),
+                        ]
+                      : passing
+                            .map(
+                              (r) => RouteBadge(
+                                routeId: r.id,
+                                color: r.color,
+                                small: true,
+                              ),
+                            )
+                            .toList(),
+                ),
               ),
             ],
           ),

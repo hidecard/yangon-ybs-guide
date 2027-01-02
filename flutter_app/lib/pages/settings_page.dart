@@ -124,7 +124,7 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       AppColors.brandHover,
-      "What's New in V3.7.0",
+      "What's New in V3.7.1",
       'ဗားရှင်းသစ် အချက်အလက်များ',
       const _WhatsNewSection(),
     ),
@@ -1982,12 +1982,20 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               AppColors.brandHover,
-              "What's New in V3.7.0",
+              "What's New in V3.7.1",
               'ဗားရှင်းသစ် အချက်အလက်များ',
             ),
             const SizedBox(height: 8),
             const Center(child: Mascot(pose: MascotPose.cool, size: 104)),
             const SizedBox(height: 8),
+            _feature(
+              'v3.7.1 UI/UX နှင့် လမ်းကြောင်း တိကျမှု ပြင်ချက်',
+              'အနီးဆုံးမှတ်တိုင် ကတ်များ ကျစ်လျစ်ပြီး ထပ်နေတဲ့ မှတ်တိုင် '
+                  'မပြတော့ပါ၊ မြေပုံ မှတ်တိုင်အမည်များ မထပ်အောင် '
+                  'zoom အလိုက် ပြပါတယ်၊ Trip Mode နောက်မှတ်တိုင်/ကျန် '
+                  'အရေအတွက် နေရာတိုင်းမှာ တူညီပါပြီ၊ လမ်းကြောင်း '
+                  'ရလဒ်ကတ်များ မပြတ်တော့ပါ။',
+            ),
             _feature(
               'v3.7.0 ဒီဇိုင်းအသစ် + Mascot',
               'မျက်နှာပြင်အားလုံး emerald ဒီဇိုင်းအသစ်၊ Home မြေပုံအရင် '

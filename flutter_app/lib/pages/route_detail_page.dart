@@ -33,6 +33,8 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
   String? _arrivalMessage;
   final Set<String> _alerted = {};
   int _prevArriveIdx = -1;
+  double _mapZoom = 12;
+  int? _selectedStopIdx;
 
   /// Arrival threshold (km) for the in-app watcher. Loaded from the
   /// user's arrival-distance setting when tracking starts; defaults to
@@ -142,10 +144,34 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
           uniqueStops.add(stop);
         }
 
+        // Active index is into _stops; map it onto the de-duplicated
+        // list the map/list actually show.
+        final activeUnique = active >= 0 && active < _stops.length
+            ? uniqueStops.indexWhere((s) => s.nameMm == _stops[active].nameMm)
+            : -1;
+        // Label only ends + current/next/selected at low zoom, denser
+        // as the user zooms in (mapLabelIndices). Labelling all 116
+        // stops was an unreadable overlapping pile.
+        final labelled = mapLabelIndices(
+          count: uniqueStops.length,
+          zoom: _mapZoom,
+          priority: {
+            if (activeUnique >= 0) activeUnique,
+            if (activeUnique >= 0) activeUnique + 1,
+            if (_selectedStopIdx != null) _selectedStopIdx!,
+          },
+        );
+        var labelSideFlip = false;
         for (int i = 0; i < uniqueStops.length; i++) {
           final stop = uniqueStops[i];
           final isFirst = i == 0;
           final isLast = i == uniqueStops.length - 1;
+          final showLabel = labelled.contains(i);
+          final side = (isFirst || isLast || i == activeUnique)
+              ? LabelSide.above
+              : (labelSideFlip = !labelSideFlip)
+              ? LabelSide.right
+              : LabelSide.left;
           markers.add(
             dotMarker(
               LatLng(stop.lat, stop.lng),
@@ -153,76 +179,22 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                   ? AppColors.emerald
                   : isLast
                   ? AppColors.rose
+                  : i == activeUnique
+                  ? AppColors.brand
                   : Colors.white,
-              border: isFirst || isLast ? Colors.white : route.color,
-              size: isFirst || isLast ? 16 : 10,
-              label: stop.nameMm,
+              border: isFirst || isLast || i == activeUnique
+                  ? Colors.white
+                  : route.color,
+              size: isFirst || isLast || i == activeUnique ? 14 : 8,
+              label: showLabel ? stop.nameMm : null,
+              labelSide: side,
+              labelBold: isFirst || isLast || i == activeUnique,
             ),
           );
         }
 
         if (_livePos != null) {
-          markers.add(
-            Marker(
-              point: LatLng(_livePos!.lat, _livePos!.lng),
-              width: 120,
-              height: 64,
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: AppColors.blue,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 3),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x33000000),
-                          blurRadius: 8,
-                          offset: Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.directions_car,
-                      size: 26,
-                      color: Colors.white,
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 0,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AppColors.blue,
-                        borderRadius: BorderRadius.circular(8),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x33000000),
-                            blurRadius: 4,
-                            offset: Offset(0, 1),
-                          ),
-                        ],
-                      ),
-                      child: const Text(
-                        'မိမိ နေရာ',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
+          markers.add(livePositionMarker(LatLng(_livePos!.lat, _livePos!.lng)));
         }
 
         final polylines = <Polyline>[
@@ -291,6 +263,35 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                       zoom: 12,
                       markers: markers,
                       polylines: polylines,
+                      onPositionChanged: (camera, _) {
+                        // Rebuild only when the label-density bucket
+                        // changes, not on every pan frame.
+                        if (camera.zoom.floor() != _mapZoom.floor() &&
+                            mounted) {
+                          setState(() => _mapZoom = camera.zoom);
+                        }
+                      },
+                      onTap: (_, point) {
+                        // Tap near a stop selects it: its label shows
+                        // even at low zoom.
+                        var bestIdx = -1;
+                        var bestKm = 0.35;
+                        for (var i = 0; i < uniqueStops.length; i++) {
+                          final d = getDistance(
+                            point.latitude,
+                            point.longitude,
+                            uniqueStops[i].lat,
+                            uniqueStops[i].lng,
+                          );
+                          if (d < bestKm) {
+                            bestKm = d;
+                            bestIdx = i;
+                          }
+                        }
+                        if (bestIdx >= 0 && mounted) {
+                          setState(() => _selectedStopIdx = bestIdx);
+                        }
+                      },
                     ),
                     Positioned(
                       right: 12,
@@ -349,7 +350,7 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (_tracking && _livePos != null)
-                            _guidanceCard(uniqueStops, active),
+                            _guidanceCard(uniqueStops, activeUnique),
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -375,8 +376,8 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
                                     Text(
-                                      _stops.isNotEmpty
-                                          ? _stops.first.nameMm
+                                      uniqueStops.isNotEmpty
+                                          ? uniqueStops.first.nameMm
                                           : '—',
                                       textAlign: TextAlign.end,
                                       style: const TextStyle(
@@ -392,8 +393,8 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                                       ),
                                     ),
                                     Text(
-                                      _stops.isNotEmpty
-                                          ? _stops.last.nameMm
+                                      uniqueStops.isNotEmpty
+                                          ? uniqueStops.last.nameMm
                                           : '—',
                                       textAlign: TextAlign.end,
                                       style: const TextStyle(
@@ -417,7 +418,7 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                             (e) => _stopTile(
                               e.key,
                               e.value,
-                              active,
+                              activeUnique,
                               uniqueStops.length,
                             ),
                           ),

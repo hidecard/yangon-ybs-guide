@@ -19,10 +19,7 @@ class StopDetailPage extends StatefulWidget {
 }
 
 class _StopDetailPageState extends State<StopDetailPage> {
-  @override
-  void initState() {
-    super.initState();
-  }
+  bool _showAllLines = false;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +37,15 @@ class _StopDetailPageState extends State<StopDetailPage> {
       seenLines.add(base);
       passing.add(r);
     }
+    passing.sort((a, b) {
+      final na = int.tryParse(a.id.split(' ').first);
+      final nb = int.tryParse(b.id.split(' ').first);
+      if (na != null && nb != null && na != nb) return na.compareTo(nb);
+      return a.id.compareTo(b.id);
+    });
+    final visibleLines = _showAllLines || passing.length <= 12
+        ? passing
+        : passing.sublist(0, 12);
     final isFav = state.isFavStop(stop.id);
 
     return Scaffold(
@@ -184,43 +190,40 @@ class _StopDetailPageState extends State<StopDetailPage> {
                     'ဒီမှတ်တိုင်ကို ဖြတ်သန်းသော ကားလိုင်း မတွေ့ပါ။',
                     style: TextStyle(fontSize: 13, color: AppColors.slate600),
                   ),
+                // Badge-only chips: the old tile repeated the number
+                // ("100  YBS 100") and 63 of them filled the screen.
+                // Show the first 12 lines, expand on demand.
                 Wrap(
                   spacing: 8,
                   runSpacing: 8,
-                  children: passing
+                  children: visibleLines
                       .map(
-                        (r) => InkWell(
+                        (r) => RouteBadge(
+                          routeId: r.id,
+                          color: r.color,
+                          small: true,
                           onTap: () => Nav.openRoute(context, r),
-                          child: Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: AppColors.borderLight),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                RouteBadge(
-                                  routeId: r.id,
-                                  color: r.color,
-                                  small: true,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'YBS ${r.id}',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
                         ),
                       )
                       .toList(),
                 ),
+                if (passing.length > 12)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: TextButton.icon(
+                      onPressed: () =>
+                          setState(() => _showAllLines = !_showAllLines),
+                      icon: Icon(
+                        _showAllLines ? Icons.expand_less : Icons.expand_more,
+                        size: 18,
+                      ),
+                      label: Text(
+                        _showAllLines
+                            ? 'အနည်းငယ်သာ ပြရန်'
+                            : 'ကျန် ${passing.length - 12} လိုင်း အားလုံး ပြရန်',
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

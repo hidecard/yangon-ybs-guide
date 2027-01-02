@@ -304,7 +304,11 @@ class _FindRoutePageState extends State<FindRoutePage> {
           );
         }
       }
-      if (found.isEmpty) {
+      // Always run BFS and merge: a slow direct line must not be
+      // labelled recommended when a transfer/train plan is faster.
+      // All direct cards stay; distinct BFS alternatives join them and
+      // the whole set is ranked by score below.
+      {
         final bfsResults = <SearchResult>[
           ...await performBFSAsync(
             _start.trim(),
@@ -336,7 +340,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
         // Present up to 3 DISTINCT alternative plans (fewest transfers /
         // fewest stops ridden / shortest estimated time) instead of a
         // long list of near-identical BFS variants.
-        found.addAll(buildAlternativePlans(bfsResults));
+        found.addAll(buildAlternativePlans(bfsResults, maxPlans: 6));
       }
       final ranked = dedupePlans(found)..sort(comparePlansByScore);
       found
@@ -931,17 +935,21 @@ class _FindRoutePageState extends State<FindRoutePage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            // Wrap: recommended + direction + line badges + direct/
+            // transfer pill overflowed a Row, squeezing the badge to
+            // a green sliver. Everything wraps to the next line now.
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                if (isRecommended) ...[
+                if (isRecommended)
                   const Pill(
                     'အကောင်းဆုံးရွေးချယ်မှု',
                     bg: AppColors.brandLight,
                     fg: AppColors.brandHover,
                     icon: Icons.star,
                   ),
-                  const SizedBox(width: 8),
-                ],
                 Pill(
                   res.steps.first.isReturn ? 'အပြန်လမ်း' : 'အသွားလမ်း',
                   bg: res.steps.first.isReturn
@@ -950,37 +958,23 @@ class _FindRoutePageState extends State<FindRoutePage> {
                   fg: AppColors.brandHover,
                   icon: Icons.swap_horiz,
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (int i = 0; i < res.steps.length; i++) ...[
-                          RouteBadge(
-                            // Train legs show the short title (ဇ-၂), never
-                            // the raw synthetic id (train:za-2).
-                            routeId: res.steps[i].isTrain
-                                ? trainRouteTitle(res.steps[i].route)
-                                : res.steps[i].route.id,
-                            color: res.steps[i].route.color,
-                            small: true,
-                          ),
-                          if (i < res.steps.length - 1)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 4),
-                              child: Icon(
-                                Icons.chevron_right,
-                                size: 14,
-                                color: AppColors.slate300,
-                              ),
-                            ),
-                        ],
-                      ],
-                    ),
+                for (int i = 0; i < res.steps.length; i++) ...[
+                  RouteBadge(
+                    // Train legs show the short title (ဇ-၂), never the
+                    // raw synthetic id (train:za-2).
+                    routeId: res.steps[i].isTrain
+                        ? trainRouteTitle(res.steps[i].route)
+                        : res.steps[i].route.id,
+                    color: res.steps[i].route.color,
+                    small: true,
                   ),
-                ),
-                const SizedBox(width: 8),
+                  if (i < res.steps.length - 1)
+                    const Icon(
+                      Icons.chevron_right,
+                      size: 14,
+                      color: AppColors.slate300,
+                    ),
+                ],
                 Pill(
                   res.transferCount == 0
                       ? s.directRoute
@@ -1146,7 +1140,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                             ),
                             if (legDistanceKm(step) > 0)
                               Text(
-                                '${legDistanceKm(step).toStringAsFixed(2)} km',
+                                '${legDistanceKm(step).toStringAsFixed(1)} km',
                                 style: const TextStyle(
                                   fontSize: 11,
                                   color: AppColors.slate500,
