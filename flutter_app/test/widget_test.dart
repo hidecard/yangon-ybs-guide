@@ -76,26 +76,49 @@ void main() {
     );
     await tester.pump();
 
-    await tester.ensureVisible(find.text('Assistant'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Assistant'));
-    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Assistant').last);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(
+      find
+          .ancestor(
+            of: find.text('Assistant').last,
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.byKey(const ValueKey('assistant-composer')), findsOneWidget);
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
-    await tester.ensureVisible(find.text('ကားလိုင်းများ'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('ကားလိုင်းများ'));
-    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('ကားလိုင်းများ').last);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.text('ကားလိုင်းများ').last);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.byType(RoutesPage), findsOneWidget);
     await tester.pageBack();
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
 
-    await tester.ensureVisible(find.text('လမ်းကြောင်း ရှာရန်'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('လမ်းကြောင်း ရှာရန်'));
-    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('လမ်းကြောင်း ရှာရန်').last);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.tap(find.text('လမ်းကြောင်း ရှာရန်').last);
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.byType(FindRoutePage), findsOneWidget);
   });
 
