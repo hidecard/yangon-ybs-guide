@@ -1,5 +1,42 @@
 # Changelog
 
+## 3.7.2
+
+- Map tiles fixed: primary tile source switched from
+  tile.openstreetmap.org (plain grey on the user's phone) to
+  tile.openstreetmap.de with an automatic Esri World Street Map
+  fallback per failed tile, error-tile eviction, a map-like
+  loading background (never flat grey), on-map attribution, and a
+  7-day (was 30-day) tile cache so failed tiles cannot stick.
+  CARTO basemaps were tested and rejected (placeholder tiles).
+- Route detail map now fits the whole route on the first frame
+  with label padding (was centred on stop 1 at zoom 12); stop
+  labels flip inward at map edges, go below the dot at the north
+  edge, and colliding lower-priority labels hide instead of
+  overlapping/clipping. Label style: white pill, hairline border,
+  emerald accent bar on end labels, one line + ellipsis.
+- Route polyline is drawn from the RAW stop sequence split on
+  >4 km gaps. The old name-deduplicated sequence drew a straight
+  diagonal from the terminus to a return-leg stop (YBS 30 ~17 km,
+  YBS 1 ~39 km). Trip map legs use the same segment splitting, and
+  the destination marker now sits on the actual leg-end stop
+  (was the first same-named stop), included in the map fit.
+- Route detail stats row rebuilt as three cells (total stops /
+  start / turnaround terminus). The terminus is the farthest stop
+  from the start, not the last name-unique stop (YBS 30 showed
+  ရုံးရှေ့ / ၃၅ stacked at the right edge).
+- Stop search rebuilt: exact > prefix > word-start > contains >
+  road/township/English context ranking (was alphabetical/list
+  order), space/ZWSP-insensitive, Burmese/Latin digit folding
+  (35 finds ၃၅), စျေး/ဈေး spelling folding, trailing
+  မှတ်တိုင်/ဂိတ် ignored, English name/road/township searchable,
+  same-name kerbs within 350 m deduped with township shown to
+  disambiguate the rest, nearest-first within a tier when location
+  (or the other trip end) is known. Routes-tab search uses the
+  same folding and matches any stop on a route, not only its
+  first/last. Assistant stop resolution prefers prefix over
+  contains. Voice/announcements untouched.
+
 ## 3.7.1
 
 - Phone-screenshot UI/UX fixes: RouteBadge no longer stretches into a
