@@ -192,8 +192,21 @@ class AppState extends ChangeNotifier {
       final index = <String, List<BusRoute>>{};
       for (final r in routes) {
         for (final name in r.stops.toSet()) {
-          index.putIfAbsent(name, () => []).add(r);
+          final list = index.putIfAbsent(name, () => []);
+          // One chip per line: forward/backward entries share the base
+          // id ("117" / "117_suffix"), so the same line never repeats.
+          final base = r.id.split('_').first;
+          if (list.any((e) => e.id.split('_').first == base)) continue;
+          list.add(r);
         }
+      }
+      for (final list in index.values) {
+        list.sort((a, b) {
+          final na = int.tryParse(a.id.split(' ').first);
+          final nb = int.tryParse(b.id.split(' ').first);
+          if (na != null && nb != null && na != nb) return na.compareTo(nb);
+          return a.id.compareTo(b.id);
+        });
       }
       _routesByStopCache = index;
     }
