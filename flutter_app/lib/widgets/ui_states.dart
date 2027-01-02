@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config.dart';
 import '../theme.dart';
+import 'mascot.dart';
 
 class YbsLoadingView extends StatelessWidget {
   final String message;
@@ -16,28 +17,29 @@ class YbsLoadingView extends StatelessWidget {
       // made screen readers say the loading message twice.
       child: ExcludeSemantics(
         child: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(
-                width: 28,
-                height: 28,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                message,
-                style: const TextStyle(
-                  color: AppColors.slate600,
-                  fontSize: 14,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Mascot(pose: MascotPose.sleepy, size: 104),
+                const SizedBox(height: 10),
+                const SizedBox(
+                  width: 120,
+                  child: LinearProgressIndicator(minHeight: 5),
                 ),
-                textAlign: TextAlign.center,
-              ),
-            ],
+                const SizedBox(height: 12),
+                Text(
+                  message,
+                  style: const TextStyle(
+                    color: AppColors.slate600,
+                    fontSize: 14,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );
@@ -70,8 +72,8 @@ class YbsEmptyView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 46, color: AppColors.slate500),
-            const SizedBox(height: 14),
+            const Mascot(pose: MascotPose.thinking, size: 104),
+            const SizedBox(height: 10),
             Text(title, style: UI.sectionTitle, textAlign: TextAlign.center),
             const SizedBox(height: 6),
             Text(
@@ -136,5 +138,53 @@ class YbsActionButton extends StatelessWidget {
             icon: Icon(icon),
             label: Text(label),
           );
+  }
+}
+
+/// Success state (preview screen 13): celebrate mascot on a soft
+/// emerald wash.
+class YbsSuccessView extends StatelessWidget {
+  final String title;
+  final String message;
+  const YbsSuccessView({super.key, required this.title, required this.message});
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(28),
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: AppColors.emeraldLight,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Mascot(pose: MascotPose.celebrate, size: 72),
+              const SizedBox(width: 14),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(title, style: UI.sectionTitle),
+                    const SizedBox(height: 4),
+                    Text(
+                      message,
+                      style: const TextStyle(
+                        color: AppColors.slate600,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

@@ -21,31 +21,31 @@ class RouteBadge extends StatelessWidget {
         ? AppColors.slate800
         : Colors.white;
     final badge = Container(
-        constraints: BoxConstraints(minWidth: small ? 36 : 52),
-        height: small ? 28 : 40,
-        padding: EdgeInsets.symmetric(horizontal: small ? 8 : 14),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(8),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x14000000),
-              blurRadius: 2,
-              offset: Offset(0, 1),
-            ),
-          ],
-        ),
-        child: Text(
-          routeId,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: fg,
-            fontWeight: FontWeight.w600,
-            fontSize: small ? 12 : 14,
+      constraints: BoxConstraints(minWidth: small ? 36 : 52),
+      height: small ? 28 : 40,
+      padding: EdgeInsets.symmetric(horizontal: small ? 8 : 14),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(10),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x14000000),
+            blurRadius: 2,
+            offset: Offset(0, 1),
           ),
+        ],
+      ),
+      child: Text(
+        routeId,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: fg,
+          fontWeight: FontWeight.w800,
+          fontSize: small ? 12.5 : 15,
         ),
+      ),
     );
     if (onTap == null) return badge;
     // Tappable badges are only 28/40dp tall visually; give them a real
@@ -80,34 +80,34 @@ class Pill extends StatelessWidget {
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 240),
       child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg ?? AppColors.borderLight,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 13, color: fg ?? AppColors.textSecondary),
-            const SizedBox(width: 4),
-          ],
-          // Flexible+ellipsis: a long pill in a Row (distance, status)
-          // used to overflow narrow phones instead of shrinking.
-          Flexible(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: fg ?? AppColors.textSecondary,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(
+          color: bg ?? AppColors.borderLight,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 13, color: fg ?? AppColors.textSecondary),
+              const SizedBox(width: 4),
+            ],
+            // Flexible+ellipsis: a long pill in a Row (distance, status)
+            // used to overflow narrow phones instead of shrinking.
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: fg ?? AppColors.textSecondary,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        ),
       ),
     );
   }

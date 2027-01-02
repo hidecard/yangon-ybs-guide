@@ -12,6 +12,7 @@ import '../util/app_log.dart' show logError;
 import '../services/background_alert_service.dart' show stopTripTracking;
 import '../services/local_store.dart';
 import '../state/app_state.dart';
+import 'mascot.dart';
 
 /// App-wide trip bar, shown above the bottom navigation whenever a trip
 /// is active. Displays the next stop, stops remaining and the distance
@@ -180,11 +181,11 @@ class _TripBarState extends State<TripBar> {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
       decoration: BoxDecoration(
-        color: AppColors.primary,
-        borderRadius: BorderRadius.circular(20),
+        color: AppColors.brand,
+        borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: AppColors.primary.withValues(alpha: 0.25),
+            color: AppColors.brand.withValues(alpha: 0.30),
             blurRadius: 16,
             offset: const Offset(0, 4),
           ),
@@ -196,8 +197,8 @@ class _TripBarState extends State<TripBar> {
           padding: const EdgeInsets.fromLTRB(14, 6, 8, 6),
           child: Row(
             children: [
-              const Icon(Icons.navigation, color: Colors.white, size: 20),
-              const SizedBox(width: 10),
+              const Mascot(pose: MascotPose.arrived, size: 44),
+              const SizedBox(width: 8),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -210,7 +211,7 @@ class _TripBarState extends State<TripBar> {
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
-                        fontSize: 13,
+                        fontSize: 15,
                       ),
                     ),
                     const SizedBox(height: 2),
