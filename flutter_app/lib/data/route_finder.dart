@@ -64,8 +64,14 @@ double planWalkDistanceKm(List<PathStep> steps) {
 /// Total walking time (minutes) of all walking-transfer legs in [steps],
 /// at [kWalkSpeedKmh].
 int planWalkMinutes(List<PathStep> steps) {
-  final km = planWalkDistanceKm(steps);
-  return km <= 0 ? 0 : (km / kWalkSpeedKmh * 60).ceil();
+  // Per-leg ceil, summed -- the same numbers the leg rows show
+  // (step.walkMinutes). Ceil-of-total made two 100 m walks read
+  // 2+2 in the rows but 3 in the summary.
+  var total = 0;
+  for (final step in steps) {
+    total += step.walkMinutes;
+  }
+  return total;
 }
 
 /// Maximum distance (km) for a walking transfer between two different
@@ -345,13 +351,18 @@ List<SearchResult> performBFS(
               totalDistance: calcPathDistance(stepPath),
             ),
           );
-          continue;
+          // No `continue`: alighting BEFORE the destination to transfer
+          // (e.g. onto a train) can be faster than riding this route
+          // all the way, so downstream transfer stops are still queued.
         }
 
         if (item.path.length <= maxTransfers) {
           // Visit EVERY downstream stop on the route (no step skipping),
-          // so no valid transfer point is missed.
-          for (int i = pos + 1; i < route.stops.length; i++) {
+          // so no valid transfer point is missed. When this route
+          // reaches the destination, only stops before it are useful
+          // transfer points.
+          final lastTransferIdx = destIdx != -1 ? destIdx : route.stops.length;
+          for (int i = pos + 1; i < lastTransferIdx; i++) {
             final nextStop = route.stops[i];
             // Skip zero-length legs (consecutive duplicate stop names
             // in route data) and transfer loops back to a stop this
@@ -381,7 +392,7 @@ List<SearchResult> performBFS(
         }
       }
     }
-    if (finalResults.length >= 10) break;
+    if (finalResults.length >= 40) break;
   }
 
   finalResults.sort(comparePlansByScore);
@@ -553,15 +564,41 @@ _nameIndexFor(List<String> allStopNames) {
 /// origin particle (ကနေ / မှ). မှန် ("correct") is not the particle မှ.
 bool _startsWithOriginParticle(String after) {
   final t = after.trimLeft();
-  return t.startsWith('ကနေ') || (t.startsWith('မှ') && !t.startsWith('မှန်'));
+  if (t.startsWith('ကနေ')) return true;
+  // Bare က + space ("လှည်းတန်းက စီးမယ်") is also origin.
+  if (t.startsWith('က ')) return true;
+  // မှ is origin only when it ends the syllable: မှာ/မှန်/မှန်း continue
+  // the word and are not the particle.
+  if (t.startsWith('မှ')) {
+    // မှ is 2 code units; the character after it decides.
+    if (t.length == 2) return true;
+    if (t.startsWith('မှန်')) return false;
+    final next = t[2];
+    return !'ာင်ူိီေဲုံ့း'.contains(next);
+  }
+  return false;
 }
 
 /// Whether [after] starts with a destination particle (ကို / သို့).
 /// ကိုယ် ("oneself") is not the particle ကို.
 bool _startsWithDestParticle(String after) {
   final t = after.trimLeft();
-  return (t.startsWith('ကို') && !t.startsWith('ကိုယ်')) ||
-      t.startsWith('သို့');
+  if (t.startsWith('သို့') ||
+      t.startsWith('အထိ') ||
+      t.startsWith('ဆီကို') ||
+      t.startsWith('ဆီသို့') ||
+      t.startsWith('ဘက်ကို')) {
+    return true;
+  }
+  // ကို is destination only when it ends the syllable: ကိုယ်/ကိုင်/ကိုး
+  // continue the word.
+  if (t.startsWith('ကို')) {
+    // ကို is 3 code units; ကိုယ်/ကိုင်/ကိုး continue the syllable.
+    if (t.length == 3) return true;
+    final next = t[3];
+    return !'ငး့ယ်'.contains(next);
+  }
+  return false;
 }
 
 /// Local NLP: extract start/end stop names from Burmese text.
@@ -570,40 +607,78 @@ Map<String, String?>? extractStopsFromText(
   String text,
   List<String> allStopNames,
 ) {
-  final normalized = text.trim();
+  final exact = _extractStops(text, allStopNames, stripSpaces: false);
+  if (exact != null && exact['start'] != null && exact['end'] != null) {
+    return exact;
+  }
+  // Spacing/ZWSP variants ("လှည်း တန်း ကနေ ဆူး လေ ကို") match nothing
+  // exactly; retry with spaces/ZWSP stripped from text and names.
+  final stripped = _extractStops(text, allStopNames, stripSpaces: true);
+  if (stripped != null &&
+      (exact == null ||
+          (stripped['start'] != null && stripped['end'] != null))) {
+    return stripped;
+  }
+  return exact ?? stripped;
+}
+
+Map<String, String?>? _extractStops(
+  String text,
+  List<String> allStopNames, {
+  required bool stripSpaces,
+}) {
+  String clean(String v) =>
+      stripSpaces ? v.replaceAll(RegExp(r'[\s\u200b\u200c\u200d]+'), '') : v;
+  final normalized = clean(text.trim());
   if (normalized.isEmpty) return null;
   final sorted = _nameIndexFor(allStopNames).uniqueByLengthDesc;
 
   final found = <_FoundStop>[];
   for (final name in sorted) {
+    final key = clean(name);
+    if (key.isEmpty) continue;
     // Consider EVERY occurrence, preferring one immediately followed
     // by a role particle: in "ဆူးလေ အနီးက မြေနီကုန်းကနေ ဆူးလေကို"
     // the first ဆူးလေ is just a landmark mention; the trip endpoint
     // is the second, particle-marked occurrence. The old indexOf-only
     // scan assigned roles from the first mention.
     int? chosen;
+    var hasOriginOccurrence = false;
+    var hasDestOccurrence = false;
     var searchFrom = 0;
     while (true) {
-      final index = normalized.indexOf(name, searchFrom);
+      final index = normalized.indexOf(key, searchFrom);
       if (index < 0) break;
       chosen ??= index;
-      final after = normalized.substring(index + name.length);
-      if (_startsWithOriginParticle(after) || _startsWithDestParticle(after)) {
+      final after = normalized.substring(index + key.length);
+      final origin = _startsWithOriginParticle(after);
+      final dest = _startsWithDestParticle(after);
+      hasOriginOccurrence = hasOriginOccurrence || origin;
+      hasDestOccurrence = hasDestOccurrence || dest;
+      if ((origin || dest) && chosen == index) {
+        // Keep scanning: a later occurrence may carry the other role
+        // (same stop as both origin and destination).
+      } else if (origin || dest) {
         chosen = index;
-        break;
       }
       searchFrom = index + 1;
     }
     if (chosen == null) continue;
+    // Same stop named as both origin and destination: return both so
+    // the caller can say "already there" instead of silently filling
+    // the other end from conversation memory.
+    if (hasOriginOccurrence && hasDestOccurrence) {
+      return {'start': name, 'end': name};
+    }
     final index = chosen;
     final overlapping = found.any(
       (s) =>
-          (index >= s.index && index < s.index + s.name.length) ||
-          (index + name.length > s.index &&
-              index + name.length <= s.index + s.name.length),
+          (index >= s.index && index < s.index + s.keyLength) ||
+          (index + key.length > s.index &&
+              index + key.length <= s.index + s.keyLength),
     );
     if (!overlapping) {
-      found.add(_FoundStop(name, index));
+      found.add(_FoundStop(name, index, key.length));
     }
   }
 
@@ -617,8 +692,7 @@ Map<String, String?>? extractStopsFromText(
     // Burmese particles decide roles, not word order: "Y ကို X ကနေ"
     // (destination first) must not swap the trip. A stop followed by
     // ကနေ/မှ is the origin; followed by ကို/သို့ is the destination.
-    String afterOf(_FoundStop f) =>
-        normalized.substring(f.index + f.name.length);
+    String afterOf(_FoundStop f) => normalized.substring(f.index + f.keyLength);
     bool isOrigin(_FoundStop f) => _startsWithOriginParticle(afterOf(f));
     bool isDest(_FoundStop f) => _startsWithDestParticle(afterOf(f));
     final origins = found.where(isOrigin).toList();
@@ -639,12 +713,7 @@ Map<String, String?>? extractStopsFromText(
       end = found[1].name;
     }
   } else {
-    final after = normalized.substring(found[0].index + found[0].name.length);
-    // Role from the particle IMMEDIATELY after the name. The old
-    // `after.contains('ကို')` misread "မြေနီကုန်းကနေ ဘယ်ကိုသွားရမလဲ"
-    // (from X, where to?) as X = destination, because ဘယ်ကို later in
-    // the sentence contains ကို. A bare "X သွားချင်တယ်" (want to go
-    // [to] X) with no origin particle is a destination.
+    final after = normalized.substring(found[0].index + found[0].keyLength);
     final isOrigin = _startsWithOriginParticle(after);
     final isDest =
         !isOrigin &&
@@ -664,7 +733,8 @@ Map<String, String?>? extractStopsFromText(
 class _FoundStop {
   final String name;
   final int index;
-  _FoundStop(this.name, this.index);
+  final int keyLength;
+  _FoundStop(this.name, this.index, this.keyLength);
 }
 
 /// Levenshtein edit distance (used for fuzzy Burmese stop-name matching).
@@ -1239,20 +1309,27 @@ int comparePlansByScore(SearchResult a, SearchResult b) {
   return _planSignature(a).compareTo(_planSignature(b));
 }
 
-/// Removes duplicate plans (same routes + endpoints + direction).
+/// Removes duplicate plans (same routes + endpoints), keeping the
+/// best-scored copy. Direction is NOT part of the signature: the same
+/// line serving start->end on both its forward and return legs is one
+/// plan, not two cards.
 List<SearchResult> dedupePlans(List<SearchResult> results) {
-  final seen = <String>{};
-  return [
-    for (final r in results)
-      if (seen.add(_planSignature(r))) r,
-  ];
+  final best = <String, SearchResult>{};
+  for (final r in results) {
+    final key = _planSignature(r);
+    final prev = best[key];
+    if (prev == null || comparePlansByScore(r, prev) < 0) best[key] = r;
+  }
+  return best.values.toList();
 }
 
 String _planSignature(SearchResult r) => r.steps
     .map(
       (s) =>
-          '${s.route.id}:${s.fromStop}>${s.toStop}${s.isReturn ? ':R' : ''}'
-          '${s.hasWalkLeg ? ':W${s.walkFromStop}@${s.walkDistanceKm}' : ''}',
+          '${s.route.id}:${s.fromStop}>${s.toStop}'
+          // Walk distance rounded to 10 m: the same plan found via a
+          // marginally different representative stop still dedupes.
+          '${s.hasWalkLeg ? ':W${s.walkFromStop}@${(s.walkDistanceKm * 100).round()}' : ''}',
     )
     .join('|');
 
