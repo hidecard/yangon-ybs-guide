@@ -1,5 +1,27 @@
 # Changelog
 
+## 3.7.1
+
+- Phone-screenshot UI/UX fixes: RouteBadge no longer stretches into a
+  full-width bar in a Wrap (home nearest stops); nearest stops dedupe
+  same-name kerb entries within 350 m and show name+distance on one
+  line with compact badge chips below; map markers counter-rotate so
+  labels stay horizontal and stop labels are zoom-dependent
+  (ends/current/next/selected first, denser on zoom-in) instead of all
+  116 at once; stop detail shows badge-only line chips, first 12 +
+  expand; Find Route result header and plan step header wrap instead
+  of clipping the line badge to a sliver.
+- Trip next-stop single source of truth (trip_progress.dart): hero,
+  banner, overlay, notification and trip bar all derive
+  current/next/remaining from the tracker index; remaining before
+  boarding equals the plan stop count. "Arrived" is no longer claimed
+  from nearest-stop GPS alone. Live-position marker is smaller with
+  its label below.
+- Route-find accuracy: Assistant merges direct + BFS plans and shows
+  the same distinct alternatives/ranking as Find Route (a faster
+  transfer can now beat a slow direct); leg distance uses the same
+  1-decimal format as the plan total. Voice chain untouched.
+
 ## 3.7.0
 
 - Approved UI redesign (preview 13 screens): emerald #0A7E6B primary,
