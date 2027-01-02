@@ -10,6 +10,7 @@ import '../theme.dart';
 import '../util/nav.dart';
 import '../widgets/route_badge.dart';
 import '../widgets/ui_states.dart';
+import '../widgets/mascot.dart';
 
 class RoutesPage extends StatefulWidget {
   const RoutesPage({super.key});
@@ -69,7 +70,17 @@ class _RoutesPageState extends State<RoutesPage> {
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+          child: MascotPageHeader(
+            title: state.strings.tabRoutes,
+            subtitle: state.strings.en
+                ? 'Every YBS line, its stops and fare'
+                : 'YBS လိုင်းအားလုံး၊ မှတ်တိုင်နှင့် ကားခ',
+            pose: MascotPose.search,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: TextField(
             controller: _searchController,
             onChanged: _onSearchChanged,

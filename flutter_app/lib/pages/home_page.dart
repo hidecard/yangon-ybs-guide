@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../config.dart';
+import '../l10n/app_strings.dart';
 import '../data/holidays.dart';
 import '../data/nearest_stops.dart';
 import '../data/route_finder.dart';
@@ -13,6 +14,9 @@ import '../pages/assistant_page.dart';
 import '../pages/find_route_page.dart';
 import '../pages/routes_page.dart';
 import '../widgets/route_badge.dart';
+import '../widgets/mascot.dart';
+import '../widgets/osm_map.dart';
+import 'package:latlong2/latlong.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -30,102 +34,274 @@ class _HomePageState extends State<HomePage> {
       (
         Icons.search,
         strings.homeFindRoute,
-        AppColors.primary,
+        AppColors.brand,
         AppConfig.findRouteTab,
       ),
       (
         Icons.directions_bus,
         strings.homeBusLines,
-        AppColors.brand,
+        AppColors.amber,
         AppConfig.routesTab,
       ),
       (
         Icons.chat_bubble,
         strings.tabAssistant,
-        AppColors.violet,
+        AppColors.primary,
         AppConfig.assistantTab,
       ),
     ];
 
+    // v3.7.0 map-first home: map with search pill + wave mascot, then a
+    // white bottom sheet (nearest stops) overlapping the map, then the
+    // existing quick actions / tips / recents below it.
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 24),
+      padding: const EdgeInsets.only(bottom: 24),
       children: [
-        Center(
+        _mapHeader(state, strings),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                strings.homeTitle,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.text,
+              if (upcomingHoliday(DateTime.now()) != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: AppColors.amberLight,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(
+                        Icons.event_available,
+                        color: Color(0xFF92400E),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          holidayBannerMm(
+                            upcomingHoliday(DateTime.now())!,
+                            DateTime.now(),
+                          ),
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF92400E),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              GridView.count(
+                crossAxisCount: 2,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                childAspectRatio: 1.5,
+                children: quickActions
+                    .map((a) => _quickAction(a.$1, a.$2, a.$3, a.$4))
+                    .toList(),
+              ),
+              const SizedBox(height: 16),
+              Text(strings.travelTips, style: UI.sectionTitle),
+              const SizedBox(height: 12),
+              ..._travelTips.map(_tipCard),
+              const SizedBox(height: 12),
+              _RecentSearches(state: state),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Map-first header: Yangon map, search pill, quick chips, the wave
+  /// mascot greeting on the map, and the nearest-stops bottom sheet
+  /// overlapping the map's lower edge (approved preview screen 1).
+  Widget _mapHeader(AppState state, AppStrings strings) {
+    // A light sample of real stops as dots — not a fake route line.
+    final stops = state.stops;
+    final step = stops.length > 36 ? stops.length ~/ 36 : 1;
+    final markers = [
+      for (var i = 0; i < stops.length; i += step)
+        if (stops[i].lat != 0 && stops[i].lng != 0)
+          dotMarker(
+            LatLng(stops[i].lat, stops[i].lng),
+            color: i % (step * 6) == 0 ? AppColors.amber : AppColors.brand,
+            size: 11,
+          ),
+    ];
+    return Stack(
+      children: [
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: 336,
+          child: OsmMap(
+            center: const LatLng(16.84, 96.17),
+            zoom: 12,
+            markers: markers,
+            interactive: false,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 300),
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: AppColors.borderLight),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.primary.withValues(alpha: 0.10),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                Container(
+                  width: 44,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: AppColors.slate200,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _NearestStopsCard(state: state),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          top: 14,
+          left: 16,
+          right: 16,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Semantics(
+                button: true,
+                label: strings.homeFindRoute,
+                onTap: () => _openQuickAction(context, AppConfig.findRouteTab),
+                child: Material(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(999),
+                  elevation: 3,
+                  shadowColor: AppColors.primary.withValues(alpha: 0.18),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(999),
+                    onTap: () =>
+                        _openQuickAction(context, AppConfig.findRouteTab),
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 52),
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.search, color: AppColors.brand),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              strings.en
+                                  ? 'Where do you want to go?'
+                                  : 'ဘယ်ကို သွားချင်လဲ?',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.slate600,
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.my_location,
+                            color: AppColors.brand,
+                            size: 20,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(height: 8),
-              Text(
-                strings.homeSubtitle,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.slate500, fontSize: 14),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _homeChip(
+                    Icons.directions_bus,
+                    strings.homeBusLines,
+                    AppConfig.routesTab,
+                  ),
+                  _homeChip(
+                    Icons.chat_bubble_outline,
+                    strings.tabAssistant,
+                    AppConfig.assistantTab,
+                  ),
+                  _homeChip(
+                    Icons.search,
+                    strings.homeFindRoute,
+                    AppConfig.findRouteTab,
+                  ),
+                ],
               ),
             ],
           ),
         ),
-        const SizedBox(height: 24),
-        if (upcomingHoliday(DateTime.now()) != null) ...[
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.amberLight,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(
-                  Icons.event_available,
-                  color: AppColors.brandHover,
-                  size: 20,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    holidayBannerMm(
-                      upcomingHoliday(DateTime.now())!,
-                      DateTime.now(),
-                    ),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.brandHover,
-                    ),
+        const Positioned(
+          left: 18,
+          top: 186,
+          child: Mascot(pose: MascotPose.wave, size: 92),
+        ),
+      ],
+    );
+  }
+
+  Widget _homeChip(IconData icon, String label, int tabIndex) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.94),
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: () => _openQuickAction(context, tabIndex),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 16, color: AppColors.brand),
+              const SizedBox(width: 6),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 230),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.text,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(height: 16),
-        ],
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12,
-          childAspectRatio: 1.5,
-          children: quickActions
-              .map((a) => _quickAction(a.$1, a.$2, a.$3, a.$4))
-              .toList(),
         ),
-        const SizedBox(height: 16),
-        _NearestStopsCard(state: state),
-        const SizedBox(height: 16),
-        Text(strings.travelTips, style: UI.sectionTitle),
-        const SizedBox(height: 12),
-        ..._travelTips.map(_tipCard),
-        const SizedBox(height: 12),
-        _RecentSearches(state: state),
-      ],
+      ),
     );
   }
 
@@ -215,7 +391,7 @@ class _HomePageState extends State<HomePage> {
     if (switchTab != null && index >= 0) switchTab(index);
   }
 
-  Widget _tipCard((IconData, String, String) tip) {
+  Widget _tipCard((IconData, String, String, String) tip) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
@@ -223,14 +399,7 @@ class _HomePageState extends State<HomePage> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: AppColors.slate100,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(tip.$1, size: 18, color: AppColors.slate600),
-          ),
+          Mascot(pose: tip.$4, size: 48),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -260,26 +429,30 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-const _travelTips = <(IconData, String, String)>[
+const _travelTips = <(IconData, String, String, String)>[
   (
     Icons.info_outline,
     'ရာသီဥတု ပြင်ဆင်မှု',
     'နေပူရင် ဦးထုပ်/နေကာမျက်မှန်၊ မိုးရွာရင် ထီးဆောင်သွားပါ။',
+    MascotPose.rain,
   ),
   (
     Icons.person_outline,
     'လုံခြုံရေး သတိပေးချက်',
     'လူကျပ်တဲ့အချိန်မှာ ခိတ်နှိုက်နဲ့ သူခိုးတွေကို အထူးသတိထားပါ။',
+    MascotPose.sign,
   ),
   (
     Icons.navigation_outlined,
     'မှတ်တိုင်မကျော်စေရန်',
     'အိပ်ပျော်မသွားအောင် ဖုန်းအချက်ပေးသံ ပေးထားပါ။',
+    MascotPose.sleepy,
   ),
   (
     Icons.credit_card,
     'YBS ကတ် အကြံပြုချက်',
     'ကတ်ထဲ ငွေကြိုတင်ဖြည့်ပြီး လက်ကျန်ငွေကို ပုံမှန်စစ်ဆေးပါ။',
+    MascotPose.book,
   ),
 ];
 
@@ -374,45 +547,45 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(minHeight: 48),
                     child: Row(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(9),
-                        decoration: BoxDecoration(
-                          color: AppColors.rose.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(12),
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(9),
+                          decoration: BoxDecoration(
+                            color: AppColors.rose.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.location_on,
+                            size: 18,
+                            color: AppColors.rose,
+                          ),
                         ),
-                        child: const Icon(
-                          Icons.location_on,
-                          size: 18,
-                          color: AppColors.rose,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      const Flexible(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'အနီးနားမှတ်တိုင်များ',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
+                        const SizedBox(width: 10),
+                        const Flexible(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'အနီးနားမှတ်တိုင်များ',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                ),
                               ),
-                            ),
-                            SizedBox(height: 2),
-                            Text(
-                              'ယခုနေရာအနီးရှိ မှတ်တိုင်များ',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.slate500,
+                              SizedBox(height: 2),
+                              Text(
+                                'ယခုနေရာအနီးရှိ မှတ်တိုင်များ',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.slate500,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
                     ),
                   ),
                 ),
@@ -471,10 +644,7 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
               liveRegion: true,
               child: Text(
                 _error!,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFFBE123C),
-                ),
+                style: const TextStyle(fontSize: 12, color: Color(0xFFBE123C)),
               ),
             ),
           ...nearest.map((e) => _stopRow(context, state, e)),
@@ -667,7 +837,11 @@ class _RecentSearchesState extends State<_RecentSearches> {
                       await LocalStore.instance.removeTripHistory(item.id);
                       _load();
                     },
-                    icon: const Icon(Icons.close, size: 18, color: AppColors.slate500),
+                    icon: const Icon(
+                      Icons.close,
+                      size: 18,
+                      color: AppColors.slate500,
+                    ),
                   ),
                 ],
               ),

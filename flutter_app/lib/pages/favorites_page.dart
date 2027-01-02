@@ -7,6 +7,7 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../util/nav.dart';
 import '../widgets/route_badge.dart';
+import '../widgets/mascot.dart';
 
 class FavoritesPage extends StatefulWidget {
   const FavoritesPage({super.key});
@@ -31,9 +32,12 @@ class _FavoritesPageState extends State<FavoritesPage> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          strings.favoritesTitle,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        MascotPageHeader(
+          title: strings.favoritesTitle,
+          subtitle: strings.en
+              ? 'Saved trips, stops and lines'
+              : 'သိမ်းထားသော ခရီးစဉ်၊ မှတ်တိုင်နှင့် လိုင်းများ',
+          pose: MascotPose.heart,
         ),
         const SizedBox(height: 16),
         if (!hasAny)
@@ -41,11 +45,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
             padding: const EdgeInsets.symmetric(vertical: 60),
             child: Column(
               children: [
-                const Icon(
-                  Icons.star_border,
-                  size: 40,
-                  color: AppColors.slate300,
-                ),
+                const Mascot(pose: MascotPose.heart, size: 104),
                 const SizedBox(height: 12),
                 Text(
                   strings.favoritesEmpty,
@@ -202,10 +202,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                     child: Padding(
                       // 12+24+12 = 48dp drag target (was 40dp).
                       padding: EdgeInsets.all(12),
-                      child: Icon(
-                        Icons.drag_handle,
-                        color: AppColors.slate500,
-                      ),
+                      child: Icon(Icons.drag_handle, color: AppColors.slate500),
                     ),
                   ),
                 ),
@@ -229,9 +226,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
         content: TextField(
           controller: controller,
           autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'ဥပမာ - အလုပ်သွားလမ်း',
-          ),
+          decoration: const InputDecoration(hintText: 'ဥပမာ - အလုပ်သွားလမ်း'),
         ),
         actions: [
           TextButton(
@@ -239,8 +234,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
             child: Text(state.strings.cancel),
           ),
           FilledButton(
-            onPressed: () =>
-                Navigator.of(dialogContext).pop(controller.text),
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
             child: Text(state.strings.save),
           ),
         ],

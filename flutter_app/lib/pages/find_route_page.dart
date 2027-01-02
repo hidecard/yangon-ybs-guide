@@ -13,6 +13,7 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../util/nav.dart';
 import '../widgets/route_badge.dart';
+import '../widgets/mascot.dart';
 import 'map_picker_page.dart';
 
 class FindRoutePage extends StatefulWidget {
@@ -514,6 +515,14 @@ class _FindRoutePageState extends State<FindRoutePage> {
     final body = ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        MascotPageHeader(
+          title: s.findRouteTitle,
+          subtitle: s.en
+              ? 'Best route, transfers and walking — sorted for you'
+              : 'အကောင်းဆုံး လမ်းကြောင်း၊ ပြောင်းစီးနှင့် လမ်းလျှောက် အကွာအဝေး',
+          pose: MascotPose.map,
+        ),
+        const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.all(20),
           decoration: UI.card(),
@@ -526,8 +535,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                 indicator: AppColors.emerald,
                 onChanged: (o) => _setStop(true, o),
                 onTextChanged: (text) => _onStopTextChanged(true, text),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
+                trailing: Wrap(
                   children: [
                     TextButton.icon(
                       onPressed: _locating ? null : _useCurrentLocation,
@@ -602,7 +610,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
                 width: double.infinity,
                 child: FilledButton.icon(
                   style: FilledButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                    backgroundColor: AppColors.brand,
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
                   onPressed: (_start.isEmpty || _end.isEmpty || _searching)

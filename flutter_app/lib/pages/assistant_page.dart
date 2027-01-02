@@ -12,6 +12,7 @@ import '../services/location_service.dart';
 import '../services/notify_service.dart';
 import '../state/app_state.dart';
 import '../util/nav.dart';
+import '../widgets/mascot.dart';
 
 class AssistantPage extends StatefulWidget {
   const AssistantPage({super.key});
@@ -878,11 +879,21 @@ class _AssistantPageState extends State<AssistantPage> {
         child: Container(
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(20),
             border: Border.all(color: AppColors.borderLight),
           ),
           child: Column(
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 0),
+                child: MascotPageHeader(
+                  title: strings.tabAssistant,
+                  subtitle: strings.en
+                      ? 'Ask about routes, stops and fares'
+                      : 'လမ်းကြောင်း၊ မှတ်တိုင်နှင့် ကားခ မေးမြန်းပါ',
+                  pose: MascotPose.assistant,
+                ),
+              ),
               Expanded(
                 child: ListView.builder(
                   controller: _scroll,
@@ -986,15 +997,15 @@ class _AssistantPageState extends State<AssistantPage> {
                           key: const ValueKey('assistant-send'),
                           color: _loading
                               ? AppColors.slate300
-                              : AppColors.primary,
-                          borderRadius: BorderRadius.circular(12),
+                              : AppColors.brand,
+                          borderRadius: BorderRadius.circular(999),
                           child: Semantics(
                             button: true,
                             enabled: !_loading,
                             label: 'ပို့ရန်',
                             onTap: _loading ? null : _send,
                             child: InkWell(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(999),
                               onTap: _loading ? null : _send,
                               child: const Icon(
                                 Icons.send_rounded,
@@ -1018,213 +1029,223 @@ class _AssistantPageState extends State<AssistantPage> {
 
   Widget _bubble(ChatMessage m) {
     final isUser = m.role == 'user';
-    return Align(
-      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(12),
-        constraints: BoxConstraints(
-          maxWidth: MediaQuery.of(context).size.width * 0.75,
+    final bubble = Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.of(context).size.width * 0.75,
+      ),
+      decoration: BoxDecoration(
+        color: isUser ? AppColors.brand : Colors.white,
+        borderRadius: BorderRadius.only(
+          topLeft: const Radius.circular(18),
+          topRight: const Radius.circular(18),
+          bottomLeft: Radius.circular(isUser ? 18 : 4),
+          bottomRight: Radius.circular(isUser ? 4 : 18),
         ),
-        decoration: BoxDecoration(
-          color: isUser ? AppColors.brandHover : AppColors.slate100,
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(isUser ? 16 : 2),
-            bottomRight: Radius.circular(isUser ? 2 : 16),
-          ),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              m.content,
-              style: TextStyle(
-                fontSize: 14,
-                color: isUser ? Colors.white : AppColors.text,
-              ),
+        border: isUser ? null : Border.all(color: AppColors.borderLight),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            m.content,
+            style: TextStyle(
+              fontSize: 14,
+              color: isUser ? Colors.white : AppColors.text,
             ),
-            if (m.plan != null) _planCard(m.plan!),
-            if (m.choices != null && m.choices!.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final stop in m.choices!)
-                    ActionChip(
-                      avatar: const Icon(Icons.location_on_outlined, size: 14),
-                      label: Text(
-                        _stopChoiceLabel(stop),
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      backgroundColor: Colors.white,
-                      onPressed: _loading ? null : () => _onStopChoice(m, stop),
+          ),
+          if (m.plan != null) _planCard(m.plan!),
+          if (m.choices != null && m.choices!.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final stop in m.choices!)
+                  ActionChip(
+                    avatar: const Icon(Icons.location_on_outlined, size: 14),
+                    label: Text(
+                      _stopChoiceLabel(stop),
+                      style: const TextStyle(fontSize: 12),
                     ),
-                ],
-              ),
-            ],
-            if (m.results != null)
-              ...m.results!.map(
-                (res) => Semantics(
-                  button: true,
-                  label: 'လမ်းကြောင်း အသေးစိတ် ကြည့်ရန်',
+                    backgroundColor: Colors.white,
+                    onPressed: _loading ? null : () => _onStopChoice(m, stop),
+                  ),
+              ],
+            ),
+          ],
+          if (m.results != null)
+            ...m.results!.map(
+              (res) => Semantics(
+                button: true,
+                label: 'လမ်းကြောင်း အသေးစိတ် ကြည့်ရန်',
+                onTap: () => Nav.openRoutePlan(context, res.steps),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
                   onTap: () => Nav.openRoutePlan(context, res.steps),
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => Nav.openRoutePlan(context, res.steps),
-                    child: Container(
-                      margin: const EdgeInsets.only(top: 8),
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.85),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: AppColors.slate200),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Wrap(
-                            spacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              for (int i = 0; i < res.steps.length; i++) ...[
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    res.steps[i].isTrain
-                                        ? 'ရထား ${trainRouteTitle(res.steps[i].route)}'
-                                        : 'YBS ${res.steps[i].route.id}',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.bold,
-                                    ),
+                  child: Container(
+                    margin: const EdgeInsets.only(top: 8),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.85),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppColors.slate200),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            for (int i = 0; i < res.steps.length; i++) ...[
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  res.steps[i].isTrain
+                                      ? 'ရထား ${trainRouteTitle(res.steps[i].route)}'
+                                      : 'YBS ${res.steps[i].route.id}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
                                   ),
                                 ),
-                                if (i < res.steps.length - 1)
-                                  const Icon(
-                                    Icons.chevron_right,
-                                    size: 12,
-                                    color: AppColors.slate500,
-                                  ),
-                              ],
+                              ),
+                              if (i < res.steps.length - 1)
+                                const Icon(
+                                  Icons.chevron_right,
+                                  size: 12,
+                                  color: AppColors.slate500,
+                                ),
                             ],
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          '${res.transferCount == 0 ? 'တိုက်ရိုက်' : '${res.transferCount} ဆင့်ပြောင်း'} • ${res.totalDistance.toStringAsFixed(1)} km',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.slate500,
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '${res.transferCount == 0 ? 'တိုက်ရိုက်' : '${res.transferCount} ဆင့်ပြောင်း'} • ${res.totalDistance.toStringAsFixed(1)} km',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: AppColors.slate500,
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: const [
+                            Icon(
+                              Icons.map_outlined,
+                              size: 14,
+                              color: AppColors.brand,
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: const [
-                              Icon(
-                                Icons.map_outlined,
-                                size: 14,
-                                color: AppColors.brand,
+                            SizedBox(width: 4),
+                            Text(
+                              'မြေပုံနှင့် အသေးစိတ်ကြည့်ရန်',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.brandHover,
+                                fontWeight: FontWeight.w600,
                               ),
-                              SizedBox(width: 4),
-                              Text(
-                                'မြေပုံနှင့် အသေးစိတ်ကြည့်ရန်',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: AppColors.brandHover,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
               ),
-            // Quick actions under a route answer: reverse the trip, open
-            // the best plan's detail, or save it as a favorite.
-            if (m.results != null &&
-                m.results!.isNotEmpty &&
-                m.startName != null &&
-                m.endName != null) ...[
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 4,
-                children: [
-                  TextButton.icon(
-                    onPressed: _loading ? null : () => _reverseTrip(m),
-                    icon: const Icon(Icons.swap_horiz, size: 15),
-                    label: const Text(
-                      'ပြောင်းပြန်',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.brandHover,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 48),
-                    ),
+            ),
+          // Quick actions under a route answer: reverse the trip, open
+          // the best plan's detail, or save it as a favorite.
+          if (m.results != null &&
+              m.results!.isNotEmpty &&
+              m.startName != null &&
+              m.endName != null) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 4,
+              children: [
+                TextButton.icon(
+                  onPressed: _loading ? null : () => _reverseTrip(m),
+                  icon: const Icon(Icons.swap_horiz, size: 15),
+                  label: const Text(
+                    'ပြောင်းပြန်',
+                    style: TextStyle(fontSize: 12),
                   ),
-                  TextButton.icon(
-                    onPressed: () =>
-                        Nav.openRoutePlan(context, m.results!.first.steps),
-                    icon: const Icon(Icons.map_outlined, size: 15),
-                    label: const Text(
-                      'အသေးစိတ်',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.brandHover,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 48),
-                    ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.brandHover,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 48),
                   ),
-                  TextButton.icon(
-                    onPressed: () => _saveAnswerAsFavorite(m),
-                    icon: const Icon(Icons.bookmark_border, size: 15),
-                    label: const Text(
-                      'အကြိုက်ထည့်ရန်',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.brandHover,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 48),
-                    ),
+                ),
+                TextButton.icon(
+                  onPressed: () =>
+                      Nav.openRoutePlan(context, m.results!.first.steps),
+                  icon: const Icon(Icons.map_outlined, size: 15),
+                  label: const Text('အသေးစိတ်', style: TextStyle(fontSize: 12)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.brandHover,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 48),
                   ),
-                  TextButton.icon(
-                    onPressed: () => _setArrivalAlert(m),
-                    icon: const Icon(
-                      Icons.notifications_active_outlined,
-                      size: 15,
-                    ),
-                    label: const Text(
-                      'Alert ထားမယ်',
-                      style: TextStyle(fontSize: 12),
-                    ),
-                    style: TextButton.styleFrom(
-                      foregroundColor: AppColors.brandHover,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      minimumSize: const Size(0, 48),
-                    ),
+                ),
+                TextButton.icon(
+                  onPressed: () => _saveAnswerAsFavorite(m),
+                  icon: const Icon(Icons.bookmark_border, size: 15),
+                  label: const Text(
+                    'အကြိုက်ထည့်ရန်',
+                    style: TextStyle(fontSize: 12),
                   ),
-                ],
-              ),
-            ],
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.brandHover,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 48),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => _setArrivalAlert(m),
+                  icon: const Icon(
+                    Icons.notifications_active_outlined,
+                    size: 15,
+                  ),
+                  label: const Text(
+                    'Alert ထားမယ်',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.brandHover,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 48),
+                  ),
+                ),
+              ],
+            ),
           ],
-        ),
+        ],
       ),
+    );
+    if (isUser) {
+      return Align(alignment: Alignment.centerRight, child: bubble);
+    }
+    // Assistant answers carry the headset mascot avatar (preview 5).
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 2),
+          child: Mascot(pose: MascotPose.assistant, size: 40, alive: false),
+        ),
+        const SizedBox(width: 6),
+        Flexible(child: bubble),
+      ],
     );
   }
 

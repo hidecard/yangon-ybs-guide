@@ -8,6 +8,7 @@ import '../models.dart';
 import '../services/location_service.dart';
 import '../state/app_state.dart';
 import '../widgets/osm_map.dart';
+import '../widgets/mascot.dart';
 
 /// Pick a stop by panning the map; shows stops within 1km of center.
 class MapPickerPage extends StatefulWidget {
@@ -34,9 +35,11 @@ class _MapPickerPageState extends State<MapPickerPage> {
   void initState() {
     super.initState();
     if (widget.stops.isNotEmpty) {
-      final lat = widget.stops.map((s) => s.lat).reduce((a, b) => a + b) /
+      final lat =
+          widget.stops.map((s) => s.lat).reduce((a, b) => a + b) /
           widget.stops.length;
-      final lng = widget.stops.map((s) => s.lng).reduce((a, b) => a + b) /
+      final lng =
+          widget.stops.map((s) => s.lng).reduce((a, b) => a + b) /
           widget.stops.length;
       _center = LatLng(lat, lng);
     }
@@ -145,6 +148,11 @@ class _MapPickerPageState extends State<MapPickerPage> {
                         border: Border.all(color: AppColors.brand, width: 2),
                       ),
                     ),
+                    const Positioned(
+                      left: 14,
+                      bottom: 10,
+                      child: Mascot(pose: MascotPose.phone, size: 76),
+                    ),
                     Positioned(
                       right: 12,
                       bottom: 12,
@@ -216,7 +224,7 @@ class _MapPickerPageState extends State<MapPickerPage> {
                                 width: double.infinity,
                                 child: FilledButton.icon(
                                   style: FilledButton.styleFrom(
-                                    backgroundColor: AppColors.primary,
+                                    backgroundColor: AppColors.brand,
                                   ),
                                   onPressed: () =>
                                       Navigator.pop(context, _nearest),

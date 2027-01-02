@@ -9,6 +9,7 @@ import '../services/location_service.dart';
 import '../theme.dart';
 import '../util/nav.dart';
 import '../widgets/route_badge.dart';
+import '../widgets/mascot.dart';
 
 class StopDetailPage extends StatefulWidget {
   final BusStop stop;
@@ -78,24 +79,13 @@ class _StopDetailPageState extends State<StopDetailPage> {
             margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: AppColors.blueLight,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
+              color: AppColors.emeraldLight,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.borderLight),
             ),
             child: Row(
               children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: AppColors.blue,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.location_on,
-                    color: Colors.white,
-                    size: 22,
-                  ),
-                ),
+                const Mascot(pose: MascotPose.guide, size: 64),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -122,7 +112,7 @@ class _StopDetailPageState extends State<StopDetailPage> {
                 IconButton(
                   tooltip: 'မြေပုံဖွင့်မည်',
                   onPressed: () => _openMap(stop),
-                  icon: const Icon(Icons.open_in_new, color: AppColors.blue),
+                  icon: const Icon(Icons.open_in_new, color: AppColors.brand),
                 ),
               ],
             ),
@@ -238,7 +228,6 @@ class _StopDetailPageState extends State<StopDetailPage> {
       ),
     );
   }
-
 
   IconData _nearbyIcon(String query) {
     if (query.contains('market')) return Icons.storefront;

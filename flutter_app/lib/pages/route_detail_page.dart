@@ -15,6 +15,7 @@ import '../theme.dart';
 import '../util/nav.dart';
 import '../widgets/osm_map.dart';
 import '../widgets/route_badge.dart';
+import '../widgets/mascot.dart';
 
 class RouteDetailPage extends StatefulWidget {
   final BusRoute route;
@@ -235,6 +236,12 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
 
         return Scaffold(
           appBar: AppBar(
+            actions: const [
+              Padding(
+                padding: EdgeInsets.only(right: 10),
+                child: Mascot(pose: MascotPose.wait, size: 46),
+              ),
+            ],
             title: Row(
               children: [
                 RouteBadge(routeId: route.id, color: route.color, small: true),
@@ -564,38 +571,38 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
     return Semantics(
       liveRegion: true,
       child: Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.amberLight,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFFDE68A)),
-      ),
-      child: Row(
-        children: [
-          const Icon(
-            Icons.notifications_active,
-            size: 18,
-            color: AppColors.amber,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              _arrivalMessage!,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF92400E),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.amberLight,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFFDE68A)),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              Icons.notifications_active,
+              size: 18,
+              color: AppColors.amber,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                _arrivalMessage!,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF92400E),
+                ),
               ),
             ),
-          ),
-          IconButton(
-            tooltip: 'ပိတ်မည်',
-            onPressed: () => setState(() => _arrivalMessage = null),
-            icon: const Icon(Icons.close, size: 18),
-          ),
-        ],
-      ),
+            IconButton(
+              tooltip: 'ပိတ်မည်',
+              onPressed: () => setState(() => _arrivalMessage = null),
+              icon: const Icon(Icons.close, size: 18),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -22,6 +22,7 @@ import '../theme.dart';
 import '../util/app_log.dart' show logError;
 import '../widgets/osm_map.dart';
 import '../widgets/route_badge.dart';
+import '../widgets/mascot.dart';
 import '../widgets/trip_overlay.dart' show showTripOverlay;
 
 class RoutePlanDetailPage extends StatefulWidget {
@@ -340,43 +341,104 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
         : distance < 1000
         ? '~${distance.round()} m'
         : '~${(distance / 1000).toStringAsFixed(1)} km';
+    final routeLabel = payload['routeLabel'] as String? ?? '';
+    // v3.7.0 trip hero (preview 4): emerald card under the map, giant
+    // next-stop name, amber progress accent, arrived mascot. The plan
+    // page itself stays mascot-free; only the active-trip hero has one.
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: UI.card(color: AppColors.emeraldLight),
+      padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+      decoration: BoxDecoration(
+        color: AppColors.brand,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.brand.withValues(alpha: 0.30),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.directions_bus, color: AppColors.emeraldDark),
-              const SizedBox(width: 10),
-              Text(
-                strings.tripInProgress,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.emeraldDark,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      [
+                        if (routeLabel.isNotEmpty) routeLabel,
+                        strings.tripInProgress,
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFBFE8DC),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      strings.nextStop,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      nextStop,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      [
+                        strings.stopsRemaining(remaining),
+                        if (distanceLabel.isNotEmpty) distanceLabel,
+                      ].join(' • '),
+                      style: const TextStyle(
+                        color: Color(0xFFD9F2EA),
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
+              const Mascot(pose: MascotPose.arrived, size: 84),
             ],
           ),
-          // When the progress card below is visible it already shows the
-          // current/next stop, so this line would only repeat it.
-          if (!(_arrivalEnabled && _livePos != null)) ...[
-            const SizedBox(height: 6),
-            Text(
-              [
-                '${strings.nextStop}: $nextStop',
-                strings.stopsRemaining(remaining),
-                if (distanceLabel.isNotEmpty) distanceLabel,
-              ].join(' • '),
-              style: const TextStyle(fontSize: 12, color: AppColors.slate600),
+          const SizedBox(height: 12),
+          const ClipRRect(
+            borderRadius: BorderRadius.all(Radius.circular(999)),
+            child: LinearProgressIndicator(
+              minHeight: 6,
+              backgroundColor: Color(0xFF0B5C4D),
+              valueColor: AlwaysStoppedAnimation(Color(0xFFF5A623)),
             ),
-          ],
-          const SizedBox(height: 10),
+          ),
+          const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerRight,
-            child: OutlinedButton(
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 48),
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+              ),
               onPressed: _endTrip,
               child: Text(strings.endTrip),
             ),
@@ -756,31 +818,33 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                         ? 'သတိပေးချက် ဖွင့်ထား၊ ပိတ်ရန် နှိပ်ပါ'
                         : 'ရောက်ခါနီး သတိပေးချက် ဖွင့်ရန်',
                     child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _toggleArrival,
-                    child: SizedBox(
-                      height: 48,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Pill(
-                      _arrivalEnabled
-                          ? 'သတိပေးချက် ဖွင့်ထား'
-                          : _livePos != null
-                          ? '● Live GPS · သတိပေးချက် ဖွင့်ရန်'
-                          : 'GPS + ရောက်ခါနီး သတိပေးချက် ဖွင့်ရန်',
-                      icon: _arrivalEnabled
-                          ? Icons.notifications_active
-                          : Icons.notifications_none,
-                      // brandHover: white text on amber is 3.2:1.
-                      bg: _arrivalEnabled ? AppColors.brandHover : Colors.white,
-                      fg: _arrivalEnabled
-                          ? Colors.white
-                          : _livePos != null
-                          ? AppColors.emeraldDark
-                          : AppColors.slate600,
+                      behavior: HitTestBehavior.opaque,
+                      onTap: _toggleArrival,
+                      child: SizedBox(
+                        height: 48,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Pill(
+                            _arrivalEnabled
+                                ? 'သတိပေးချက် ဖွင့်ထား'
+                                : _livePos != null
+                                ? '● Live GPS · သတိပေးချက် ဖွင့်ရန်'
+                                : 'GPS + ရောက်ခါနီး သတိပေးချက် ဖွင့်ရန်',
+                            icon: _arrivalEnabled
+                                ? Icons.notifications_active
+                                : Icons.notifications_none,
+                            // brandHover: white text on amber is 3.2:1.
+                            bg: _arrivalEnabled
+                                ? AppColors.brandHover
+                                : Colors.white,
+                            fg: _arrivalEnabled
+                                ? Colors.white
+                                : _livePos != null
+                                ? AppColors.emeraldDark
+                                : AppColors.slate600,
+                          ),
                         ),
                       ),
-                    ),
                     ),
                   ),
                 ),
@@ -1607,7 +1671,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
-                          color: active ? const Color(0xFFBE123C) : AppColors.slate600,
+                          color: active
+                              ? const Color(0xFFBE123C)
+                              : AppColors.slate600,
                         ),
                       ),
                     ),
@@ -1622,7 +1688,9 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                           fontWeight: highlight
                               ? FontWeight.w800
                               : FontWeight.w600,
-                          color: active ? const Color(0xFFBE123C) : AppColors.text,
+                          color: active
+                              ? const Color(0xFFBE123C)
+                              : AppColors.text,
                         ),
                       ),
                     ),

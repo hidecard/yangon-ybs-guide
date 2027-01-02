@@ -17,6 +17,7 @@ import '../data/emergency_numbers.dart';
 import '../data/holidays.dart';
 import '../services/app_icon_service.dart';
 import '../services/local_store.dart';
+import '../widgets/mascot.dart';
 
 class SupportPage extends StatelessWidget {
   const SupportPage({super.key});
@@ -123,7 +124,7 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       AppColors.brandHover,
-      "What's New in V3.6.6",
+      "What's New in V3.7.0",
       'ဗားရှင်းသစ် အချက်အလက်များ',
       const _WhatsNewSection(),
     ),
@@ -149,10 +150,17 @@ class SettingsPage extends StatelessWidget {
       appBar: AppBar(title: const Text('ဆက်တင်များ')),
       body: ListView.separated(
         padding: const EdgeInsets.all(16),
-        itemCount: _sections.length,
+        itemCount: _sections.length + 1,
         separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (_, i) {
-          final s = _sections[i];
+          if (i == 0) {
+            return const MascotPageHeader(
+              title: 'ဆက်တင်များ',
+              subtitle: 'အသံ၊ သတိပေးချက်နှင့် App ဆက်တင်များ',
+              pose: MascotPose.settings,
+            );
+          }
+          final s = _sections[i - 1];
           return _MenuRow(
             icon: s.icon,
             color: s.color,
@@ -201,55 +209,55 @@ class _MenuRow extends StatelessWidget {
       onTap: onTap,
       child: ExcludeSemantics(
         child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
+          color: Colors.white,
           borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.borderLight),
-            ),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(16),
+            onTap: onTap,
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: AppColors.borderLight),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(icon, color: Colors.white, size: 20),
                   ),
-                  child: Icon(icon, color: Colors.white, size: 20),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: AppColors.slate500,
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.slate500,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const Icon(Icons.chevron_right, color: AppColors.slate500),
-              ],
+                  const Icon(Icons.chevron_right, color: AppColors.slate500),
+                ],
+              ),
             ),
           ),
-        ),
         ),
       ),
     );
@@ -408,10 +416,8 @@ Widget _link(String k, String url) => Padding(
           onTap: () =>
               launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
           child: InkWell(
-            onTap: () => launchUrl(
-              Uri.parse(url),
-              mode: LaunchMode.externalApplication,
-            ),
+            onTap: () =>
+                launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
             child: ConstrainedBox(
               // Link text alone was a ~20dp target.
               constraints: const BoxConstraints(minHeight: 48),
@@ -1976,10 +1982,20 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               AppColors.brandHover,
-              "What's New in V3.6.6",
+              "What's New in V3.7.0",
               'ဗားရှင်းသစ် အချက်အလက်များ',
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 8),
+            const Center(child: Mascot(pose: MascotPose.cool, size: 104)),
+            const SizedBox(height: 8),
+            _feature(
+              'v3.7.0 ဒီဇိုင်းအသစ် + Mascot',
+              'မျက်နှာပြင်အားလုံး emerald ဒီဇိုင်းအသစ်၊ Home မြေပုံအရင် '
+                  'ပုံစံ၊ Trip Mode မှာ နောက်မှတ်တိုင် အကြီးကြီး ပြပေးပြီး '
+                  'page တိုင်းမှာ အသက်ဝင်တဲ့ YBS mascot လေး ပါလာပါတယ် — '
+                  'နှိပ်ကြည့်ပါ၊ ခုန်ပြီး pose ပြောင်းပါမယ်။ အသံ၊ '
+                  'လမ်းကြောင်း တိကျမှုနှင့် feature အားလုံး အရင်အတိုင်းပါ။',
+            ),
             _feature(
               'v3.6.6 အသံ ပြန်ပြင်ချက်',
               'အသံ မထွက်တော့တဲ့ ပြဿနာ ပြင်ထားပါတယ် — အသံ လမ်းကြောင်း '
@@ -2158,53 +2174,53 @@ class _AppIconSectionState extends State<_AppIconSection> {
                       label: choice.labelMm,
                       onTap: _busy ? null : () => _pick(choice),
                       child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: _busy ? null : () => _pick(choice),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        decoration: BoxDecoration(
-                          color: colors[choice]!.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: _current == choice
-                                ? colors[choice]!
-                                : AppColors.borderLight,
-                            width: _current == choice ? 2 : 1,
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: _busy ? null : () => _pick(choice),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          decoration: BoxDecoration(
+                            color: colors[choice]!.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: _current == choice
+                                  ? colors[choice]!
+                                  : AppColors.borderLight,
+                              width: _current == choice ? 2 : 1,
+                            ),
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.directions_bus,
+                                color: colors[choice],
+                                size: 34,
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                choice.labelMm,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              // Reserve the check row so selecting an icon
+                              // does not make the row jump in height.
+                              SizedBox(
+                                height: 16,
+                                child: _current == choice
+                                    ? const Icon(
+                                        Icons.check_circle,
+                                        size: 16,
+                                        color: AppColors.emeraldDark,
+                                      )
+                                    : null,
+                              ),
+                            ],
                           ),
                         ),
-                        child: Column(
-                          children: [
-                            Icon(
-                              Icons.directions_bus,
-                              color: colors[choice],
-                              size: 34,
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              choice.labelMm,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            // Reserve the check row so selecting an icon
-                            // does not make the row jump in height.
-                            SizedBox(
-                              height: 16,
-                              child: _current == choice
-                                  ? const Icon(
-                                      Icons.check_circle,
-                                      size: 16,
-                                      color: AppColors.emeraldDark,
-                                    )
-                                  : null,
-                            ),
-                          ],
-                        ),
-                      ),
                       ),
                     ),
                   ),
@@ -2357,14 +2373,14 @@ class _RatingSection extends StatelessWidget {
             const SizedBox(height: 16),
             const ExcludeSemantics(
               child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.star, color: AppColors.amber, size: 36),
-                Icon(Icons.star, color: AppColors.amber, size: 36),
-                Icon(Icons.star, color: AppColors.amber, size: 36),
-                Icon(Icons.star, color: AppColors.amber, size: 36),
-                Icon(Icons.star, color: AppColors.amber, size: 36),
-              ],
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.star, color: AppColors.amber, size: 36),
+                  Icon(Icons.star, color: AppColors.amber, size: 36),
+                  Icon(Icons.star, color: AppColors.amber, size: 36),
+                  Icon(Icons.star, color: AppColors.amber, size: 36),
+                  Icon(Icons.star, color: AppColors.amber, size: 36),
+                ],
               ),
             ),
             const SizedBox(height: 16),
