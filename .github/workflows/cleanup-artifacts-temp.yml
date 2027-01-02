@@ -1,0 +1,32 @@
+name: Cleanup artifacts temp
+on: workflow_dispatch
+permissions:
+  actions: write
+  contents: read
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const owner = context.repo.owner, repo = context.repo.repo;
+            let keep = null;
+            for (let page = 1; page <= 20 && !keep; page++) {
+              const {data} = await github.rest.actions.listWorkflowRunsForRepo({owner, repo, status: 'success', per_page: 100, page});
+              keep = data.workflow_runs.find(r => r.head_sha !== context.sha && r.name !== 'Cleanup artifacts temp') || null;
+              if (data.workflow_runs.length < 100) break;
+            }
+            const keepId = keep ? keep.id : -1;
+            const arts = await github.paginate(github.rest.actions.listArtifactsForRepo, {owner, repo, per_page: 100});
+            let deleted = 0, deletedBytes = 0, kept = 0, keptBytes = 0, failed = 0, expired = 0;
+            for (const a of arts) {
+              if (a.workflow_run && a.workflow_run.id === keepId) { kept++; keptBytes += a.size_in_bytes; continue; }
+              if (a.expired) expired++;
+              try { await github.rest.actions.deleteArtifact({owner, repo, artifact_id: a.id}); deleted++; deletedBytes += a.size_in_bytes; }
+              catch (e) { failed++; core.info(`FAIL id=${a.id} expired=${a.expired} ${e.message}`); }
+            }
+            const after = await github.paginate(github.rest.actions.listArtifactsForRepo, {owner, repo, per_page: 100});
+            const result = {repo, keepRunId: keepId, keepRunName: keep ? keep.name : null, keepRunNumber: keep ? keep.run_number : null, totalBefore: arts.length, deleted, deletedBytes, kept, keptBytes, expiredAmongTargets: expired, failed, remaining: after.length, remainingBytes: after.reduce((s,a)=>s+a.size_in_bytes,0), remainingRunIds: [...new Set(after.map(a=>a.workflow_run ? a.workflow_run.id : null))]};
+            core.info('RESULT_JSON ' + JSON.stringify(result));
+            await core.summary.addHeading('Artifact cleanup').addCodeBlock(JSON.stringify(result, null, 2), 'json').write();
