@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.7.0
+
+- Approved UI redesign (preview 13 screens): emerald #0A7E6B primary,
+  white/#F6F7F9 surfaces, ink #0F2036 text, amber highlight only,
+  per-line route badges, floating pill bottom nav (kept), map-first
+  Home with search pill + nearest-stops bottom sheet, Trip Mode emerald
+  hero with giant next-stop name under the map, Assistant headset
+  avatar. Light theme only, no Wear.
+- Living mascot: 18 transparent poses in assets/mascot/ (no cream
+  disc), one per page as previewed (Route Plan Detail none; active
+  Trip hero only). Visible idle bob/sway/tilt/breathing; tap jumps with
+  squash and swaps pose; platform disableAnimations is respected.
+- No behaviour change: voice v3.6.6 chain, once-only announcements,
+  route accuracy, trip tombstone, data update, app icon choices, daily
+  tips and trip share are untouched.
+
 ## 3.6.6
 
 - Voice silent again -- bulletproof fix: hard watchdog on the
