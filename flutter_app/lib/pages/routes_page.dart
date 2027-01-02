@@ -11,6 +11,8 @@ import '../util/nav.dart';
 import '../widgets/route_badge.dart';
 import '../widgets/ui_states.dart';
 import '../widgets/mascot.dart';
+import '../widgets/osm_map.dart' show turnaroundIndex;
+import 'package:latlong2/latlong.dart';
 
 class RoutesPage extends StatefulWidget {
   const RoutesPage({super.key});
@@ -85,7 +87,8 @@ class _RoutesPageState extends State<RoutesPage> {
             controller: _searchController,
             onChanged: _onSearchChanged,
             decoration: InputDecoration(
-              hintText: 'ကားလိုင်းနံပါတ် သို့မဟုတ် မြို့နယ်ဖြင့်ရှာရန်...',
+              hintText:
+                  'လိုင်းနံပါတ်၊ မှတ်တိုင် သို့မဟုတ် မြို့နယ်ဖြင့် ရှာရန်',
               prefixIcon: const Icon(Icons.search),
               suffixIcon: _search.isEmpty
                   ? null
@@ -129,7 +132,17 @@ class _RoutesPageState extends State<RoutesPage> {
   Widget _routeCard(BuildContext context, AppState state, BusRoute r) {
     final isFav = state.isFavRoute(r.id);
     final start = r.stops.isNotEmpty ? r.stops.first : '—';
-    final end = r.stops.isNotEmpty ? r.stops.last : '—';
+    // End = turnaround terminus, not stops.last: the raw sequence is
+    // out-and-back, so last is a return-leg stop near the start and
+    // cards read "လှည်းကူးဈေး -> လှည်းကူးဈေး".
+    final terminusIdx = turnaroundIndex([
+      for (final s in r.stopsDetailed) LatLng(s.lat, s.lng),
+    ]);
+    final end = terminusIdx >= 0 && terminusIdx < r.stops.length
+        ? r.stops[terminusIdx]
+        : r.stops.isNotEmpty
+        ? r.stops.last
+        : '—';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),

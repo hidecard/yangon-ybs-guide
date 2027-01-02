@@ -124,7 +124,7 @@ class SettingsPage extends StatelessWidget {
     _Section(
       Icons.auto_awesome,
       AppColors.brandHover,
-      "What's New in V3.7.2",
+      "What's New in V3.7.3",
       'ဗားရှင်းသစ် အချက်အလက်များ',
       const _WhatsNewSection(),
     ),
@@ -1475,20 +1475,25 @@ class _EmergencySection extends StatelessWidget {
                   color: AppColors.bg,
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: ListTile(
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(16),
+                  clipBehavior: Clip.antiAlias,
+                  child: ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    leading: const Icon(Icons.call, color: Color(0xFFBE123C)),
+                    title: Text(
+                      e.labelMm,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    subtitle: Text(e.number),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => _dial(context, e),
                   ),
-                  leading: const Icon(Icons.call, color: Color(0xFFBE123C)),
-                  title: Text(
-                    e.labelMm,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(e.number),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _dial(context, e),
                 ),
               ),
               const SizedBox(height: 10),
@@ -1982,12 +1987,26 @@ class _WhatsNewSection extends StatelessWidget {
             _cardHeader(
               Icons.auto_awesome,
               AppColors.brandHover,
-              "What's New in V3.7.2",
+              "What's New in V3.7.3",
               'ဗားရှင်းသစ် အချက်အလက်များ',
             ),
             const SizedBox(height: 8),
             const Center(child: Mascot(pose: MascotPose.cool, size: 104)),
             const SizedBox(height: 8),
+            _feature(
+              'v3.7.3 မြေပုံ မရရင်တောင် သုံးလို့ရအောင် ပြင်ချက်',
+              'တခြား YBS app တွေ reference ယူပြီး အသေးစိတ် ပြင်ထားပါတယ်။ '
+                  'မြေပုံ source ၅ ခုကို အလှည့်ကျ စမ်းပြီး အလုပ်လုပ်တဲ့ '
+                  'source ကို မှတ်ထားပါမယ်၊ tiles လုံးဝ မရရင်တောင် '
+                  'လမ်းကြောင်း၊ မှတ်တိုင်နှင့် အမည်များ မြေပုံပေါ်မှာ '
+                  'ဆက်မြင်ရပြီး ထပ်စမ်းရန် ခလုတ် ပါပါမယ်။ '
+                  'မှတ်တိုင်ရှာရာတွင် အကွာအဝေးနှင့် ဖြတ်သန်းသော '
+                  'ကားလိုင်းများ ပြပေးပြီး မတွေ့ရင် အကြောင်းရင်း '
+                  'ပြောပြပါမယ်၊ အမည်ရိုက်ပြီး မရွေးဘဲ ရှာရင်လည်း '
+                  'အမှန်ဆုံး မှတ်တိုင်ကို အလိုအလျောက် ရွေးပေးပါမယ်။ '
+                  'မှတ်တိုင် အသေးစိတ်မှာ မြေပုံနှင့် ဒီက စမည် / '
+                  'ဒီကို သွားမည် ခလုတ်များ ပါလာပါတယ်။',
+            ),
             _feature(
               'v3.7.2 မြေပုံနှင့် မှတ်တိုင်ရှာဖွေမှု ပြင်ချက်',
               'မြေပုံ မီးခိုးရောင် ဖြစ်နေတာ ပြင်ပြီး လမ်းကြောင်း တစ်ခုလုံး '

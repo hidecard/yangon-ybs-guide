@@ -10,6 +10,9 @@ import '../theme.dart';
 import '../util/nav.dart';
 import '../widgets/route_badge.dart';
 import '../widgets/mascot.dart';
+import '../widgets/osm_map.dart';
+import 'find_route_page.dart';
+import 'package:latlong2/latlong.dart';
 
 class StopDetailPage extends StatefulWidget {
   final BusStop stop;
@@ -81,6 +84,71 @@ class _StopDetailPageState extends State<StopDetailPage> {
       ),
       body: ListView(
         children: [
+          // Stop map first (every YBS reference app shows the stop on
+          // a map; this page showed raw coordinates only). Tiles may
+          // fail -- the labelled marker stays on the schematic
+          // background either way.
+          SizedBox(
+            height: 230,
+            child: OsmMap(
+              center: LatLng(stop.lat, stop.lng),
+              zoom: 15,
+              markers: [
+                dotMarker(
+                  LatLng(stop.lat, stop.lng),
+                  color: AppColors.brand,
+                  size: 16,
+                  label: stop.nameMm,
+                  subtitle: stop.townshipMm.isEmpty ? null : stop.townshipMm,
+                  labelBold: true,
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FilledButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => FindRoutePage(
+                          initialStart: stop.nameMm,
+                          withScaffold: true,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.trip_origin, size: 18),
+                    label: const Text(
+                      'ဒီက စမည်',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => FindRoutePage(
+                          initialEnd: stop.nameMm,
+                          withScaffold: true,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.place_outlined, size: 18),
+                    label: const Text(
+                      'ဒီကို သွားမည်',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
           Container(
             margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             padding: const EdgeInsets.all(16),
@@ -130,7 +198,12 @@ class _StopDetailPageState extends State<StopDetailPage> {
               children: [
                 Row(
                   children: [
-                    Expanded(child: _infoBox('မြို့နယ်', stop.townshipMm)),
+                    Expanded(
+                      child: _infoBox(
+                        'မြို့နယ်',
+                        stop.townshipMm.isEmpty ? '—' : stop.townshipMm,
+                      ),
+                    ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: _infoBox(

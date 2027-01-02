@@ -393,7 +393,7 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
                     Text(
                       strings.nextStop,
                       style: const TextStyle(
-                        color: Colors.white70,
+                        color: Colors.white,
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                       ),
@@ -1060,20 +1060,27 @@ class _RoutePlanDetailPageState extends State<RoutePlanDetailPage>
         runSpacing: 8,
         children: [
           for (final item in items)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(item.$1, size: 15, color: AppColors.brand),
-                const SizedBox(width: 5),
-                Text(
-                  item.$2,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.slate600,
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 300),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(item.$1, size: 15, color: AppColors.brand),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      item.$2,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.slate600,
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
         ],
       ),

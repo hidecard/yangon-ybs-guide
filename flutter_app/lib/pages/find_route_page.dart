@@ -83,17 +83,22 @@ class _FindRoutePageState extends State<FindRoutePage> {
   // list wholesale on every load, so identity is a reliable invalidation
   // signal); results are identical to rebuilding each time.
   List<BusStop>? _optionsSource;
+  List<BusRoute>? _optionsRoutesSource;
   List<StopOption>? _cachedOptions;
   Map<String, BusStop>? _cachedStopByName;
 
   ({List<StopOption> options, Map<String, BusStop> stopByName}) _stopIndex(
-    List<BusStop> stops,
-  ) {
+    List<BusStop> stops, [
+    List<BusRoute> routes = const [],
+  ]) {
     if (!identical(_optionsSource, stops) ||
+        !identical(_optionsRoutesSource, routes) ||
         _cachedOptions == null ||
         _cachedStopByName == null) {
       _optionsSource = stops;
-      _cachedOptions = buildDisambiguatedStops(stops);
+      _optionsRoutesSource = routes;
+      // Routes feed the picker rows' line badges (v3.7.3).
+      _cachedOptions = buildDisambiguatedStops(stops, routes: routes);
       final byName = <String, BusStop>{};
       for (final s in stops) {
         byName.putIfAbsent(s.nameMm, () => s);
@@ -168,6 +173,40 @@ class _FindRoutePageState extends State<FindRoutePage> {
   Future<void> _search() async {
     if (_start.trim().isEmpty || _end.trim().isEmpty) return;
     final state = context.read<AppState>();
+    // Typed-but-not-tapped text ("လှည်းတန်း" partial, English, typo)
+    // used to search the raw string and find no route -- the picker
+    // result must be tapped or nothing worked. Resolve each end to
+    // the best-ranked stop option first; the field then shows the
+    // chosen stop's full display name so the correction is visible.
+    final index = _stopIndex(_effectiveLists(state).stops, state.routes);
+    StopOption? bestFor(String text, StopOption? current) {
+      if (current != null) return current;
+      if (text.trim().length < 2) return null;
+      final hits = searchStopOptions(text, index.options);
+      return hits.isEmpty ? null : hits.first;
+    }
+
+    final startBest = bestFor(_start, _startOpt);
+    final endBest = bestFor(_end, _endOpt);
+    if (startBest != null && _startOpt == null) {
+      _startOpt = startBest;
+      _start = startBest.raw;
+    }
+    if (endBest != null && _endOpt == null) {
+      _endOpt = endBest;
+      _end = endBest.raw;
+    }
+    if (_start.trim() == _end.trim() &&
+        (_startOpt?.id == null || _startOpt?.id == _endOpt?.id)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'စမှတ်နှင့် ဆုံးမှတ် တူနေပါသည်။ မတူသော မှတ်တိုင် ရွေးပါ။',
+          ),
+        ),
+      );
+      return;
+    }
     setState(() {
       _searching = true;
       _hasSearched = true;
@@ -442,12 +481,14 @@ class _FindRoutePageState extends State<FindRoutePage> {
       _startStop = nearest;
       _startOpt = _stopIndex(
         stops,
+        state.routes,
       ).options.where((o) => o.id == nearest.id).firstOrNull;
     });
     if (_end.trim().isNotEmpty) _search();
   }
 
   void _setStop(bool isStart, StopOption? opt) {
+    if (opt != null && opt.raw.isEmpty) return; // empty-state sentinel
     final stop = opt == null
         ? null
         : _effectiveLists(
@@ -503,7 +544,8 @@ class _FindRoutePageState extends State<FindRoutePage> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final s = state.strings;
-    final stopIndex = _stopIndex(_effectiveLists(state).stops);
+    final effective = _effectiveLists(state);
+    final stopIndex = _stopIndex(effective.stops, effective.routes);
     final options = stopIndex.options;
     final stopByName = stopIndex.stopByName;
 
@@ -795,6 +837,7 @@ class _FindRoutePageState extends State<FindRoutePage> {
     if (selected != null) {
       final opt = _stopIndex(
         _effectiveLists(state).stops,
+        state.routes,
       ).options.where((o) => o.id == selected.id).firstOrNull;
       _setStop(isStart, opt);
     }
@@ -1251,7 +1294,7 @@ class _StopFieldState extends State<_StopField> {
               controller: controller,
               focusNode: focusNode,
               decoration: InputDecoration(
-                hintText: 'ရှာရန်...',
+                hintText: 'ဥပမာ လှည်းတန်း / Hledan / ၃၅',
                 prefixIcon: Container(
                   width: 4,
                   margin: const EdgeInsets.only(right: 8),
@@ -1286,12 +1329,20 @@ class _StopFieldState extends State<_StopField> {
             // Option display strings carry "road · township", so results
             // show the township alongside the name and same-named stops
             // stay distinguishable.
-            return searchStopOptions(
+            final hits = searchStopOptions(
               t.text,
               widget.options,
               nearLat: widget.nearLat,
               nearLng: widget.nearLng,
             );
+            // No match must SAY so: an empty dropdown that simply
+            // never appears reads as "app မရပါ". A sentinel option
+            // renders the explanation row (tapping it is a no-op,
+            // guarded in _setStop).
+            if (hits.isEmpty) {
+              return const [StopOption(raw: '', display: '')];
+            }
+            return hits;
           },
           onSelected: (o) => widget.onChanged(o),
           optionsViewBuilder: (context, onSelected, opts) {
@@ -1302,7 +1353,7 @@ class _StopFieldState extends State<_StopField> {
                 borderRadius: BorderRadius.circular(12),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(
-                    maxHeight: 240,
+                    maxHeight: 320,
                     maxWidth: 400,
                   ),
                   // Builder (lazy) instead of a children list: up to 50
@@ -1314,33 +1365,128 @@ class _StopFieldState extends State<_StopField> {
                     itemCount: opts.length,
                     itemBuilder: (context, i) {
                       final o = opts.elementAt(i);
+                      if (o.raw.isEmpty) {
+                        return const ListTile(
+                          minTileHeight: 56,
+                          leading: Icon(
+                            Icons.search_off_outlined,
+                            size: 20,
+                            color: AppColors.slate500,
+                          ),
+                          title: Text(
+                            'မှတ်တိုင် မတွေ့ပါ',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            'အမည်အပိုင်းအစ၊ English အမည် သို့မဟုတ် '
+                            'မြို့နယ်ဖြင့် ထပ်စမ်းပါ',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.slate600,
+                            ),
+                          ),
+                        );
+                      }
+                      // Distance from me / the other trip end, when
+                      // known -- same-named stops are chosen by it.
+                      final km =
+                          widget.nearLat != null &&
+                              widget.nearLng != null &&
+                              o.lat != null &&
+                              o.lng != null
+                          ? getDistance(
+                              widget.nearLat!,
+                              widget.nearLng!,
+                              o.lat!,
+                              o.lng!,
+                            )
+                          : null;
+                      final distanceLabel = km == null
+                          ? null
+                          : km < 1
+                          ? '${(km * 1000).round()} m'
+                          : '${km.toStringAsFixed(1)} km';
                       return ListTile(
-                        minTileHeight: 48,
+                        minTileHeight: 56,
                         leading: const Icon(
                           Icons.place_outlined,
-                          size: 18,
+                          size: 20,
                           color: AppColors.brand,
                         ),
-                        title: Text(
-                          o.raw,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        title: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                o.raw,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'Roboto',
+                                  fontFamilyFallback: [
+                                    'Noto Sans Myanmar',
+                                    'Padauk',
+                                  ],
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            if (distanceLabel != null) ...[
+                              const SizedBox(width: 8),
+                              Pill(
+                                distanceLabel,
+                                bg: AppColors.brandLight,
+                                fg: AppColors.brandHover,
+                                icon: Icons.near_me_outlined,
+                              ),
+                            ],
+                          ],
                         ),
-                        subtitle: o.subtitle.isEmpty
-                            ? null
-                            : Text(
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (o.subtitle.isNotEmpty)
+                              Text(
                                 o.subtitle,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
+                                  fontFamily: 'Roboto',
+                                  fontFamilyFallback: [
+                                    'Noto Sans Myanmar',
+                                    'Padauk',
+                                  ],
                                   fontSize: 12,
                                   color: AppColors.slate600,
                                 ),
                               ),
+                            if (o.lines.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Wrap(
+                                  spacing: 4,
+                                  runSpacing: 4,
+                                  children: [
+                                    for (final line in o.lines.take(8))
+                                      Pill(
+                                        line,
+                                        bg: AppColors.slate100,
+                                        fg: AppColors.slate700,
+                                      ),
+                                    if (o.lines.length > 8)
+                                      Pill(
+                                        '+${o.lines.length - 8}',
+                                        bg: AppColors.slate100,
+                                        fg: AppColors.slate700,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
                         onTap: () => onSelected(o),
                       );
                     },

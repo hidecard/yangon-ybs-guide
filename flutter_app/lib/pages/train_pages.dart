@@ -507,19 +507,24 @@ class _ActionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     decoration: UI.card(),
-    child: ListTile(
-      onTap: onTap,
-      leading: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: AppColors.brandLight,
-          borderRadius: BorderRadius.circular(12),
+    child: Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        onTap: onTap,
+        leading: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: AppColors.brandLight,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(icon, color: AppColors.brand),
         ),
-        child: Icon(icon, color: AppColors.brand),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
+        trailing: const Icon(Icons.chevron_right, color: AppColors.brand),
       ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-      trailing: const Icon(Icons.chevron_right, color: AppColors.brand),
     ),
   );
 }
@@ -792,32 +797,37 @@ class _StationMiniTile extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(bottom: 10),
     decoration: UI.card(),
-    child: ListTile(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => TrainStationDetailPage(station: station),
+    child: Material(
+      color: Colors.transparent,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => TrainStationDetailPage(station: station),
+          ),
         ),
-      ),
-      leading: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: AppColors.emeraldLight,
-          borderRadius: BorderRadius.circular(12),
+        leading: Container(
+          padding: const EdgeInsets.all(10),
+          decoration: BoxDecoration(
+            color: AppColors.emeraldLight,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(Icons.location_on, color: AppColors.emeraldDark),
         ),
-        child: const Icon(Icons.location_on, color: AppColors.emeraldDark),
+        title: Text(
+          station.title,
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          '${station.departures.length} train departures · ${station.latitude.toStringAsFixed(4)}, ${station.longitude.toStringAsFixed(4)}',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 12),
+        ),
+        trailing: const Icon(Icons.chevron_right, color: AppColors.emeraldDark),
       ),
-      title: Text(
-        station.title,
-        style: const TextStyle(fontWeight: FontWeight.w700),
-      ),
-      subtitle: Text(
-        '${station.departures.length} train departures · ${station.latitude.toStringAsFixed(4)}, ${station.longitude.toStringAsFixed(4)}',
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12),
-      ),
-      trailing: const Icon(Icons.chevron_right, color: AppColors.emeraldDark),
     ),
   );
 }
@@ -1450,28 +1460,33 @@ class TrainStationDetailPage extends StatelessWidget {
                     (item) => Container(
                       margin: const EdgeInsets.only(bottom: 8),
                       decoration: UI.card(),
-                      child: ListTile(
-                        minTileHeight: 56,
-                        leading: const Icon(
-                          Icons.train,
-                          color: AppColors.emeraldDark,
-                        ),
-                        title: Text(
-                          item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(
-                          '${item.routeTypeTitle} · ${item.direction} · ${item.trainModel}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: Text(
-                          item.time,
-                          style: const TextStyle(
-                            color: AppColors.brandHover,
-                            fontWeight: FontWeight.w700,
+                      child: Material(
+                        color: Colors.transparent,
+                        borderRadius: BorderRadius.circular(20),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          minTileHeight: 56,
+                          leading: const Icon(
+                            Icons.train,
+                            color: AppColors.emeraldDark,
+                          ),
+                          title: Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            '${item.routeTypeTitle} · ${item.direction} · ${item.trainModel}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: Text(
+                            item.time,
+                            style: const TextStyle(
+                              color: AppColors.brandHover,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ),

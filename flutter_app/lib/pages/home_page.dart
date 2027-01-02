@@ -49,6 +49,13 @@ class _HomePageState extends State<HomePage> {
         AppColors.primary,
         AppConfig.assistantTab,
       ),
+      // Fourth cell: a 3-item grid left an empty hole in row 2.
+      (
+        Icons.star,
+        strings.tabFavorites,
+        AppColors.rose,
+        AppConfig.favoritesTab,
+      ),
     ];
 
     // v3.7.0 map-first home: map with search pill + wave mascot, then a
@@ -645,6 +652,15 @@ class _NearestStopsCardState extends State<_NearestStopsCard> {
               child: Text(
                 _error!,
                 style: const TextStyle(fontSize: 12, color: Color(0xFFBE123C)),
+              ),
+            ),
+          if (_pos != null && nearest.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                'အနီးအနားမှာ မှတ်တိုင် မတွေ့ပါ။ ရန်ကုန်အတွင်း ရောက်မှ '
+                'ထပ်စမ်းပါ၊ သို့မဟုတ် မှတ်တိုင်အမည်ဖြင့် ရှာပါ။',
+                style: TextStyle(fontSize: 12, height: 1.35, color: AppColors.slate600),
               ),
             ),
           ...nearest.map((e) => _stopRow(context, state, e)),

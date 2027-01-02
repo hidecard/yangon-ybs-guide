@@ -86,7 +86,18 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
   }
 
   void _startTracking() async {
-    if (!await LocationService.instance.ensurePermission()) return;
+    if (!await LocationService.instance.ensurePermission()) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'တည်နေရာ permission မရှိပါ။ Settings မှာ Location ကို Allow လုပ်ပါ။',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     // Honor the user's arrival-distance setting (100–500 m), like the
     // plan-detail watcher and the background service do.
     final meters = await LocalStore.instance.arrivalAlertDistanceMeters();
@@ -287,7 +298,7 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
             children: [
               // Keep the map fixed. Only the stop information below scrolls.
               SizedBox(
-                height: 220,
+                height: 260,
                 child: Stack(
                   children: [
                     OsmMap(
@@ -485,6 +496,43 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
 
   Widget _guidanceCard(List<BusStop> stops, int active) {
     if (stops.isEmpty) return const SizedBox.shrink();
+    if (active < 0) {
+      // Tracking but >500 m from every stop on this line: say so
+      // instead of falsely claiming arrival at the first stop.
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.amberLight,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0xFFFCD34D)),
+        ),
+        child: const Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.location_off_outlined,
+              size: 20,
+              color: Color(0xFF92400E),
+            ),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'ဒီလိုင်းရဲ့ မှတ်တိုင်များနဲ့ ဝေးနေသေးပါတယ်။ '
+                'မှတ်တိုင်အနီး ရောက်ရင် နောက်မှတ်တိုင် ပြပေးပါမယ်။',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.35,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF92400E),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final safeActive = active.clamp(0, stops.length - 1);
     final current = stops[safeActive];
     final next = safeActive + 1 < stops.length ? stops[safeActive + 1] : null;
@@ -659,11 +707,16 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
     final isFirst = idx == 0;
     final isLast = idx == endIdx;
     final isActive = idx == active;
+    final isSelected = idx == _selectedStopIdx;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 4),
       decoration: BoxDecoration(
-        color: isActive ? const Color(0xFFE8F8EE) : Colors.transparent,
+        color: isActive
+            ? const Color(0xFFE8F8EE)
+            : isSelected
+            ? AppColors.brandLight
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(12),
         border: isActive
             ? Border.all(color: const Color(0xFF86EFAC))
@@ -673,7 +726,13 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
         color: Colors.transparent,
         borderRadius: BorderRadius.circular(12),
         child: ListTile(
-          onTap: () => Nav.openStop(context, s),
+          // Tap syncs list <-> map (centre + label); the trailing
+          // button opens the stop page. Previously tap only left
+          // the page, so list and map never agreed.
+          onTap: () {
+            setState(() => _selectedStopIdx = idx);
+            _mapController.move(LatLng(s.lat, s.lng), 15);
+          },
           leading: CircleAvatar(
             // Darker shades: white numbers on emerald/green/red-500
             // were below 4.5:1.
@@ -698,12 +757,17 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
           subtitle: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                '${s.roadMm}လမ်း၊ ${s.townshipMm}မြို့နယ်',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 12),
-              ),
+              if (s.roadMm.isNotEmpty || s.townshipMm.isNotEmpty)
+                Text(
+                  [
+                    if (s.roadMm.isNotEmpty) s.roadMm,
+                    if (s.townshipMm.isNotEmpty && s.townshipMm != s.roadMm)
+                      s.townshipMm,
+                  ].join(' · '),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12),
+                ),
               if (isFirst)
                 Container(
                   margin: const EdgeInsets.only(top: 4),
@@ -741,13 +805,26 @@ class _RouteDetailPageState extends State<RouteDetailPage> {
                 ),
             ],
           ),
-          trailing: isActive
-              ? const Pill(
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isActive)
+                const Pill(
                   'လက်ရှိရောက်နေပါပြီ',
                   bg: Color(0xFFD1FAE5),
                   fg: AppColors.emeraldDark,
-                )
-              : const SizedBox.shrink(),
+                ),
+              IconButton(
+                tooltip: '${s.nameMm} အသေးစိတ်',
+                onPressed: () => Nav.openStop(context, s),
+                icon: const Icon(
+                  Icons.info_outline,
+                  size: 20,
+                  color: AppColors.brandHover,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

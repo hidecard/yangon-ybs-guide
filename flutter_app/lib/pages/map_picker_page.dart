@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -21,7 +23,10 @@ class MapPickerPage extends StatefulWidget {
 
 class _MapPickerPageState extends State<MapPickerPage> {
   final _controller = MapController();
-  LatLng _center = const LatLng(16.8, 96.15);
+  // Yangon centre until GPS answers -- averaging every stop put the
+  // first frame wherever outliers dragged it.
+  LatLng _center = const LatLng(16.84, 96.17);
+  Timer? _panDebounce;
   List<(BusStop, double)> _nearby = [];
   bool _locating = false;
 
@@ -34,19 +39,16 @@ class _MapPickerPageState extends State<MapPickerPage> {
   @override
   void initState() {
     super.initState();
-    if (widget.stops.isNotEmpty) {
-      final lat =
-          widget.stops.map((s) => s.lat).reduce((a, b) => a + b) /
-          widget.stops.length;
-      final lng =
-          widget.stops.map((s) => s.lng).reduce((a, b) => a + b) /
-          widget.stops.length;
-      _center = LatLng(lat, lng);
-    }
     _updateNearby(_center);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _locate();
     });
+  }
+
+  @override
+  void dispose() {
+    _panDebounce?.cancel();
+    super.dispose();
   }
 
   void _updateNearby(LatLng center) {
@@ -62,7 +64,13 @@ class _MapPickerPageState extends State<MapPickerPage> {
       if (d <= 1.0) found.add((s, d));
     }
     found.sort((a, b) => a.$2.compareTo(b.$2));
-    final limited = found.take(40).toList(growable: false);
+    // One row per stop name: opposite kerbs of the same stop filled
+    // the list with duplicates at different distances.
+    final seenNames = <String>{};
+    final limited = found
+        .where((e) => seenNames.add(e.$1.nameMm))
+        .take(40)
+        .toList(growable: false);
     if (mounted) {
       setState(() {
         _nearby = limited;
@@ -82,6 +90,14 @@ class _MapPickerPageState extends State<MapPickerPage> {
       _controller.move(c, 15);
       _center = c;
       _updateNearby(c);
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'တည်နေရာ မရပါ။ မြေပုံကို ရွှေ့ပြီး မှတ်တိုင် ရွေးနိုင်ပါသည်။',
+          ),
+        ),
+      );
     }
   }
 
@@ -89,19 +105,23 @@ class _MapPickerPageState extends State<MapPickerPage> {
   Widget build(BuildContext context) {
     return Consumer<AppState>(
       builder: (context, state, _) {
-        final markers = _nearby.map((e) {
-          final (displayName, subtitle) = getDisambiguatedStopDisplay(
-            e.$1,
-            state.stops,
-          );
-          return dotMarker(
-            LatLng(e.$1.lat, e.$1.lng),
-            color: AppColors.blue,
-            size: 14,
-            label: displayName,
-            subtitle: subtitle,
-          );
-        }).toList();
+        // Label only the 8 nearest stops; labelling all 40 within
+        // 1 km produced an unreadable pile of overlapping pills.
+        // The rest stay as dots and are named in the list below.
+        final markers = [
+          for (var i = 0; i < _nearby.length; i++)
+            dotMarker(
+              LatLng(_nearby[i].$1.lat, _nearby[i].$1.lng),
+              color: AppColors.blue,
+              size: 14,
+              label: i < 8
+                  ? getDisambiguatedStopDisplay(_nearby[i].$1, state.stops).$1
+                  : null,
+              subtitle: i < 8
+                  ? getDisambiguatedStopDisplay(_nearby[i].$1, state.stops).$2
+                  : null,
+            ),
+        ];
         markers.add(
           dotMarker(
             _center,
@@ -124,7 +144,7 @@ class _MapPickerPageState extends State<MapPickerPage> {
           body: Column(
             children: [
               Expanded(
-                flex: 3,
+                flex: 5,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
@@ -135,7 +155,15 @@ class _MapPickerPageState extends State<MapPickerPage> {
                       markers: markers,
                       onPositionChanged: (cam, _) {
                         _center = cam.center;
-                        _updateNearby(cam.center);
+                        // Debounce: scanning every stop + setState on
+                        // every pan frame janked low-end phones.
+                        _panDebounce?.cancel();
+                        _panDebounce = Timer(
+                          const Duration(milliseconds: 180),
+                          () {
+                            if (mounted) _updateNearby(_center);
+                          },
+                        );
                       },
                     ),
                     // Center crosshair
@@ -149,9 +177,11 @@ class _MapPickerPageState extends State<MapPickerPage> {
                       ),
                     ),
                     const Positioned(
-                      left: 14,
-                      bottom: 10,
-                      child: Mascot(pose: MascotPose.phone, size: 76),
+                      left: 10,
+                      bottom: 96,
+                      child: IgnorePointer(
+                        child: Mascot(pose: MascotPose.phone, size: 56),
+                      ),
                     ),
                     Positioned(
                       right: 12,
@@ -177,7 +207,7 @@ class _MapPickerPageState extends State<MapPickerPage> {
                 ),
               ),
               Expanded(
-                flex: 2,
+                flex: 4,
                 child: Container(
                   color: AppColors.bg,
                   child: Column(
@@ -189,7 +219,7 @@ class _MapPickerPageState extends State<MapPickerPage> {
                       if (_nearest != null)
                         Container(
                           width: double.infinity,
-                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                           decoration: const BoxDecoration(
                             color: AppColors.brandLight,
                             border: Border(
@@ -202,6 +232,8 @@ class _MapPickerPageState extends State<MapPickerPage> {
                               Text(
                                 'အနီးဆုံး မှတ်တိုင်: ${_nearest!.nameMm} '
                                 '(${_nearestKm < 1 ? '${(_nearestKm * 1000).round()} m' : '${_nearestKm.toStringAsFixed(1)} km'})',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w600,
@@ -212,6 +244,8 @@ class _MapPickerPageState extends State<MapPickerPage> {
                                   padding: const EdgeInsets.only(top: 2),
                                   child: Text(
                                     'သတိ: အနီးဆုံး မှတ်တိုင်က ${_nearestKm.toStringAsFixed(1)} km ဝေးနေပါတယ်။ လမ်းလျှောက်ရတာ များနိုင်ပါတယ်။',
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: Colors.amber.shade800,
@@ -219,12 +253,13 @@ class _MapPickerPageState extends State<MapPickerPage> {
                                     ),
                                   ),
                                 ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 6),
                               SizedBox(
                                 width: double.infinity,
                                 child: FilledButton.icon(
                                   style: FilledButton.styleFrom(
                                     backgroundColor: AppColors.brand,
+                                    minimumSize: const Size.fromHeight(48),
                                   ),
                                   onPressed: () =>
                                       Navigator.pop(context, _nearest),
@@ -236,9 +271,11 @@ class _MapPickerPageState extends State<MapPickerPage> {
                           ),
                         ),
                       Padding(
-                        padding: const EdgeInsets.all(12),
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                         child: Text(
                           'အနီးဆုံးမှတ်တိုင်များ (${_nearby.length})',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontWeight: FontWeight.w600,
                             fontSize: 13,

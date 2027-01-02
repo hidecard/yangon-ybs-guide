@@ -249,20 +249,28 @@ class _FavoritesPageState extends State<FavoritesPage> {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: UI.card(),
-      child: ListTile(
-        onTap: () => Nav.openStop(context, stop),
-        leading: const Icon(Icons.location_on_outlined, color: AppColors.brand),
-        title: Text(
-          stop.nameMm,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 14),
-        ),
-        subtitle: Text(stop.townshipMm, style: const TextStyle(fontSize: 12)),
-        trailing: IconButton(
-          tooltip: 'အကြိုက်ဆုံး မှတ်တိုင် ဖြုတ်ရန်',
-          onPressed: () => state.toggleFavStop(stop.id),
-          icon: const Icon(Icons.star, color: AppColors.amber),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          onTap: () => Nav.openStop(context, stop),
+          leading: const Icon(
+            Icons.location_on_outlined,
+            color: AppColors.brand,
+          ),
+          title: Text(
+            stop.nameMm,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14),
+          ),
+          subtitle: Text(stop.townshipMm, style: const TextStyle(fontSize: 12)),
+          trailing: IconButton(
+            tooltip: 'အကြိုက်ဆုံး မှတ်တိုင် ဖြုတ်ရန်',
+            onPressed: () => state.toggleFavStop(stop.id),
+            icon: const Icon(Icons.star, color: AppColors.amber),
+          ),
         ),
       ),
     );
@@ -272,25 +280,33 @@ class _FavoritesPageState extends State<FavoritesPage> {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: UI.card(),
-      child: ListTile(
-        onTap: () => Nav.openRoute(context, r),
-        leading: RouteBadge(routeId: r.id, color: r.color),
-        title: Text(
-          r.operator?.isNotEmpty == true ? r.operator! : r.displayName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(
-          r.displayName,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-        ),
-        trailing: IconButton(
-          tooltip: 'အကြိုက်ဆုံး လိုင်း ဖြုတ်ရန်',
-          onPressed: () => state.toggleFavRoute(r.id),
-          icon: const Icon(Icons.star, color: AppColors.amber),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          onTap: () => Nav.openRoute(context, r),
+          leading: RouteBadge(routeId: r.id, color: r.color),
+          title: Text(
+            r.operator?.isNotEmpty == true ? r.operator! : r.displayName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            r.displayName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textSecondary,
+            ),
+          ),
+          trailing: IconButton(
+            tooltip: 'အကြိုက်ဆုံး လိုင်း ဖြုတ်ရန်',
+            onPressed: () => state.toggleFavRoute(r.id),
+            icon: const Icon(Icons.star, color: AppColors.amber),
+          ),
         ),
       ),
     );
