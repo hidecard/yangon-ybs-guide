@@ -476,9 +476,17 @@ BusStop? resolveStopByName(
 }
 
 /// Build disambiguated stop options for autocomplete (name [road · township]).
+///
+/// Dedupe is by name + road/township AND by proximity: same-named
+/// entries within 350 m are opposite kerbs of one stop and collapse
+/// to one option (the first), while a same-named stop in another
+/// township stays a separate, township-labelled option. Each option
+/// carries its English name / road / township / coordinates so
+/// search can match English text and rank nearest-first.
 List<StopOption> buildDisambiguatedStops(List<BusStop> stops) {
   final seen = <String>{};
   final options = <StopOption>[];
+  final keptByName = <String, List<StopOption>>{};
   for (final stop in stops) {
     final road = stop.roadMm.isNotEmpty ? stop.roadMm : null;
     final township = stop.townshipMm.isNotEmpty ? stop.townshipMm : null;
@@ -489,14 +497,26 @@ List<StopOption> buildDisambiguatedStops(List<BusStop> stops) {
         : (road ?? township ?? '');
     final key = '${stop.nameMm}|$suffix';
     if (seen.contains(key)) continue;
-    seen.add(key);
-    options.add(
-      StopOption(
-        raw: stop.nameMm,
-        display: suffix.isNotEmpty ? '${stop.nameMm} [$suffix]' : stop.nameMm,
-        id: stop.id,
-      ),
+    final sameName = keptByName[stop.nameMm] ?? const <StopOption>[];
+    final isKerbDuplicate = sameName.any(
+      (o) =>
+          o.lat != null &&
+          getDistance(o.lat!, o.lng!, stop.lat, stop.lng) < 0.35,
     );
+    if (isKerbDuplicate) continue;
+    seen.add(key);
+    final option = StopOption(
+      raw: stop.nameMm,
+      display: suffix.isNotEmpty ? '${stop.nameMm} [$suffix]' : stop.nameMm,
+      id: stop.id,
+      nameEn: stop.nameEn,
+      road: road ?? '',
+      township: township ?? '',
+      lat: stop.lat,
+      lng: stop.lng,
+    );
+    options.add(option);
+    keptByName.putIfAbsent(stop.nameMm, () => []).add(option);
   }
   options.sort((a, b) => a.display.compareTo(b.display));
   return options;
@@ -773,6 +793,10 @@ int _levenshtein(String a, String b) {
 ///   in the order they emit them.
 final RegExp _whitespaceRun = RegExp(r'\s+');
 
+/// Public wrapper so other searches (train stations/routes) fold
+/// spaces/ZWSP/digits/spelling variants exactly like stop search.
+String normalizeStopSearchText(String value) => _normalizeStopText(value);
+
 String _normalizeStopText(String value) {
   var s = value.trim().toLowerCase();
   s = s
@@ -783,6 +807,12 @@ String _normalizeStopText(String value) {
       // keystroke in the old search path) dominated the cost.
       .replaceAll(_whitespaceRun, '');
   s = s.replaceAll('\u1009', '\u1025');
+  // စျေး typed for ဈေး ("market") is the commonest Burmese spelling
+  // variant in stop names (ဆင်မင်းဈေး, လှည်းကူးဈေး, ...).
+  s = s.replaceAll('စျ', 'ဈ');
+  // Fold Burmese digits to Latin so '35' finds '၃၅' and '၃၅' finds
+  // a stop stored with Latin digits (and vice versa).
+  s = burmeseDigitsToLatin(s);
   const medials = {0x103B, 0x103C, 0x103D, 0x103E};
   final runes = s.runes.toList();
   final out = StringBuffer();
@@ -848,11 +878,33 @@ String? resolveStopName(String query, List<String> allStopNames) {
   }
   if (bestContained != null) return bestContained;
 
-  // 3) Prefix / substring match.
+  // 3) Prefix match first (shortest name wins), then substring
+  //    (earliest match position, then shortest). The old scan took
+  //    the first list entry that merely CONTAINED the query, so a
+  //    partial name could resolve to a longer unrelated stop that
+  //    happened to be listed earlier.
+  String? bestPrefix;
+  String? bestContains;
+  var bestContainsAt = 1 << 30;
   for (var i = 0; i < allStopNames.length; i++) {
     final n = normalized[i];
-    if (n.startsWith(q) || n.contains(q)) return allStopNames[i];
+    if (n.startsWith(q)) {
+      if (bestPrefix == null || n.length < bestPrefix.length) {
+        bestPrefix = allStopNames[i];
+      }
+    } else {
+      final at = n.indexOf(q);
+      if (at >= 0 &&
+          (at < bestContainsAt ||
+              (at == bestContainsAt &&
+                  (bestContains == null || n.length < bestContains.length)))) {
+        bestContainsAt = at;
+        bestContains = allStopNames[i];
+      }
+    }
   }
+  if (bestPrefix != null) return bestPrefix;
+  if (bestContains != null) return bestContains;
 
   // 3b) Suffix-tolerant match: users often append (or omit) generic
   // suffixes like မှတ်တိုင် ("bus stop") that are not part of the stored
@@ -916,50 +968,106 @@ String? resolveStopName(String query, List<String> allStopNames) {
   return null;
 }
 
-/// Ranked stop-picker search over [StopOption]s: exact / prefix matches
-/// first, then normalized substring matches, then fuzzy matches by
-/// similarity — so a near-miss Burmese spelling still surfaces the
-/// intended stop instead of an empty dropdown. Display strings already
-/// carry the road · township context (see [buildDisambiguatedStops]), so
+/// Ranked stop-picker search over [StopOption]s.
+///
+/// Ranking (v3.7.2 -- the old version returned prefix hits in
+/// alphabetical order and substring hits in list order, matched
+/// only the Burmese name + bracket suffix, and never used the
+/// English name, so partial Burmese queries surfaced wrong stops
+/// first):
+///   0 exact name, 1 name prefix, 2 word-start (a token of the
+///   name / English name / road / township starts with the query),
+///   3 name contains, 4 context (English/road/township) contains.
+/// Within a tier: nearest first when [nearLat]/[nearLng] are known
+/// (same-named stops), then shorter name, then display order.
+/// Matching is space/ZWSP/digit/spelling-variant insensitive (see
+/// [_normalizeStopText]) and a trailing မှတ်တိုင်/ဂိတ် in the query
+/// is ignored. Fuzzy similarity is only a fallback when nothing
+/// above matches. Display strings carry "road · township", so
 /// same-named stops stay distinguishable in the results.
 List<StopOption> searchStopOptions(
   String query,
   List<StopOption> options, {
   int limit = 50,
+  double? nearLat,
+  double? nearLng,
 }) {
-  final q = _normalizeStopText(query);
-  if (q.isEmpty || limit <= 0) return const [];
-  // Normalized (raw, display) pairs cached by options-list identity:
-  // this runs on EVERY keystroke in the stop picker, and re-normalizing
-  // thousands of options (each with a fresh RegExp) per keystroke was
-  // the typing jank. The picker passes the same cached list object.
-  final normalized = _normalizedOptionsFor(options);
-  final exact = <StopOption>[];
-  final contains = <StopOption>[];
-  for (var i = 0; i < options.length; i++) {
-    final (raw, display) = normalized[i];
-    if (raw.startsWith(q) || display.startsWith(q)) {
-      exact.add(options[i]);
-      // Prefix matches fill the whole result window; nothing later in
-      // the list can displace them.
-      if (exact.length >= limit) break;
-    } else if (contains.length < limit &&
-        (raw.contains(q) || display.contains(q))) {
-      contains.add(options[i]);
+  var q = _normalizeStopText(query);
+  for (final suffix in const ['မှတ်တိုင်', 'ဂိတ်']) {
+    if (q.endsWith(suffix) && q.length > suffix.length) {
+      q = q.substring(0, q.length - suffix.length);
     }
   }
-  final out = <StopOption>[...exact, ...contains];
-  if (out.isNotEmpty) return out.take(limit).toList();
+  if (q.isEmpty || limit <= 0) return const [];
+  // Normalized fields cached by options-list identity: this runs on
+  // EVERY keystroke in the stop picker, and re-normalizing thousands
+  // of options per keystroke was the typing jank. The picker passes
+  // the same cached list object.
+  final normalized = _normalizedOptionsFor(options);
+
+  bool wordStartsWith(String field) {
+    // Tokens split on anything that is not a letter/digit (spaces
+    // are already stripped by normalization, so also check the
+    // raw-ish separators that survive: ·, [, ], -, /, (, )).
+    for (final token in field.split(RegExp(r'[·\[\]\-/(),]'))) {
+      if (token.startsWith(q)) return true;
+    }
+    return false;
+  }
+
+  final hits = <({int tier, int at, StopOption option})>[];
+  for (var i = 0; i < options.length; i++) {
+    final f = normalized[i];
+    final int? tier;
+    var at = 0;
+    if (f.raw == q) {
+      tier = 0;
+    } else if (f.raw.startsWith(q)) {
+      tier = 1;
+    } else if (wordStartsWith(f.tokens)) {
+      tier = 2;
+    } else if (f.raw.contains(q)) {
+      tier = 3;
+      at = f.raw.indexOf(q);
+    } else if (f.nameEn.contains(q) ||
+        f.context.contains(q) ||
+        f.display.contains(q)) {
+      tier = 4;
+    } else {
+      tier = null;
+    }
+    if (tier != null) hits.add((tier: tier, at: at, option: options[i]));
+  }
+
+  double distanceOf(StopOption o) =>
+      (nearLat != null && nearLng != null && o.lat != null && o.lng != null)
+      ? getDistance(nearLat, nearLng, o.lat!, o.lng!)
+      : double.infinity;
+
+  if (hits.isNotEmpty) {
+    hits.sort((a, b) {
+      if (a.tier != b.tier) return a.tier - b.tier;
+      if (a.at != b.at) return a.at - b.at;
+      final da = distanceOf(a.option);
+      final db = distanceOf(b.option);
+      if (da != db) return da.compareTo(db);
+      final byLength = a.option.raw.length.compareTo(b.option.raw.length);
+      return byLength != 0
+          ? byLength
+          : a.option.display.compareTo(b.option.display);
+    });
+    return [for (final h in hits.take(limit)) h.option];
+  }
 
   // Fuzzy fallback: rank unique stop names by similarity, then expand
-  // back to every option carrying a well-scoring name. Similarity is
-  // computed on the cached normalized forms, once per unique name,
-  // with a length-ratio prune (similarity <= min/max length).
+  // back to every option carrying a well-scoring name (nearest
+  // first). Similarity is computed on the cached normalized forms,
+  // once per unique name, with a length-ratio prune.
   final scored = <String, double>{};
   for (var i = 0; i < options.length; i++) {
     final rawName = options[i].raw;
     if (scored.containsKey(rawName)) continue;
-    final n = normalized[i].$1;
+    final n = normalized[i].raw;
     if (n.isEmpty) {
       scored[rawName] = 0;
       continue;
@@ -975,23 +1083,59 @@ List<StopOption> searchStopOptions(
   final names = scored.keys.where((n) => scored[n]! >= 0.55).toList()
     ..sort((a, b) {
       final c = scored[b]!.compareTo(scored[a]!);
-      // Deterministic order for equal scores (unstable sort).
       return c != 0 ? c : a.compareTo(b);
     });
   final goodNames = names.take(5).toSet();
-  return options.where((o) => goodNames.contains(o.raw)).take(limit).toList();
+  final fuzzy = options.where((o) => goodNames.contains(o.raw)).toList()
+    ..sort((a, b) {
+      final byScore = scored[b.raw]!.compareTo(scored[a.raw]!);
+      if (byScore != 0) return byScore;
+      final byDistance = distanceOf(a).compareTo(distanceOf(b));
+      return byDistance != 0 ? byDistance : a.display.compareTo(b.display);
+    });
+  return fuzzy.take(limit).toList();
 }
 
-List<StopOption>? _optionsIndexSource;
-List<(String, String)>? _normalizedOptionsCache;
+typedef _NormalizedOption = ({
+  String raw,
+  String display,
+  String nameEn,
+  String context,
 
-List<(String, String)> _normalizedOptionsFor(List<StopOption> options) {
+  /// Every searchable field tokenized (split on spaces/separators,
+  /// each token normalized, joined with '·') for word-start matches
+  /// like "zay" in "Hlegu Zay" -- plain normalization strips spaces
+  /// and would lose the word boundary.
+  String tokens,
+});
+
+String _normalizedTokens(String value) => value
+    .split(RegExp(r'[\s·\[\]\-/(),]+'))
+    .where((t) => t.isNotEmpty)
+    .map(_normalizeStopText)
+    .join('·');
+
+List<StopOption>? _optionsIndexSource;
+List<_NormalizedOption>? _normalizedOptionsCache;
+
+List<_NormalizedOption> _normalizedOptionsFor(List<StopOption> options) {
   if (!identical(_optionsIndexSource, options) ||
       _normalizedOptionsCache == null) {
     _optionsIndexSource = options;
     _normalizedOptionsCache = [
       for (final o in options)
-        (_normalizeStopText(o.raw), _normalizeStopText(o.display)),
+        (
+          raw: _normalizeStopText(o.raw),
+          display: _normalizeStopText(o.display),
+          nameEn: _normalizeStopText(o.nameEn),
+          context: _normalizeStopText('${o.road} ${o.township}'),
+          tokens: [
+            _normalizedTokens(o.raw),
+            _normalizedTokens(o.nameEn),
+            _normalizedTokens(o.road),
+            _normalizedTokens(o.township),
+          ].join('·'),
+        ),
     ];
   }
   return _normalizedOptionsCache!;
@@ -1038,65 +1182,81 @@ List<BusRoute> routesForLineQuery(String query, List<BusRoute> routes) {
       .toList();
 }
 
-/// Routes-tab search: filter [routes] by a free-text [query] (line id,
-/// operator, first/last stop, their township or English name) and sort
-/// favorites first, then by line number, then id (deterministic for
-/// variants sharing a number — the old comparator returned 0 for them
-/// and Dart's unstable sort could shuffle them between keystrokes).
+/// Routes-tab search: filter [routes] by a free-text [query] and
+/// sort favorites first, then match tier, then line number, then id
+/// (deterministic for variants sharing a number).
 ///
-/// The per-route lowercase haystacks and sort keys are identity-cached
-/// on the routes/stops lists: the page previously rebuilt a stop map
-/// over all stops, re-lowercased every field and allocated a RegExp
-/// per sort comparison on EVERY keystroke.
+/// v3.7.2: matching is space/ZWSP/digit/spelling-variant
+/// insensitive like stop search (the old plain lowercase contains
+/// missed "လှည်းကူး ဈေး" / "35" for "၃၅"), and a stop name matches
+/// EVERY route serving that stop, not only routes whose first/last
+/// stop it is -- typing a stop in the Routes tab now finds its
+/// lines. Tiers: 0 line id/operator, 1 first/last stop (or its
+/// English/township), 2 any other stop on the route.
+///
+/// The per-route normalized haystacks are identity-cached on the
+/// routes/stops lists (built once, not per keystroke).
 List<BusRoute> filterRoutesForQuery(
   List<BusRoute> routes,
   List<BusStop> stops,
   String query,
   Set<String> favRouteIds,
 ) {
-  final term = query.toLowerCase().trim();
+  final term = _normalizeStopText(query);
   final index = _routeSearchIndexFor(routes, stops);
-  final matched = <int>[
+  int? tierOf(int i) {
+    if (term.isEmpty) return 0;
+    final e = index[i];
+    if (e.head.contains(term)) return 0;
+    if (e.ends.contains(term)) return 1;
+    if (e.allStops.contains(term)) return 2;
+    return null;
+  }
+
+  final matched = <({int i, int tier})>[
     for (var i = 0; i < routes.length; i++)
-      if (term.isEmpty || index[i].haystack.contains(term)) i,
+      if (tierOf(i) != null) (i: i, tier: tierOf(i)!),
   ];
   matched.sort((a, b) {
-    final af = favRouteIds.contains(routes[a].id);
-    final bf = favRouteIds.contains(routes[b].id);
+    final af = favRouteIds.contains(routes[a.i].id);
+    final bf = favRouteIds.contains(routes[b.i].id);
     if (af != bf) return af ? -1 : 1;
-    final c = index[a].lineNumber.compareTo(index[b].lineNumber);
-    return c != 0 ? c : routes[a].id.compareTo(routes[b].id);
+    if (a.tier != b.tier) return a.tier - b.tier;
+    final c = index[a.i].lineNumber.compareTo(index[b.i].lineNumber);
+    return c != 0 ? c : routes[a.i].id.compareTo(routes[b.i].id);
   });
-  return [for (final i in matched) routes[i]];
+  return [for (final m in matched) routes[m.i]];
 }
 
 List<BusRoute>? _routeSearchRoutesSource;
 List<BusStop>? _routeSearchStopsSource;
-List<({String haystack, int lineNumber})>? _routeSearchIndexCache;
+List<({String head, String ends, String allStops, int lineNumber})>?
+_routeSearchIndexCache;
 
-List<({String haystack, int lineNumber})> _routeSearchIndexFor(
-  List<BusRoute> routes,
-  List<BusStop> stops,
-) {
+List<({String head, String ends, String allStops, int lineNumber})>
+_routeSearchIndexFor(List<BusRoute> routes, List<BusStop> stops) {
   if (!identical(_routeSearchRoutesSource, routes) ||
       !identical(_routeSearchStopsSource, stops) ||
       _routeSearchIndexCache == null) {
     _routeSearchRoutesSource = routes;
     _routeSearchStopsSource = stops;
     final stopInfo = _stopByNameFor(stops);
+    String norm(Iterable<String> parts) => _normalizeStopText(parts.join('\n'));
     _routeSearchIndexCache = [
       for (final r in routes)
         (
-          haystack: [
-            r.id,
-            r.operator ?? '',
+          head: norm([r.id, r.operator ?? '', r.lineName ?? '']),
+          ends: norm([
             if (r.stops.isNotEmpty) r.stops.first,
             if (r.stops.isNotEmpty) r.stops.last,
             if (r.stops.isNotEmpty) stopInfo[r.stops.first]?.townshipMm ?? '',
             if (r.stops.isNotEmpty) stopInfo[r.stops.last]?.townshipMm ?? '',
             if (r.stops.isNotEmpty) stopInfo[r.stops.first]?.nameEn ?? '',
             if (r.stops.isNotEmpty) stopInfo[r.stops.last]?.nameEn ?? '',
-          ].join('\n').toLowerCase(),
+          ]),
+          // Every stop name on the route (unique), so a stop search
+          // in the Routes tab finds all lines serving it.
+          allStops: norm(r.stops.toSet()),
           lineNumber: int.tryParse(publicLineNumber(r.id) ?? '') ?? 999,
         ),
     ];

@@ -4,6 +4,7 @@ import 'package:archive/archive.dart' show GZipDecoder;
 import 'package:flutter/services.dart' show rootBundle;
 
 import '../train_models.dart';
+import 'route_finder.dart' show normalizeStopSearchText;
 
 class TrainDataRepository {
   TrainDataRepository._();
@@ -66,37 +67,47 @@ class TrainDataRepository {
   }
 
   List<TrainRoute> searchRoutes(String query, {String? type}) {
-    final term = query.trim().toLowerCase();
+    // Same folding as stop search: spaces/ZWSP/digits/spelling
+    // variants in the query still match.
+    final term = normalizeStopSearchText(query);
     return routes
         .where((route) {
           final matchesType =
               type == null || type.isEmpty || route.type == type;
           if (!matchesType) return false;
           if (term.isEmpty) return true;
-          return [
-            route.title,
-            route.routeTypeTitle,
-            route.originStation,
-            route.destinationStation,
-            route.trainModel,
-            route.type,
-            route.direction,
-          ].join(' ').toLowerCase().contains(term);
+          return normalizeStopSearchText(
+            [
+              route.title,
+              route.routeTypeTitle,
+              route.originStation,
+              route.destinationStation,
+              route.trainModel,
+              route.type,
+              route.direction,
+            ].join(' '),
+          ).contains(term);
         })
         .toList(growable: false);
   }
 
   List<TrainStation> searchStations(String query) {
-    final term = query.trim().toLowerCase();
+    final term = normalizeStopSearchText(query);
     if (term.isEmpty) return stations;
-    return stations
-        .where((station) {
-          return [
-            station.title,
-            station.description,
-          ].join(' ').toLowerCase().contains(term);
-        })
-        .toList(growable: false);
+    // Title-prefix matches first, then any title/description hit.
+    final prefix = <TrainStation>[];
+    final contains = <TrainStation>[];
+    for (final station in stations) {
+      final title = normalizeStopSearchText(station.title);
+      if (title.startsWith(term)) {
+        prefix.add(station);
+      } else if (normalizeStopSearchText(
+        '${station.title} ${station.description}',
+      ).contains(term)) {
+        contains.add(station);
+      }
+    }
+    return [...prefix, ...contains];
   }
 
   List<TrainRouteSchedule> departuresFor(TrainStation station) {
