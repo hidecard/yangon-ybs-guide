@@ -255,6 +255,11 @@ class StopOption {
   final double? lat;
   final double? lng;
 
+  /// Base line numbers serving this stop (v3.7.3 picker: a result
+  /// must show which buses stop there, like every YBS reference app,
+  /// not just a name). Sorted numerically, duplicates removed.
+  final List<String> lines;
+
   const StopOption({
     required this.raw,
     required this.display,
@@ -264,6 +269,7 @@ class StopOption {
     this.township = '',
     this.lat,
     this.lng,
+    this.lines = const [],
   });
 
   /// "road · township" line shown under the name in search results

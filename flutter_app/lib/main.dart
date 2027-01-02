@@ -145,46 +145,50 @@ class _RootShellState extends State<RootShell> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 16,
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(7),
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(
-                Icons.directions_bus,
-                size: 18,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(width: 10),
-            const Text(
-              'YBS AI',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-                color: AppColors.text,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: AppColors.slate100,
-                borderRadius: BorderRadius.circular(4),
-              ),
-              child: const Text(
-                AppConfig.appVersion,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.slate600,
+        title: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.directions_bus,
+                  size: 18,
+                  color: Colors.white,
                 ),
               ),
-            ),
-          ],
+              const SizedBox(width: 10),
+              const Text(
+                'YBS AI',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                  color: AppColors.text,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.slate100,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: const Text(
+                  AppConfig.appVersion,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.slate600,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
         actions: [
           IconButton(
@@ -347,8 +351,8 @@ class _NavItem extends StatelessWidget {
               // Fixed height (was minHeight): at large system font scales
               // the column grew and pushed page content up. Text scaling
               // is clamped below so the label still fits.
-              height: 54,
-              padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+              height: 62,
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
               decoration: BoxDecoration(
                 color: active ? AppColors.brandLight : Colors.transparent,
                 borderRadius: BorderRadius.circular(28),
@@ -358,19 +362,24 @@ class _NavItem extends StatelessWidget {
                 child: AnimatedDefaultTextStyle(
                   duration: const Duration(milliseconds: 220),
                   style: TextStyle(
+                    fontFamily: 'Roboto',
+                    fontFamilyFallback: const ['Noto Sans Myanmar', 'Padauk'],
                     fontSize: 11,
+                    height: 1.25,
                     fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                    color: active ? AppColors.brand : AppColors.slate400,
+                    color: active ? AppColors.brandHover : AppColors.slate600,
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         icon,
-                        size: 22,
-                        color: active ? AppColors.brand : AppColors.slate400,
+                        size: 21,
+                        color: active
+                            ? AppColors.brandHover
+                            : AppColors.slate600,
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 3),
                       Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
                     ],
                   ),

@@ -15,6 +15,10 @@ class AppTheme {
         onSurface: AppColors.text,
       ),
       fontFamily: 'Roboto',
+      // Burmese glyphs come from the system Myanmar font on Android;
+      // naming it keeps chips/pills/nav labels (styles without an
+      // explicit family) from falling back inconsistently.
+      fontFamilyFallback: const ['Noto Sans Myanmar', 'Padauk'],
     );
 
     return base.copyWith(
@@ -84,11 +88,25 @@ class AppTheme {
         ),
       ),
       chipTheme: base.chipTheme.copyWith(
-        labelStyle: const TextStyle(fontSize: 13, color: AppColors.text),
+        labelStyle: const TextStyle(
+          fontFamily: 'Roboto',
+          fontFamilyFallback: ['Noto Sans Myanmar', 'Padauk'],
+          fontSize: 13,
+          color: AppColors.text,
+        ),
+        // Chips are primary actions in places (nearby places, line
+        // shortcuts, suggestions): taller padding so the tap target
+        // approaches 48 dp, not the 32 dp default visual height.
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       ),
       listTileTheme: const ListTileThemeData(
         minTileHeight: 48,
-        subtitleTextStyle: TextStyle(fontSize: 12, color: AppColors.slate600),
+        subtitleTextStyle: TextStyle(
+          fontFamily: 'Roboto',
+          fontFamilyFallback: ['Noto Sans Myanmar', 'Padauk'],
+          fontSize: 12,
+          color: AppColors.slate600,
+        ),
       ),
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith(

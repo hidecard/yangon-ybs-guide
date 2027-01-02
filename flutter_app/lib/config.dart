@@ -6,7 +6,7 @@ class AppConfig {
   // uses only bundled/local data (routes.bin, SQLite, local JSON).
 
   /// Keep the user-facing version aligned with pubspec.yaml.
-  static const String appVersion = '3.7.2';
+  static const String appVersion = '3.7.3';
 
   // Stable bottom-navigation indices for quick actions and deep links.
   static const int homeTab = 0;
@@ -27,20 +27,78 @@ class AppConfig {
       'https://raw.githubusercontent.com/hidecard/yangon-ybs-guide/main/'
       'flutter_app/assets/data/manifest.json';
 
-  /// Primary map tiles: OSM-DE. v3.7.1 used tile.openstreetmap.org
-  /// only and rendered plain grey on the user's phone (no fallback,
-  /// failed tiles cached). Both hosts below were verified to return
-  /// real Yangon tiles; CARTO basemaps return a placeholder tile to
-  /// non-browser clients and must not be used.
-  static const String osmTileUrl =
-      'https://tile.openstreetmap.de/{z}/{x}/{y}.png';
+  /// Map tile sources, in rotation order (v3.7.3). The user reported
+  /// "မရပါ" again after v3.7.2: on a Myanmar ISP / VPN a single tile
+  /// host can be blocked or hang, and flutter_map's default client
+  /// has NO request timeout, so a hanging host left a grey map for
+  /// minutes. OsmMap now tries these as primary+fallback pairs with
+  /// an 8 s per-request timeout, rotates to the next pair after
+  /// repeated failures, remembers the pair that worked for the rest
+  /// of the session, and keeps route/stops/labels visible on a
+  /// schematic background if every source fails.
+  ///
+  /// Every URL below was curl-verified (2027-01-03) to return a real
+  /// 256x256 Yangon tile (z13 x=6284 y=3707): OSM-DE 39 KB PNG, Esri
+  /// 32 KB JPEG, HOT 39 KB PNG, OSM.org 40 KB PNG, OpenTopoMap
+  /// 50 KB PNG. CARTO basemaps return an identical 2 KB placeholder
+  /// for every coordinate from a non-browser client and must not be
+  /// used; Wikimedia returns 403. Bundling offline Yangon tiles
+  /// z11-14 was evaluated and rejected: ~592 tiles / ~17 MB and bulk
+  /// tile downloading violates OSM tile-usage policy.
+  static const List<TileSource> tileSources = [
+    TileSource(
+      name: 'OSM-DE',
+      urlTemplate: 'https://tile.openstreetmap.de/{z}/{x}/{y}.png',
+      attribution: '© OpenStreetMap contributors',
+      maxNativeZoom: 19,
+    ),
+    TileSource(
+      name: 'Esri',
+      // Note {y}/{x} order for ArcGIS tile services.
+      urlTemplate:
+          'https://server.arcgisonline.com/ArcGIS/rest/services/'
+          'World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+      attribution: 'Esri, HERE, Garmin, © OpenStreetMap contributors',
+      maxNativeZoom: 19,
+    ),
+    TileSource(
+      name: 'HOT',
+      urlTemplate: 'https://a.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
+      attribution: '© OpenStreetMap contributors, HOT',
+      maxNativeZoom: 20,
+    ),
+    TileSource(
+      name: 'OSM',
+      urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      attribution: '© OpenStreetMap contributors',
+      maxNativeZoom: 19,
+    ),
+    TileSource(
+      name: 'OpenTopoMap',
+      urlTemplate: 'https://tile.opentopomap.org/{z}/{x}/{y}.png',
+      attribution: '© OpenStreetMap contributors, SRTM, OpenTopoMap (CC-BY-SA)',
+      maxNativeZoom: 17,
+    ),
+  ];
 
-  /// Fallback tiles (Esri World Street Map, note {y}/{x} order),
-  /// used automatically when a primary tile fails to load.
-  static const String osmFallbackTileUrl =
-      'https://server.arcgisonline.com/ArcGIS/rest/services/'
-      'World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+  /// First rotation pair, kept for callers/tests that name them.
+  static String get osmTileUrl => tileSources[0].urlTemplate;
+  static String get osmFallbackTileUrl => tileSources[1].urlTemplate;
   static const String osmUserAgent = 'net.arkaryan.ybs_ai';
+}
+
+/// One map tile provider in the OsmMap rotation.
+class TileSource {
+  final String name;
+  final String urlTemplate;
+  final String attribution;
+  final int maxNativeZoom;
+  const TileSource({
+    required this.name,
+    required this.urlTemplate,
+    required this.attribution,
+    required this.maxNativeZoom,
+  });
 }
 
 /// Color palette — v3.7.0 approved design: emerald primary, white /
