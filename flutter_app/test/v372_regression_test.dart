@@ -319,7 +319,7 @@ void main() {
       expect(AppConfig.osmTileUrl, contains('tile.openstreetmap.de'));
       expect(AppConfig.osmFallbackTileUrl, contains('arcgisonline.com'));
       expect(AppConfig.osmFallbackTileUrl, contains('{z}/{y}/{x}'));
-      expect(AppConfig.appVersion, '3.7.2');
+      expect(AppConfig.appVersion, '3.7.3');
     });
   });
 
