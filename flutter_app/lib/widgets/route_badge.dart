@@ -107,6 +107,8 @@ class Pill extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
+                  fontFamily: 'Roboto',
+                  fontFamilyFallback: const ['Noto Sans Myanmar', 'Padauk'],
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: fg ?? AppColors.textSecondary,
