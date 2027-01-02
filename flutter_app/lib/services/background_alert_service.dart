@@ -10,6 +10,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:vibration/vibration.dart';
 
 import '../data/announcement_gate.dart';
+import '../data/trip_progress.dart';
 import '../util/app_log.dart' show logError, notificationIdFor;
 import 'local_store.dart';
 import 'voice_service.dart';
@@ -339,7 +340,9 @@ void onStart(ServiceInstance service) async {
 
     // Persistent notification: live trip progress.
     if (service is AndroidServiceInstance) {
-      final remaining = stops.length - index;
+      final remaining = tripProgressView([
+        for (final s in stops) s['name']?.toString() ?? '',
+      ], index).remaining;
       final meters = (dKm * 1000).round();
       service.setForegroundNotificationInfo(
         title: 'YBS AI ခရီးသွားနေသည်',

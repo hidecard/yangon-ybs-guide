@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../data/trip_progress.dart';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -509,12 +510,19 @@ class LocalStore {
   static Map<String, dynamic> tripOverlayPayload(Map<String, dynamic> trip) {
     final stops = tripStopsOf(trip);
     final index = (trip['index'] as num?)?.toInt() ?? 0;
-    final hasNext = index >= 0 && index < stops.length;
     final distance = (trip['distanceMeters'] as num?)?.toDouble();
+    // One derivation for hero/banner/overlay/notification/trip-bar:
+    // next/remaining/current can never disagree between surfaces.
+    final view = tripProgressView([
+      for (final s in stops) s['name']?.toString() ?? '',
+    ], index);
     return <String, dynamic>{
       'tripActive': true,
-      'nextStop': hasNext ? (stops[index]['name']?.toString() ?? '') : '',
-      'remaining': hasNext ? stops.length - index : 0,
+      'nextStop': view.nextStop,
+      'currentStop': view.currentStop,
+      'remaining': view.remaining,
+      'index': view.index,
+      'total': view.total,
       'distanceMeters': distance,
       'destination': trip['destination']?.toString() ?? '',
       'routeLabel': trip['routeLabel']?.toString() ?? '',
